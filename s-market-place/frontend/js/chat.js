@@ -126,7 +126,11 @@
   }
   function renderEmptyMain() {
     const main = $("chat-main");
-    if (main) main.innerHTML = `<div class="chat-empty"><div class="chat-empty-icon" aria-hidden="true">💬</div><h2>Your messages</h2><p>Pick a conversation, or tap “Message” on a shop or a product to start one. Need help? Use <button type="button" class="link-button" data-open-support>Support</button> in the About tab.</p></div>`;
+    if (main) main.innerHTML = `<div class="chat-empty">
+                                  <div class="chat-empty-icon" aria-hidden="true">
+                                    <img src="icons/chat-icon (2).png" alt="🗨️" height="35" width="35">
+                                  </div><h2>Your messages</h2><p>Pick a conversation, or tap “Message” on a shop or a product to start one. Need help? Use <button type="button" class="link-button" data-open-support>Support</button> in the About tab.</p>
+                                </div>`;
   }
 
   /* ---------------------------------------------------------------- the list */
