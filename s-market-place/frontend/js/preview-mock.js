@@ -253,6 +253,15 @@
       }
       return { mode: CHAT.mode, url: CHAT.url };
     }
+    if (path.startsWith("/api/chat/") || path.startsWith("/api/admin/chat") || path.startsWith("/api/admin/support")) {
+      // The built-in chat needs the real backend (see README-DEV.md, "Run the whole thing on your computer").
+      if (path === "/api/chat/sync") return { last_event_id: 0, messages: [], events: [], typing: [], receipts: null, presence: null, unread_total: 0, unread: {} };
+      if (path === "/api/chat/conversations") return { conversations: [], unread_total: 0 };
+      if (path === "/api/chat/config") return { ice_servers: [], ai: false, languages: {}, limits: {} };
+      if (path === "/api/chat/settings") return { settings: { show_online: true, read_receipts: true, allow_new_chats: true, smart_replies: true, translate_to: "" } };
+      if (path === "/api/chat/offers/mine") return { offers: [] };
+      throw new Error("Chat needs the real backend. See README-DEV.md: Run the whole thing on your computer.");
+    }
     if (path === "/api/trader/pin") {
       if (method === "GET") return { has_pin: Boolean(PIN.value) };
       if (method === "DELETE") { checkPin(body); PIN.value = null; return ok("PIN removed."); }

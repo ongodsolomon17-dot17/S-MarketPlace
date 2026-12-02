@@ -180,7 +180,7 @@ async function loadTraders() {
             ? `<img src="${escapeHTML(trader.profile_image)}" alt="" class="avatar-image">`
             : escapeHTML((trader.store_name || trader.first_name || "T").slice(0, 1).toUpperCase())}</div>
           <div class="trader-card-copy">
-            <h4>${escapeHTML(name)} ${verifiedBadgeHTML(trader.is_verified, true)}</h4>
+            <h4>${escapeHTML(name)}${verifiedBadgeHTML(trader.is_verified, true)}</h4>
             <p class="trader-handle">@${username}</p>
           </div>
         </div>
@@ -227,7 +227,7 @@ function productDetailHTML(product) {
       ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" onerror="this.style.display='none'">`
       : '<div class="image-placeholder">✦<small>No photo</small></div>'}</div>
     <div class="detail-info">
-      <p class="product-category">${escapeHTML(product.category)} · <button class="inline-store-link" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">${escapeHTML(product.store_name || "Trader shop")}</button> ${verifiedBadgeHTML(product.trader_verified, true)}</p>
+      <p class="product-category">${escapeHTML(product.category)} · <button class="inline-store-link" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">${escapeHTML(product.store_name || "Trader shop")}</button>${verifiedBadgeHTML(product.trader_verified, true)}</p>
       <h1 class="detail-title">${escapeHTML(product.name)}</h1>
       <div class="detail-price">${priceHTML(product)}</div>
       <span class="availability inline ${available ? "" : "sold-out"}">${stockLabel(product)}</span>
@@ -235,6 +235,7 @@ function productDetailHTML(product) {
       <div class="hero-actions">
         <button class="primary-button" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : "Sold out"}</button>
         <button class="outline-button" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">Visit shop →</button>
+        <button class="outline-button" type="button" data-chat-product="${Number(product.id)}">💬 Chat · make an offer</button>
         ${window.SMP_SCHAT_URL ? `<button class="outline-button" type="button" data-share-product="${Number(product.id)}">💬 Share in chat</button>` : ""}
       </div>
     </div>`;
@@ -242,7 +243,9 @@ function productDetailHTML(product) {
 
 /** Open the product block for `id`, then list related items below it. */
 async function openProduct(id) {
-  if (activePage !== "product") returnTo = { page: activePage, scroll: window.scrollY };   // remember where we came from
+  // Opening another product from the product screen (a related item): remember the first one too.
+  if (activePage === "product" && openProductId !== null && String(openProductId) !== String(id) && !navRestoring) pushNav(currentNavEntry());
+  openProductId = id;
   showPage("product");
   const detail = document.getElementById("product-detail");
   const related = document.getElementById("related-products");
@@ -261,5 +264,5 @@ async function openProduct(id) {
 
 /** Back button on the product block: return to the list at the same scroll position. */
 function closeProduct() {
-  showPage(returnTo.page, { restoreScroll: returnTo.scroll });
+  goBack("home");
 }

@@ -5,8 +5,45 @@
 
 let activePage = "home";
 
+/* ----------------------------------------------------------------------------
+   Back-button history. Every in-app move records the screen it left; the arrow on a
+   sub-screen pops that record, so it always returns to where the person really came
+   from (not to a fixed screen). Screens whose content depends on an id (a product, a
+   shop) are re-opened with the same id.
+   ---------------------------------------------------------------------------- */
+const navStack = [];            // earlier screens, newest last: { page, scroll, restore? }
+let navRestoring = false;      // true while going back, so the trip itself is not recorded
+let openProductId = null;      // the product / shop currently shown (set by openProduct / openStore)
+let openStoreName = null;
+
+function currentNavEntry() {
+  const entry = { page: activePage, scroll: window.scrollY };
+  if (activePage === "product" && openProductId !== null) { const id = openProductId; entry.restore = () => openProduct(id); }
+  if (activePage === "store" && openStoreName) { const name = openStoreName; entry.restore = () => openStore(name); }
+  return entry;
+}
+
+function pushNav(entry) {
+  const top = navStack[navStack.length - 1];
+  if (top && top.page === entry.page && !entry.restore) return;   // never stack the same plain screen twice in a row
+  navStack.push(entry);
+  if (navStack.length > 40) navStack.shift();
+}
+
+/** The arrow on a sub-screen. `fallback` is used only when there is no earlier screen (e.g. a shared link). */
+function goBack(fallback = "home") {
+  let entry = navStack.pop();
+  while (entry && entry.page === activePage && !entry.restore) entry = navStack.pop();   // skip a screen we are already on
+  navRestoring = true;
+  try {
+    if (!entry) showPage(fallback, { noHistory: true });
+    else if (entry.restore) entry.restore();
+    else showPage(entry.page, { restoreScroll: entry.scroll });
+  } finally { navRestoring = false; }
+}
+
 /* Which bottom-menu tab each screen belongs to (so the right tab stays highlighted). */
-const ACCOUNT_TAB_PAGES = new Set(["account", "settings", "trader-dashboard", "trader-finance", "trader-management", "trader-notifications", "trader-products", "trader-orders", "trader-fulfilled", "orders", "admin"]);
+const ACCOUNT_TAB_PAGES = new Set(["account", "chat", "settings", "trader-dashboard", "trader-finance", "trader-management", "trader-notifications", "trader-products", "trader-orders", "trader-fulfilled", "orders", "admin"]);
 const HOME_TAB_PAGES = new Set(["home", "product", "store"]);
 
 /* Screens that use the flat "trader layout" (see the TRADER LAYOUT block at the end of style.css). */
@@ -25,6 +62,9 @@ function tabFor(page) {
 function showPage(name, options = {}) {
   // A trader who taps "Account" lands on the add-item screen; account details live under Settings.
   if (name === "account" && currentUser && currentUser.role === "trader") name = "trader-dashboard";
+  // Remember the screen we are leaving, so the back arrow can return to it. Bottom-menu tabs start a fresh trail.
+  if (options.root) navStack.length = 0;
+  else if (!navRestoring && !options.noHistory && name !== activePage) pushNav(currentNavEntry());
   activePage = name;
   document.body.classList.add("trader-layout");   // the flat "trader" look now applies to every screen
   stopDealTimer();                       // the Fast Finger countdown only runs while its screen is open

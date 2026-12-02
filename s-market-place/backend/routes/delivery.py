@@ -12,6 +12,7 @@ import secrets
 
 from flask import Blueprint, g, jsonify, request
 
+import chat_service
 import escrow_service
 import image_service
 from auth import require_role
@@ -153,4 +154,5 @@ def report_problem(item_id):
         escrow_service.notify(con, item['trader_id'], 'The buyer reported a problem',
                               text + ' The payment stays on hold while this is reviewed.', 'trader-dashboard')
         escrow_service.notify_admins(con, 'New dispute to review', text, 'admin')
+        chat_service.safe_order_event(con, item_id, 'The buyer reported a problem with this order. The team is reviewing it and the payment stays on hold.')
     return jsonify(message='Your report was sent. The payment stays on hold while we review it.')

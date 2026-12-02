@@ -18,6 +18,7 @@ Balances are never stored; they are always added up from the order lines and pay
 """
 from decimal import Decimal, ROUND_HALF_UP
 
+import chat_service
 import config
 
 
@@ -77,6 +78,7 @@ def release_item(con, item_id):
     notify(con, line['trader_id'], 'You have been credited',
            f"{naira(line['seller_amount'])} for {line['product_name']} (order #{line['order_id']}) is now in your available balance.",
            'trader-dashboard')
+    chat_service.safe_order_event(con, item_id, 'Delivery confirmed. The payment has been released to the trader.')
     return True
 
 
@@ -89,6 +91,7 @@ def refund_item(con, item_id):
         return False
     notify(con, line['trader_id'], 'Dispute resolved: buyer refunded',
            f"The dispute for {line['product_name']} (order #{line['order_id']}) was decided in the buyer's favour.", 'trader-dashboard')
+    chat_service.safe_order_event(con, item_id, 'The dispute was decided in the buyer\'s favour. The buyer is refunded.')
     return True
 
 

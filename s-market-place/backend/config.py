@@ -62,6 +62,18 @@ PIN_PEPPER = os.environ.get('PIN_PEPPER', '') or SECRET_KEY
 # Optional: only allow trader chat links on these websites (comma separated, e.g. wa.me,t.me). Empty = any public https site.
 CHAT_ALLOWED_HOSTS = [h.strip().lower() for h in os.environ.get('CHAT_ALLOWED_HOSTS', '').split(',') if h.strip()]
 
+# --------------------------------------------------------------------------- built-in chat
+# AI features (assistant, translation, smart replies). Leave ANTHROPIC_API_KEY empty to switch them off: the rest of the chat works without it.
+ANTHROPIC_API_KEY = os.environ.get('ANTHROPIC_API_KEY', '')
+CHAT_AI_MODEL = os.environ.get('CHAT_AI_MODEL', 'claude-haiku-5-5')
+# WebRTC servers for voice/video calls, as JSON, e.g. [{"urls":"stun:stun.l.google.com:19302"},{"urls":"turn:turn.example.com:3478","username":"u","credential":"p"}]
+# A TURN server is needed for calls to work on every network; the free Google STUN default works on many.
+import json as _json
+try:
+    CHAT_ICE_SERVERS = _json.loads(os.environ.get('CHAT_ICE_SERVERS', '')) or [{'urls': 'stun:stun.l.google.com:19302'}]
+except ValueError:
+    CHAT_ICE_SERVERS = [{'urls': 'stun:stun.l.google.com:19302'}]
+
 # ----------------------------------------------------------------- CORS (which website may call this API)
 ORIGINS = [o.strip().rstrip('/') for o in os.environ.get('FRONTEND_ORIGIN', '').split(',') if o.strip()]
 if not ORIGINS:

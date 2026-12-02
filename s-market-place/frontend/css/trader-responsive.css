@@ -148,8 +148,7 @@ body.trader-layout .page-panel { animation: tl-in .22s ease-out both; }
    cards · settings fold toggles
    ============================================================================ */
 /* verified icon (icons/verified.png) */
-.verified-icon { width: 1.2em; height: 1.2em; vertical-align: -.22em; object-fit: contain; }
-.verified-badge .verified-icon { margin-right: 2px; }
+
 
 /* "Reviews" button on the buyer-facing shop (about 15vw wide, never tiny or huge) */
 body.trader-layout .store-reviews-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: clamp(128px, 15vw, 190px); min-height: 40px; margin: 12px 0 0; padding: 0 12px; border: 1px solid var(--tl-blue-bright); border-radius: 12px; color: var(--tl-blue-bright); background: transparent; font: 700 13px/1 inherit; white-space: nowrap; cursor: pointer; }
@@ -556,3 +555,12 @@ body.trader-layout .ticket-actions:not(:has(.primary-button, .badge)) .outline-b
 }
 
 body.trader-layout .trader-center-intro > p:not(.eyebrow) { display: none; }
+
+/* ---- verification badge: just the icon, right after the name, 3px gap, same row ---- */
+body.trader-layout .verified-badge, body.trader-layout .verified-badge.compact { display: inline-block; margin: 0 0 0 3px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; line-height: 0; vertical-align: -.16em; white-space: nowrap; font-size: inherit; }
+body.trader-layout .verified-badge[hidden] { display: none; }
+body.trader-layout .verified-badge .verified-icon { display: inline-block; width: 1.05em; height: 1.05em; margin: 0; object-fit: contain; vertical-align: baseline; }
+body.trader-layout .trader-profile-copy .trader-name-row { order: 1; display: flex; align-items: center; gap: 0; max-width: 100%; min-width: 0; }
+body.trader-layout .trader-name-row h1 { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.trader-layout .trader-name-row .verified-badge { flex: none; margin: 0 0 0 3px; vertical-align: baseline; }
+body.trader-layout .trader-card-copy h4 { display: block; }

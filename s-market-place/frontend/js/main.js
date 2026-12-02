@@ -28,11 +28,18 @@ document.addEventListener("click", async event => {
   }
 
   /* ---- page navigation ---- */
+  // Back arrows go to the screen the person really came from (see goBack in navigation.js); the page they name is only a fallback.
+  const backButton = closest(".page-back-button, [data-back]");
+  if (backButton) { event.preventDefault(); goBack(backButton.dataset.pageLink || "home"); return; }
   const navLink = closest("[data-page-link]");
-  if (navLink) { event.preventDefault(); showPage(navLink.dataset.pageLink); return; }
+  if (navLink) {
+    event.preventDefault();
+    // The bottom menu, the logo and the cart icon start a fresh trail; buttons inside a screen continue the current one.
+    showPage(navLink.dataset.pageLink, { root: Boolean(navLink.closest(".bottom-nav, .site-header")) });
+    return;
+  }
   if (closest("[data-open-subscription]")) { await openTraderSubscriptionModal(); return; }
   if (closest("[data-close-subscription-modal]")) { closeTraderSubscriptionModal(); return; }
-  if (closest("[data-back]")) { closeProduct(); return; }
   if (target.id === "header-account-button" || closest("#header-account-button")) { openAccountArea(); return; }
 
   /* ---- cart buttons come BEFORE "open product" because the + button sits on top of the picture ---- */
@@ -193,7 +200,6 @@ document.addEventListener("click", async event => {
   const shareButton = closest("[data-share-shop]");
   if (shareButton) { await shareShop(shareButton.dataset.shareShop); return; }
   if (closest("[data-open-my-store]")) { openMyStore(); return; }
-  if (closest("[data-open-chat]")) { openChat(); return; }
   const community = closest("[data-community]");
   if (community) {
     if (community.dataset.community === "followers") openMyStore();

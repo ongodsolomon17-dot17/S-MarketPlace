@@ -1,4 +1,5 @@
 """Order rules that don't belong to a single web route: cancelling, expiring and settling payments."""
+import chat_service
 import config
 import escrow_service
 import feed
@@ -17,6 +18,8 @@ def cancel_unpaid_order(con, order_id, new_status):
                        (new_status, order_id)).fetchone()
     if not done:
         return False
+    # A negotiated price used by this order becomes usable again (if its 48 hours have not run out).
+    con.execute("UPDATE chat_offers SET status = CASE WHEN expires_at > NOW() THEN 'accepted' ELSE 'withdrawn' END, order_id=NULL WHERE order_id=%s AND status='used'", (order_id,))
     # Always lock products first, then deals, each in id order, so two jobs can never wait on each other.
     for item in con.execute('SELECT product_id, quantity FROM order_items WHERE order_id=%s AND product_id IS NOT NULL ORDER BY product_id',
                             (order_id,)).fetchall():
@@ -67,7 +70,25 @@ def settle_payment(order_id, reference, paid_kobo, currency, logger):
         if status == 'Paid':
             escrow_service.hold_order_in_escrow(con, order_id)   # the money is secured; traders are told
             feed.record_purchases(con, order_id)          # buying is the strongest hint for the "For you" feed
+            _tell_chats(con, order_id, order['buyer_id'])
         return status
+
+
+def _tell_chats(con, order_id, buyer_id):
+    """Put the paid order into the buyer's chat with each trader (a chat about the product becomes the order's chat)."""
+    try:
+        with con.transaction():
+            for line in con.execute('SELECT id, trader_id, product_id, product_name, quantity FROM order_items WHERE order_id=%s ORDER BY id', (order_id,)).fetchall():
+                if line['product_id']:
+                    con.execute("""UPDATE chat_conversations SET order_item_id=%s
+                                   WHERE id = (SELECT id FROM chat_conversations WHERE kind='direct' AND buyer_id=%s AND trader_id=%s AND product_id=%s AND order_item_id IS NULL ORDER BY id LIMIT 1)
+                                     AND NOT EXISTS (SELECT 1 FROM chat_conversations WHERE order_item_id=%s)""", (line['id'], buyer_id, line['trader_id'], line['product_id'], line['id']))
+                chat_service.order_item_event(con, line['id'], f"Payment received for order #{order_id}: {line['product_name']} × {line['quantity']}. The money is held safely in escrow until delivery is confirmed.")
+            for offer in con.execute('SELECT conversation_id, amount FROM chat_offers WHERE order_id=%s', (order_id,)).fetchall():
+                chat_service.post_message(con, offer['conversation_id'], None, 'system', f"Order #{order_id} was paid at the agreed price.")
+    except Exception:    # noqa: BLE001  (a chat problem must never undo a payment)
+        import logging
+        logging.getLogger(__name__).exception('Chat update after payment failed')
 
 
 def take_reserved_items_again(con, order_id):

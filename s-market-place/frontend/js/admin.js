@@ -31,7 +31,7 @@ function adminTradersHTML() {
 function adminTraderRowHTML(trader) {
   const name = trader.store_name || `${trader.first_name} ${trader.last_name}`;
   return `<article class="order-card admin-trader-row">
-    <div class="order-head"><h3>${escapeHTML(name)} ${verifiedBadgeHTML(trader.is_verified, true)}</h3>
+    <div class="order-head"><h3>${escapeHTML(name)}${verifiedBadgeHTML(trader.is_verified, true)}</h3>
       <span class="badge ${trader.is_verified ? "badge-paid" : ""}">${trader.is_verified ? "Verified" : "Not verified"}</span></div>
     <p class="order-meta">@${escapeHTML(trader.username)} · ${escapeHTML(trader.email)}<br>
       ${trader.products} product(s) · ${trader.rating_count ? `${Number(trader.rating).toFixed(1)}★ from ${trader.rating_count} rating(s)` : "no ratings yet"} · joined ${escapeHTML(formatDate(trader.created_at))}</p>

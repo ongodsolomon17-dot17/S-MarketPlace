@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from flask import Blueprint, g, jsonify, request
 
+import chat_service
 import image_service
 from auth import require_role
 from categories import resolve_category
@@ -272,6 +273,9 @@ def update_delivery_status(item_id):
                       delivered_at = CASE WHEN %s = 'Delivered' THEN COALESCE(oi.delivered_at, NOW()) ELSE oi.delivered_at END
                FROM orders o WHERE oi.id=%s AND o.id=oi.order_id AND oi.trader_id=%s AND o.status='Paid'
                RETURNING oi.id""", (status, status, item_id, g.user['id'])).fetchone()
+        if row:
+            labels = {'Processing': 'The trader has packed your order and is getting it ready to ship.', 'Shipped': 'Your order has been shipped.', 'Delivered': 'The trader marked your order as delivered.'}
+            chat_service.safe_order_event(con, item_id, 'Delivery update: ' + labels[status])
     if not row:
         return jsonify(error='Order line not found.'), 404
     return jsonify(message=f'Marked as {status.lower()}.')

@@ -64,12 +64,15 @@ def checkout():
     # --- validate the cart. Each line is a product ({product_id}) or a Fast Finger deal ({deal_id}).
     #     Duplicate lines of the same product/deal are merged.
     try:
-        product_quantities, deal_quantities = {}, {}
+        product_quantities, deal_quantities, offer_quantities = {}, {}, {}
         for item in items:
             quantity = int(item['quantity'])
             if quantity < 1 or quantity > 1000:
                 raise ValueError
-            if item.get('deal_id') is not None:
+            if item.get('offer_id') is not None:                 # a price agreed in chat: the offer decides product, price and the most that can be bought
+                offer_id = int(item['offer_id'])
+                offer_quantities[offer_id] = offer_quantities.get(offer_id, 0) + quantity
+            elif item.get('deal_id') is not None:
                 deal_id = int(item['deal_id'])
                 deal_quantities[deal_id] = deal_quantities.get(deal_id, 0) + quantity
             else:
@@ -82,22 +85,41 @@ def checkout():
     try:
         with db() as con:
             total = Decimal('0.00')
-            product_lines, deal_lines = [], []
+            product_lines, deal_lines, offer_lines = [], [], []
+
+            # Negotiated prices first (locked in id order): each must belong to THIS buyer, be accepted, unexpired and unused.
+            for offer_id in sorted(offer_quantities):
+                offer = con.execute("SELECT id, product_id, amount, quantity, (status='accepted' AND expires_at > NOW() AND order_id IS NULL) AS usable "
+                                    'FROM chat_offers WHERE id=%s AND buyer_id=%s FOR UPDATE', (offer_id, g.user['id'])).fetchone()
+                if not offer or not offer['usable']:
+                    raise CheckoutError('A negotiated price in your cart has expired or was already used. Please remove it or ask the trader again.')
+                if offer_quantities[offer_id] > offer['quantity']:
+                    raise CheckoutError(f"The agreed price is for up to {offer['quantity']} of this item.")
+                offer_lines.append((offer, offer_quantities[offer_id]))
+            offered = {}
+            for offer, quantity in offer_lines:
+                offered[offer['product_id']] = offered.get(offer['product_id'], 0) + quantity
 
             # Lock products first, then deals, each in id order, so two checkouts can never wait on each other.
-            for product_id in sorted(product_quantities):
-                quantity = product_quantities[product_id]
+            product_rows = {}
+            for product_id in sorted(set(product_quantities) | set(offered)):
+                quantity = product_quantities.get(product_id, 0)
+                needed = quantity + offered.get(product_id, 0)
                 row = con.execute('SELECT id,trader_id,name,price,stock,show_quantity FROM products WHERE id=%s AND is_active FOR UPDATE',
                                   (product_id,)).fetchone()
                 if not row:
                     raise CheckoutError('A product in your cart is no longer available.')
-                if row['stock'] < quantity:
+                if row['stock'] < needed:
                     if row['show_quantity']:
                         raise CheckoutError(f"Only {row['stock']} of {row['name']} remain in stock.")
                     # The trader chose to show just "In stock", so don't reveal how many are left.
                     raise CheckoutError(f"There isn't enough stock of {row['name']} for that quantity. Please lower it.")
-                total += row['price'] * quantity
-                product_lines.append((row, quantity))
+                product_rows[product_id] = row
+                if quantity:
+                    total += row['price'] * quantity
+                    product_lines.append((row, quantity))
+            for offer, quantity in offer_lines:
+                total += min(offer['amount'], product_rows[offer['product_id']]['price']) * quantity      # never above the current list price
 
             for deal_id in sorted(deal_quantities):
                 quantity = deal_quantities[deal_id]
@@ -124,6 +146,13 @@ def checkout():
                 con.execute('INSERT INTO order_items(order_id,product_id,trader_id,product_name,quantity,unit_price) VALUES(%s,%s,%s,%s,%s,%s)',
                             (order['id'], row['id'], row['trader_id'], row['name'], quantity, row['price']))
                 con.execute('UPDATE products SET stock = stock - %s WHERE id=%s', (quantity, row['id']))
+            for offer, quantity in offer_lines:                       # the negotiated price, recorded per line, then the offer is used up
+                row = product_rows[offer['product_id']]
+                price = min(offer['amount'], row['price'])
+                con.execute('INSERT INTO order_items(order_id,product_id,trader_id,product_name,quantity,unit_price) VALUES(%s,%s,%s,%s,%s,%s)',
+                            (order['id'], row['id'], row['trader_id'], row['name'], quantity, price))
+                con.execute('UPDATE products SET stock = stock - %s WHERE id=%s', (quantity, row['id']))
+                con.execute("UPDATE chat_offers SET status='used', order_id=%s WHERE id=%s", (order['id'], offer['id']))
             for row, quantity in deal_lines:                          # reserve the deal quantity; a deal with none left shows "Sold"
                 con.execute('INSERT INTO order_items(order_id,deal_id,trader_id,product_name,quantity,unit_price) VALUES(%s,%s,%s,%s,%s,%s)',
                             (order['id'], row['id'], row['trader_id'], row['title'], quantity, row['price']))

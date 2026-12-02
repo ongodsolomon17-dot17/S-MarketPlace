@@ -13,7 +13,8 @@
    ---------------------------------------------------------------------------- */
 function verifiedBadgeHTML(isVerified, compact = false) {
   if (!isVerified) return "";
-  return `<span class="verified-badge${compact ? " compact" : ""}" title="Verified trader"><img class="verified-icon" src="icons/verified.png" alt="">${compact ? "" : " Verified"}</span>`;
+  // \u2060 (word joiner) keeps the icon on the same line as the last letter of the name; CSS adds the 3px gap.
+  return `\u2060<span class="verified-badge${compact ? " compact" : ""}" role="img" aria-label="Verified trader" title="Verified trader"><img class="verified-icon" src="icons/verified.png" alt=""></span>`;
 }
 
 function starsText(value) {
@@ -67,7 +68,7 @@ function validateChatLink(raw) {
 /** Can this shop be messaged? (its own chat link, or the built-in chat once it is switched on) */
 function shopChatReady(shop) {
   if (shop && shop.chat_mode === "external") return validateChatLink(shop.chat_url).ok;
-  return chatIsReady();
+  return Boolean(window.chatIsBuiltIn) || chatIsReady();
 }
 
 /** Open the right chat: the trader's own link (after a warning) or the built-in chat. */
@@ -81,13 +82,14 @@ function openChat(withUsername = "", shopChat = null) {
     window.open(check.url, "_blank", "noopener,noreferrer");
     return;
   }
+  if (window.chatIsBuiltIn && withUsername) { window.startChatWithShop(withUsername); return; }      // the built-in chat (see chat.js)
   if (!chatIsReady()) { showToast("Chat is coming soon."); return; }
   window.open(chatURL({ with: withUsername, from: currentUser.username }), "_blank", "noopener,noreferrer");
 }
 
 function refreshChatStatus() {
   const label = document.getElementById("chat-status");
-  if (label) label.textContent = chatIsReady() ? "Open chat" : "Coming soon";
+  if (label) label.textContent = window.chatIsBuiltIn ? "Open chat" : chatIsReady() ? "Open chat" : "Coming soon";
 }
 
 /* ----------------------------------------------------------------------------
@@ -109,8 +111,7 @@ function storeProfileHTML(shop) {
     <div class="store-card">
       <div class="store-avatar" aria-hidden="true">${avatar}</div>
       <div class="store-head">
-        <h1>${escapeHTML(shop.store_name)}</h1>
-        ${verifiedBadgeHTML(shop.is_verified)}
+        <h1>${escapeHTML(shop.store_name)}${verifiedBadgeHTML(shop.is_verified)}</h1>
         <p class="store-handle">@${escapeHTML(shop.username)}${joined ? ` · ${joined}` : ""}</p>
         ${ratingSummaryHTML(shop.rating, shop.rating_count)}
       </div>
@@ -128,6 +129,8 @@ function storeProfileHTML(shop) {
 /** Open one trader's public shop page. `backTo` is the screen the arrow returns to. */
 async function openStore(username, backTo = "home") {
   if (!username) return;
+  if (activePage === "store" && openStoreName && openStoreName !== username && !navRestoring) pushNav(currentNavEntry());
+  openStoreName = username;
   showPage("store");
   const back = document.querySelector("#page-store .page-back-button");
   if (back) back.dataset.pageLink = backTo;

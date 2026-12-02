@@ -1020,7 +1020,8 @@ function orderSheetHTML(line) {
         <div class="sheet-two">
           ${telHref ? `<a class="outline-button" href="tel:${escapeHTML(telHref)}">📞 Call buyer</a>` : ""}
           <button type="button" class="outline-button" data-copy-address="${escapeHTML(address)}">⧉ Copy address</button>
-          <button type="button" class="outline-button sheet-wide" data-order-message="${line.item_id}">💬 Message buyer · they can’t reply</button>
+          <button type="button" class="primary-button sheet-wide" data-chat-order-item="${line.item_id}" data-order-sheet-close>💬 Open chat with the buyer</button>
+          <button type="button" class="outline-button sheet-wide" data-order-message="${line.item_id}">✉ Leave a short note · they can’t reply</button>
         </div>
       </section>
       ${line.fulfilment_status === "Delivered" ? "" : `<section class="sheet-card"><h3>Order status</h3>

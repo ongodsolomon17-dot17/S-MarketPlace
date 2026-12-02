@@ -390,7 +390,7 @@ function personRowHTML(person, kind) {
   return `
     <li class="person-row" data-person="${escapeHTML((label + " " + person.username).toLowerCase())}">
       <span class="trader-avatar" aria-hidden="true">${person.profile_image ? `<img src="${escapeHTML(person.profile_image)}" alt="" class="avatar-image">` : initial}</span>
-      <span class="person-copy"><strong>${escapeHTML(label)} ${verifiedBadgeHTML(person.is_verified, true)}</strong><small>@${escapeHTML(person.username)}${person.since ? ` · since ${escapeHTML(formatDate(person.since))}` : ""}</small></span>
+      <span class="person-copy"><strong>${escapeHTML(label)}${verifiedBadgeHTML(person.is_verified, true)}</strong><small>@${escapeHTML(person.username)}${person.since ? ` · since ${escapeHTML(formatDate(person.since))}` : ""}</small></span>
       ${canOpen ? `<button type="button" class="outline-button" data-open-store="${escapeHTML(person.username)}" data-close-sheet>Visit shop</button>` : ""}
     </li>`;
 }

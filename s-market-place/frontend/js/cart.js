@@ -12,6 +12,17 @@ const CART_KEY = "smpGuestCart";
 const DEAL_PREFIX = "d";
 
 /** True for a Fast Finger deal key such as "d5". */
+const OFFER_PREFIX = "o";                       // a price agreed in chat: key "o12" = accepted offer #12
+function isOfferKey(key) { return String(key).startsWith(OFFER_PREFIX); }
+
+/** "Buy at the agreed price" in a chat puts the accepted offer in the cart. The server checks it again at checkout. */
+function addOfferToCart(offerId, quantity) {
+  const cart = getGuestCart();
+  cart[OFFER_PREFIX + Number(offerId)] = Math.max(1, Number(quantity) || 1);
+  saveGuestCart(cart);
+  if (typeof getCartSummary === "function") getCartSummary().then((summary) => updateCartCount(summary.count)).catch(() => {});
+}
+
 function isDealKey(key) {
   return String(key).startsWith(DEAL_PREFIX);
 }
@@ -52,7 +63,7 @@ async function getCartSummary() {
   const keys = Object.keys(cart);
   if (!keys.length) return { items: [], count: 0, subtotal: 0, endedDeals: 0 };
 
-  const productIds = keys.filter(key => !isDealKey(key));
+  const productIds = keys.filter(key => !isDealKey(key) && !isOfferKey(key));
   const dealIds = keys.filter(isDealKey).map(key => key.slice(DEAL_PREFIX.length));
   const [products, deals] = await Promise.all([fetchProductsByIds(productIds), fetchDealsByIds(dealIds)]);
 
@@ -101,6 +112,25 @@ async function getCartSummary() {
         discount_percent: deal.discount_percent, image: deal.image, store_name: deal.store_name,
         ends_at: deal.ends_at, quantity, line_total: lineTotal
       });
+    }
+  }
+
+  // --- prices agreed in a chat ("Buy at the agreed price"): only the signed-in buyer's accepted, unexpired offers count
+  const offerKeys = keys.filter(isOfferKey);
+  if (offerKeys.length) {
+    let offers = null;
+    try { offers = currentUser ? (await apiRequest("/api/chat/offers/mine")).offers : []; } catch (_) { offers = null; }   // server unreachable: keep them for now
+    for (const key of offerKeys) {
+      if (offers === null) { found.add(key); continue; }
+      const offer = offers.find(o => OFFER_PREFIX + o.id === key);
+      if (!offer) continue;                                           // expired, used or not yours: removed below
+      found.add(key);
+      const quantity = Math.min(Number(cart[key]), offer.quantity);
+      if (quantity !== Number(cart[key])) { cart[key] = quantity; changed = true; }
+      const lineTotal = offer.amount * quantity;
+      subtotal += lineTotal;
+      items.push({ key, kind: "offer", id: offer.id, name: offer.name, price: offer.amount, original_price: offer.list_price, image: offer.image,
+                   store_name: "Agreed price", ends_at: offer.expires_at, quantity, line_total: lineTotal, max_quantity: offer.quantity });
     }
   }
 
@@ -167,6 +197,8 @@ async function changeCartQuantity(key, quantity) {
     const cart = getGuestCart();
     if (quantity <= 0) {
       delete cart[key];
+    } else if (isOfferKey(key)) {
+      cart[key] = quantity;                                   // the most allowed is applied when the cart is drawn
     } else if (isDealKey(key)) {
       const [deal] = await fetchDealsByIds([key.slice(DEAL_PREFIX.length)]);
       if (!deal || deal.status !== "live" || Number(deal.quantity) < 1) throw new Error("Sorry, this deal has ended or sold out.");
@@ -216,6 +248,7 @@ async function renderCart() {
         <div class="cart-item-copy">
           <h3>${escapeHTML(item.name)}</h3>
           <p>${formatPrice(item.price)} each · ${escapeHTML(item.store_name || "Trader")}</p>
+          ${item.kind === "offer" ? `<span class="cart-deal-tag">💬 Agreed price · valid until ${escapeHTML(formatDate(item.ends_at))} · up to ${item.max_quantity}</span>` : ""}
           ${item.kind === "deal" ? `<span class="cart-deal-tag">⚡ Fast Finger deal · ends ${escapeHTML(formatDate(item.ends_at))}</span>` : ""}
           <div class="cart-actions">
             <button class="qty-button" type="button" data-cart-quantity="${item.key}" data-quantity="${item.quantity - 1}">−</button>
