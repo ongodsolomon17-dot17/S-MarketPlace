@@ -26,10 +26,11 @@ from itsdangerous import BadSignature, SignatureExpired
 import mfa_service
 from database import db
 from routes.trader_tools import check_pin
-from helpers import TOO_MANY_MESSAGE, iso, too_many_requests
+from helpers import (TOO_MANY_MESSAGE, iso, json_body, too_many_requests)
 
 bp = Blueprint('accounts', __name__)
 EMAIL_PATTERN = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+BIO_MAX = 120
 
 
 def _too_many():
@@ -42,7 +43,7 @@ def register():
     """Create a buyer or trader account and sign the new user in."""
     if too_many_requests('register', 8, 600):
         return _too_many()
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     role = str(data.get('role', '')).lower()
     first, last = str(data.get('first_name', '')).strip(), str(data.get('last_name', '')).strip()
     username, email = str(data.get('username', '')).strip(), str(data.get('email', '')).strip().lower()
@@ -89,7 +90,7 @@ def login():
     if too_many_requests('login', 10, 300):
         return _too_many()
 
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     identity = str(data.get('identity', '')).strip()
     password = str(data.get('password', ''))
 
@@ -126,7 +127,7 @@ def login():
 
 @bp.post('/api/admin/mfa/login')
 def complete_admin_mfa_login():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     challenge = str(data.get('challenge', '')).strip()
     code = str(data.get('code', '')).strip()
     recovery_code = str(data.get('recovery_code', '')).strip().upper()
@@ -294,7 +295,7 @@ def start_trader_subscription_checkout():
     if too_many_requests(f'subscription-checkout:{g.user["id"]}', 5, 300):
         return _too_many()
 
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     plan = str(data.get('plan', '')).strip()
     auto_renew = data.get('auto_renew', False)
 
@@ -385,7 +386,7 @@ def verify_trader_subscription_payment():
     if too_many_requests(f'subscription-verify:{g.user["id"]}', 10, 300):
         return _too_many()
 
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     reference = str(data.get('reference', '')).strip()
 
     expected_reference = rf'SMP-SUB-{g.user["id"]}-[a-f0-9]{{20}}'
@@ -510,12 +511,13 @@ def me():
 def edit_profile():
     """Change personal details (and, for traders, the shop name and description)."""
     user = g.user
-    data = request.get_json(silent=True) or {}
-    editable = {'first_name', 'last_name', 'email', 'phone', 'store_name', 'store_description'}
+    data = json_body()
+    editable = {'first_name', 'last_name', 'email', 'phone', 'store_name', 'store_description', 'bio'}
     fields = {key: str(data[key]).strip() for key in editable if key in data}
     if user['role'] != 'trader':                       # buyers have no shop details
         fields.pop('store_name', None)
         fields.pop('store_description', None)
+        fields.pop('bio', None)
 
     if 'email' in fields:
         fields['email'] = fields['email'].lower()
@@ -531,6 +533,10 @@ def edit_profile():
         return jsonify(error='Phone number is too long.'), 400
     if 'store_description' in fields and len(fields['store_description']) > 1000:
         return jsonify(error='Shop description is too long (maximum 1000 characters).'), 400
+    if 'bio' in fields:
+        fields['bio'] = ' '.join(fields['bio'].split())           # one tidy line (typed line breaks become spaces)
+        if len(fields['bio']) > BIO_MAX:
+            return jsonify(error=f'Your bio can be {BIO_MAX} characters at most.'), 400
     if not fields:
         return jsonify(error='No profile changes were provided.'), 400
 
@@ -549,7 +555,7 @@ def change_password():
     """Change the password. Other devices are signed out; this device gets a fresh token."""
     if too_many_requests('password', 5, 300):
         return _too_many()
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     current, new = str(data.get('current_password', '')), str(data.get('new_password', ''))
     if not 8 <= len(new) <= 128:
         return jsonify(error='The new password must be between 8 and 128 characters.'), 400
@@ -571,6 +577,8 @@ def change_password():
 @require_login
 def upload_image():
     """Upload a profile or product picture to Cloudinary (Render's disk is wiped on every deploy)."""
+    if too_many_requests('upload-image', 80, 600):         # a product can now take 5 pictures, so the allowance is generous
+        return _too_many()
     file = request.files.get('image')
     if not file or not file.filename:
         return jsonify(error='Choose an image file first.'), 400
@@ -591,7 +599,7 @@ def upload_image():
 @require_login
 def update_profile_image():
     """Save an uploaded picture as the user's profile picture."""
-    url = str((request.get_json(silent=True) or {}).get('profile_image', '')).strip()
+    url = str((json_body()).get('profile_image', '')).strip()
     if not url.startswith('https://') or len(url) > 500:
         return jsonify(error='A secure image URL is required.'), 400
     with db() as con:
@@ -601,3 +609,19 @@ def update_profile_image():
         if old and old != url:
             image_service.queue_image_deletion(con, old)     # the old picture is no longer used
     return jsonify(message='Profile picture updated.', user=public_user(row))
+
+
+@bp.patch('/api/profile/banner')
+@require_role('trader')
+def update_banner_image():
+    """Set the banner across the top of the trader's shop page, or send "" to go back to the default one."""
+    url = str(json_body().get('banner_image', '')).strip()
+    if url and (len(url) > 500 or not url.startswith('https://') or not image_service.cloudinary_public_id(url)):
+        return jsonify(error='Upload the banner picture through the site.'), 400
+    with db() as con:
+        old = con.execute('SELECT banner_image FROM users WHERE id=%s FOR UPDATE', (g.user['id'],)).fetchone()['banner_image']
+        row = con.execute(f'UPDATE users SET banner_image=%s WHERE id=%s RETURNING {USER_COLUMNS}',
+                          (url, g.user['id'])).fetchone()
+        if old and old != url:
+            image_service.queue_image_deletion(con, old)
+    return jsonify(message='Banner updated.' if url else 'Banner removed. The default banner is back.', user=public_user(row))

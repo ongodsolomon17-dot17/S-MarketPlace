@@ -78,6 +78,7 @@
     } catch (error) { toast(error.message); }
   }
   window.openChatPage = openChatPage;
+  window.openChatAt = async (conversationId) => { await openChatPage(); await openConversation(Number(conversationId)); };
   window.startChatWithShop = (username) => startConversation({ trader: username });
   window.startChatAboutProduct = (productId) => startConversation({ product_id: Number(productId) });
   window.startChatAboutOrder = (itemId) => startConversation({ order_item_id: Number(itemId) });
@@ -149,7 +150,7 @@
     if (pill) { pill.textContent = S.unreadTotal; pill.hidden = S.unreadTotal <= 0; }
     if (S.search.length >= 2) return;                    // search results are showing
     list.innerHTML = S.conversations.length ? S.conversations.map(convRowHTML).join("")
-      : `<div class="chat-list-empty"><p>${S.filter === "unread" ? "No unread messages." : "No conversations yet."}</p>${S.filter === "all" ? '<p class="muted">Open a shop or product and tap Message, or ask the S-Market Place team for help.</p><button type="button" class="outline-button" data-open-support>Contact support</button>' : ""}</div>`;
+      : `<div class="chat-list-empty"><p>${S.filter === "unread" ? "No unread messages." : "No conversations yet."}</p>${S.filter === "all" ? '<p class="muted">Open a shop or product and tap Message, or ask the STECH MART team for help.</p><button type="button" class="outline-button" data-open-support>Contact support</button>' : ""}</div>`;
   }
 
   let searchTimer = 0;
@@ -212,7 +213,7 @@
   /* ---------------------------------------------------------------- the thread */
   function statusLine() {
     const c = S.active; if (!c) return "";
-    if (c.kind === "support") return "The S-Market Place team";
+    if (c.kind === "support") return "The STECH MART team";
     if (S.typing) return '<span class="cm-typing-text">typing…</span>';
     const p = S.presence || c.other || {};
     if (p.online) return '<span class="cm-online-text">Online</span>';
@@ -292,6 +293,14 @@
       <span class="cm-offer-status">${escapeHTML(label)}${o.status === "accepted" ? " · valid 48 hours" : ""}</span>${actions}</div>`;
   }
 
+  /** A product someone sent into the chat: tap it to open the product. */
+  function sharedProductHTML(p) {
+    const image = p.image ? imageURL(String(p.image)) : "";
+    return `<button type="button" class="cm-product" data-open-product="${Number(p.id)}">
+      ${image ? `<img src="${escapeHTML(image)}" alt="" loading="lazy">` : '<span class="cm-product-blank" aria-hidden="true">▧</span>'}
+      <span><strong>${escapeHTML(p.name)}</strong><b>${money(p.price)}</b><small>${escapeHTML(p.store_name || "")} · View product</small></span></button>`;
+  }
+
   function bubbleHTML(m, prev) {
     const day = !prev || dayLabel(prev.created_at) !== dayLabel(m.created_at) ? `<div class="cm-day"><span>${escapeHTML(dayLabel(m.created_at))}</span></div>` : "";
     if (m.kind === "system" || m.kind === "call") return `${day}<div class="cm-system" data-message-id="${m.id}"><span>${m.kind === "call" ? "📞 " : ""}${escapeHTML(m.body)}</span><time>${escapeHTML(hhmm(m.created_at))}</time></div>`;
@@ -300,6 +309,7 @@
     else if (m.kind === "image") { const src = safeMedia(m.file_url); body = (src ? `<img class="cm-image" src="${escapeHTML(src)}" alt="Picture" loading="lazy" data-view-image="${escapeHTML(src)}">` : "") + (m.body ? `<p class="cm-text">${escapeHTML(m.body)}</p>` : ""); }
     else if (m.kind === "voice") { const src = safeMedia(m.file_url); body = `<div class="cm-voice">🎤 <audio controls preload="none" ${src ? `src="${escapeHTML(src)}"` : ""}></audio><span>${Math.floor(m.duration / 60)}:${String(m.duration % 60).padStart(2, "0")}</span></div>`; }
     else if (m.kind === "offer") body = offerHTML(m);
+    else if (m.meta && m.meta.shared_product) body = sharedProductHTML(m.meta.shared_product);
     else {
       body = `<p class="cm-text">${escapeHTML(m.body)}</p>`;
       const tr = S.translations.get(m.id);
@@ -307,7 +317,7 @@
       else if (!m.mine && S.config && S.config.ai) body += `<button type="button" class="cm-translate" data-translate="${m.id}">Translate</button>`;
     }
     const reply = m.reply_to ? `<button type="button" class="cm-quote" data-jump="${m.reply_to.id}"><b>${m.reply_to.sender_id === S.meId ? "You" : escapeHTML(S.active ? S.active.other.name : "")}</b><span>${escapeHTML(m.reply_to.body)}</span></button>` : "";
-    const who = m.is_staff && !m.mine ? '<span class="cm-staff">S-Market Place Support</span>' : "";
+    const who = m.is_staff && !m.mine ? '<span class="cm-staff">STECH MART Support</span>' : "";
     const menu = !m.deleted && m.id > 0 ? `<button type="button" class="cm-more" data-message-menu="${m.id}" aria-label="Message options" aria-haspopup="menu">⋯</button>` : "";
     return `${day}<div class="cm-row ${m.mine ? "is-mine" : "is-theirs"}" data-message-id="${m.id}"><div class="cm-bubble${m.flagged ? " is-flagged" : ""}">${who}${reply}${body}
       <span class="cm-meta">${m.edited && !m.deleted ? "edited · " : ""}${escapeHTML(hhmm(m.created_at))} ${tickHTML(m)}</span></div>${menu}</div>`;
@@ -493,7 +503,7 @@
     const m = S.messages.find((x) => x.id === id); if (!m) return;
     const items = [["reply", "↩ Reply"]];
     if (m.kind === "text") items.push(["copy", "⧉ Copy"]);
-    if (m.mine && m.kind === "text" && Date.now() - new Date(m.created_at) < 15 * 60 * 1000) items.push(["edit", "✎ Edit"]);
+    if (m.mine && m.kind === "text" && !(m.meta && m.meta.shared_product) && Date.now() - new Date(m.created_at) < 15 * 60 * 1000) items.push(["edit", "✎ Edit"]);
     if (m.kind === "text" && !m.mine && S.config && S.config.ai) items.push(["translate", "🌐 Translate"]);
     if (m.mine) items.push(["delete", "🗑 Delete for everyone"]); else if (S.active && S.active.kind === "direct") items.push(["report", "⚑ Report"]);
     const menu = document.createElement("div"); menu.className = "cm-menu"; menu.setAttribute("role", "menu");
@@ -561,7 +571,7 @@
   }
   function openAssistant() {
     const turns = [];
-    openUiSheet("S-Market assistant", "AI helper", `<div class="cm-ai" id="cm-ai"><div class="cm-ai-log" id="cm-ai-log" role="log" aria-live="polite"><div class="cm-bubble cm-ai-hello">Hi! Ask me how S-Market Place works: offers, payments and escrow, delivery, safety… I can't see your account or take actions.</div></div>
+    openUiSheet("STECH MART assistant", "AI helper", `<div class="cm-ai" id="cm-ai"><div class="cm-ai-log" id="cm-ai-log" role="log" aria-live="polite"><div class="cm-bubble cm-ai-hello">Hi! Ask me how STECH MART works: offers, payments and escrow, delivery, safety… I can't see your account or take actions.</div></div>
       <form class="cm-ai-form" id="cm-ai-form"><input id="cm-ai-input" maxlength="500" placeholder="Ask a question" aria-label="Ask a question" autocomplete="off"><button type="submit" class="primary-button">Ask</button></form></div>`);
     $("cm-ai-form").addEventListener("submit", async (event) => {
       event.preventDefault();

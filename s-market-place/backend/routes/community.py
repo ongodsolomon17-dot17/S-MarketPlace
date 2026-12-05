@@ -9,9 +9,9 @@
 from flask import Blueprint, g, jsonify, request
 
 import escrow_service
-from auth import current_user, require_role
+from auth import current_user, require_login, require_role
 from database import db
-from helpers import int_arg, iso
+from helpers import (int_arg, iso, json_body)
 from routes.trader_tools import public_chat_settings
 
 bp = Blueprint('community', __name__)
@@ -20,7 +20,7 @@ bp = Blueprint('community', __name__)
 def _trader(con, username):
     return con.execute(
         """SELECT id, username, first_name, last_name, store_name, store_description, profile_image,
-                  is_verified, created_at FROM users WHERE role='trader' AND LOWER(username)=LOWER(%s)""",
+                  bio, banner_image, is_verified, created_at FROM users WHERE role='trader' AND LOWER(username)=LOWER(%s)""",
         (username,)).fetchone()
 
 
@@ -30,6 +30,8 @@ def _stats(con, trader_id):
         """SELECT
              (SELECT COUNT(*) FROM products WHERE trader_id=%(t)s AND is_active AND stock > 0)::int AS products,
              (SELECT COUNT(*) FROM follows WHERE trader_id=%(t)s)::int AS followers,
+             (SELECT COUNT(*) FROM product_likes l JOIN products p ON p.id = l.product_id
+                WHERE p.trader_id=%(t)s AND p.deleted_at IS NULL)::int AS likes,
              (SELECT COALESCE(SUM(quantity), 0) FROM order_items
                 WHERE trader_id=%(t)s AND escrow_status='released')::int AS sold,
              (SELECT ROUND(AVG(stars)::numeric, 1) FROM trader_ratings WHERE trader_id=%(t)s) AS rating,
@@ -54,6 +56,7 @@ def shop_profile(username):
         'store_name': trader['store_name'] or f"{trader['first_name']} {trader['last_name']}",
         'store_description': trader['store_description'],
         'profile_image': trader['profile_image'],
+        'bio': trader['bio'], 'banner_image': trader['banner_image'], 'likes': stats['likes'],
         'is_verified': bool(trader['is_verified']),
         'joined': iso(trader['created_at']),
         'products': stats['products'], 'followers': stats['followers'], 'sold': stats['sold'],
@@ -117,9 +120,9 @@ def unfollow_shop(username):
 
 # ----------------------------------------------------------------------------- rate a trader
 @bp.post('/api/orders/items/<int:item_id>/rating')
-@require_role('buyer')
+@require_login
 def rate_trader(item_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     try:
         stars = int(data.get('stars'))
     except (TypeError, ValueError):
@@ -167,7 +170,7 @@ def trader_summary():
                     WHERE oi.trader_id=%(u)s AND o.status='Paid' AND oi.fulfilment_status = 'Delivered')::int AS fulfilled""",
             {'u': uid}).fetchone()
         verified = con.execute('SELECT is_verified FROM users WHERE id=%s', (uid,)).fetchone()['is_verified']
-    return jsonify(products=counts['products'], followers=stats['followers'], following=counts['following'],
+    return jsonify(products=counts['products'], followers=stats['followers'], likes=stats['likes'], following=counts['following'],
                    unread=counts['unread'], to_fulfil=counts['to_fulfil'], fulfilled=counts['fulfilled'],
                    rating=float(stats['rating']) if stats['rating'] is not None else None,
                    rating_count=stats['rating_count'], is_verified=bool(verified))

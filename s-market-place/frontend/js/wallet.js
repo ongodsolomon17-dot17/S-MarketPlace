@@ -131,7 +131,7 @@ async function loadEarnings() {
     else if (!earnings.has_account) note = "Add your bank details in Settings so you can get paid.";
     else if (earnings.available < earnings.min_payout) note = `You can request a payout once you have at least ${formatPrice(earnings.min_payout)} available.`;
     else note = "You can request from 40% up to 100% of your available balance.";
-    if (earnings.commission_percent > 0) note += ` S-Market Place keeps ${earnings.commission_percent}% of each sale; the amounts above are what you receive.`;
+    if (earnings.commission_percent > 0) note += ` STECH MART keeps ${earnings.commission_percent}% of each sale; the amounts above are what you receive.`;
     document.getElementById("earnings-note").textContent = note;
 
     document.getElementById("earnings-actions").innerHTML =

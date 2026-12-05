@@ -11,7 +11,7 @@ import payment_service
 import escrow_service
 from auth import require_admin
 from database import db
-from helpers import TOO_MANY_MESSAGE, iso, too_many_requests
+from helpers import (TOO_MANY_MESSAGE, iso, json_body, too_many_requests)
 from routes.delivery import DISPUTE_REASONS
 from werkzeug.security import check_password_hash
 import mfa_service
@@ -23,7 +23,7 @@ bp = Blueprint('admin', __name__)
 @require_admin
 def setup_admin_mfa():
 
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     password = str(data.get('password', ''))
 
     with db() as con:
@@ -67,7 +67,7 @@ def verify_admin_mfa_setup():
     if too_many_requests(f'admin-mfa-setup:{g.user["id"]}', 10, 600):
         return jsonify(error=TOO_MANY_MESSAGE), 429
 
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     code = str(data.get('code', '')).strip()
 
     with db() as con:
@@ -116,7 +116,7 @@ def create_admin_mfa_recovery_codes():
     if too_many_requests(f'admin-mfa-recovery:{g.user["id"]}', 5, 600):
         return jsonify(error=TOO_MANY_MESSAGE), 429
 
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     password = str(data.get('password', ''))
     code = str(data.get('code', '')).strip()
 
@@ -210,7 +210,7 @@ def update_subscription_plan():
             error='Paystack is not configured yet, so the subscription price was not changed.'
         ), 503
 
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     plan = str(data.get('plan', '')).strip()
 
     if plan not in ('monthly', 'yearly'):
@@ -297,7 +297,7 @@ def list_disputes():
 @require_admin
 def resolve_dispute(dispute_id):
     """Decide a dispute: "release" pays the trader; "refund" sides with the buyer (refund them in the Paystack dashboard)."""
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     decision, note = str(data.get('decision', '')), str(data.get('note', '')).strip()[:500]
     if decision not in ('release', 'refund'):
         return jsonify(error='Choose release or refund.'), 400
@@ -344,7 +344,7 @@ def _finish_payout(payout_id, status, reference, note, title, body):
 @require_admin
 def mark_payout_paid(payout_id):
     """Record that you have sent the money to the trader's bank account."""
-    reference = str((request.get_json(silent=True) or {}).get('reference', '')).strip()[:120]
+    reference = str((json_body()).get('reference', '')).strip()[:120]
     return _finish_payout(payout_id, 'paid', reference, '', 'Payout sent', '{amount} was sent to your bank account.')
 
 
@@ -352,7 +352,7 @@ def mark_payout_paid(payout_id):
 @require_admin
 def reject_payout(payout_id):
     """Refuse a payout request; the money goes back to the trader's available balance."""
-    note = str((request.get_json(silent=True) or {}).get('note', '')).strip()[:500]
+    note = str((json_body()).get('note', '')).strip()[:500]
     return _finish_payout(payout_id, 'rejected', '', note, 'Payout request declined',
                           'Your request for {amount} was declined' + (f': {note}' if note else '.'))
 
@@ -384,7 +384,7 @@ def admin_traders():
 @require_admin
 def admin_verify_trader(trader_id):
     """Give (verified: true) or remove (verified: false) a trader's Verified badge. The change is logged."""
-    verified = bool((request.get_json(silent=True) or {}).get('verified'))
+    verified = bool((json_body()).get('verified'))
     with db() as con:
         row = con.execute(
             "UPDATE users SET is_verified=%s, verified_at = CASE WHEN %s THEN NOW() ELSE NULL END "

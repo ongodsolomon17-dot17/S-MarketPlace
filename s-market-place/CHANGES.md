@@ -1,3 +1,34 @@
+# Update v8: STECH MART
+
+## What is new
+- **Up to 5 photos per product**: one main photo plus up to 4 more, with cropping, 40px previews, change / crop / remove per photo.
+  The opened product swipes (or uses the arrows) between photos; tap a photo to see it full screen. Editing shows the saved photos.
+- **Traders can buy from other traders** with their trader account (never from their own shop). "My purchases" is under More.
+- **More items for you**: the first row is the same shop's products, topped up from the same category.
+- **Fast Finger**: edit a deal, reactivate an ended or sold one (within the 24 hours it stays listed), and a Me / All sort button.
+- **Built-in chat is the default** for "Share in chat". A trader's own chat link is used only when they set one.
+  S-Chat sign-up offer and Settings card are off (`window.SMP_SCHAT_URL = ""` in `frontend/js/config.js`).
+- **Likes, sharing and an Activity center**; a trader's total likes show on their profile and shop page.
+- **Random / New** sort on the products screen (Random is the default).
+- **Trader profile banner and 120-character bio**, both set in Settings.
+- The visible name is now **STECH MART**.
+
+## Security and bug fixes
+- A trader could get another account's uploaded picture deleted by reusing its address. Fixed.
+- Chat pictures failed on the server because `Pillow` was missing from `requirements.txt`.
+- Voice notes and calls were blocked by the `Permissions-Policy` header in `vercel.json`.
+- Unexpected request bodies caused server errors; checkout item lists are now limited; uploads are rate limited.
+- Admins are now notified when an order appears to have been paid twice.
+- Pop-up messages were unreadable in the current layout; the Apple touch icon pointed to a missing file.
+
+## Database (upgrades itself on first start, no data is touched)
+`products.extra_images`, `users.bio`, `users.banner_image`, new tables `product_likes` and `product_shares`.
+
+## Deploy
+Redeploy the backend (Render) first, then the frontend (Vercel). No new environment variables.
+
+---
+
 # Update v7: Trader screens, followers, ratings, Verified badge
 
 ## What is new

@@ -9,9 +9,9 @@ from flask import Blueprint, g, jsonify, request
 
 import image_service
 import maintenance
-from auth import require_role
+from auth import current_user, require_role
 from database import db
-from helpers import TOO_MANY_MESSAGE, discount_percent, iso, too_many_requests
+from helpers import (TOO_MANY_MESSAGE, discount_percent, iso, json_body, too_many_requests)
 import subscription_service
 from routes.seller import parse_money
 
@@ -59,7 +59,13 @@ def list_deals():
     """All current deals: live ones with their countdown, and recently ended or sold ones."""
     maintenance.run_periodically()
     sql, params = DEAL_SELECT, []
-    if 'ids' in request.args:                              # the cart asks only for the deals it holds
+    if request.args.get('mine') == '1':                    # a trader looking at only their own deals
+        user = current_user()
+        if not user:
+            return jsonify(deals=[])
+        sql += ' WHERE trader_id = %s'
+        params.append(user['id'])
+    elif 'ids' in request.args:                              # the cart asks only for the deals it holds
         ids = [int(x) for x in request.args['ids'].split(',') if x.strip().isdigit()][:50]
         if not ids:
             return jsonify(deals=[])
@@ -71,39 +77,125 @@ def list_deals():
 
 
 # ----------------------------------------------------------------------------- traders post and manage deals
+EDITABLE = ('title', 'description', 'image', 'original_price', 'price', 'quantity')
+DURATION_MESSAGE = 'Choose how long the deal should run (5 minutes to 24 hours).'
+
+
+def clean_deal_fields(data):
+    """Check a complete set of deal details. Returns (clean_fields, error_message)."""
+    title, description = str(data.get('title', '')).strip(), str(data.get('description') or '').strip()
+    image = str(data.get('image') or '').strip()
+    original, price = parse_money(data.get('original_price')), parse_money(data.get('price'))
+    try:
+        quantity = int(data.get('quantity'))                # how many can be bought at the deal price
+    except (TypeError, ValueError):
+        quantity = -1
+
+    if not 1 <= len(title) <= 120:
+        return None, 'Enter a deal title of up to 120 characters.'
+    if len(description) > 300:
+        return None, 'Keep the description under 300 characters.'
+    if image and (not image.startswith('https://') or len(image) > 500):
+        return None, 'The image must be an https:// link or an uploaded file.'
+    if original is None or price is None or original <= 0:
+        return None, 'Enter a valid original price and discount.'
+    if price >= original:
+        return None, 'The deal price must be lower than the original price.'
+    if not 1 <= quantity <= 1000:
+        return None, 'Enter how many are available at this price (1 to 1000).'
+    return {'title': title, 'description': description, 'image': image, 'original_price': original,
+            'price': price, 'quantity': quantity}, None
+
+
+def _minutes(data):
+    """The chosen running time in minutes, or None when it is missing or out of range."""
+    try:
+        minutes = int(data.get('duration_minutes'))
+    except (TypeError, ValueError):
+        return None
+    return minutes if MIN_MINUTES <= minutes <= MAX_MINUTES else None
+
+
+def _change_deal(deal_id, data, reactivate):
+    """Edit one of my deals; with `reactivate` also start its countdown again."""
+    changes = {key: data[key] for key in EDITABLE if key in data}
+    minutes = _minutes(data) if reactivate else None
+    if reactivate and minutes is None:
+        return jsonify(error=DURATION_MESSAGE), 400
+    if not changes and not reactivate:
+        return jsonify(error='No deal changes were provided.'), 400
+
+    with db() as con:
+        current = con.execute('SELECT *, (sold_at IS NULL AND ends_at > NOW() AND quantity > 0) AS live FROM flash_deals '
+                              'WHERE id=%s AND trader_id=%s FOR UPDATE', (deal_id, g.user['id'])).fetchone()
+        if not current:
+            return jsonify(error='Deal not found. Finished deals are removed after 24 hours.'), 404
+        if reactivate:
+            if current['live']:
+                return jsonify(error='This deal is still live.'), 409
+            if not subscription_service.subscription_allows_pro_features(con, g.user['id']):
+                return jsonify(error='Your trial or subscription has ended. Renew to post Fast Finger deals.',
+                               subscription_required=True, feature='fast_finger'), 403
+            live = con.execute('SELECT COUNT(*) AS n FROM flash_deals WHERE trader_id=%s AND sold_at IS NULL AND ends_at > NOW()',
+                               (g.user['id'],)).fetchone()['n']
+            if live >= MAX_LIVE_DEALS_PER_TRADER:
+                return jsonify(error=f'You can have up to {MAX_LIVE_DEALS_PER_TRADER} live deals at a time. Delete or wait for one to end.'), 400
+
+        # Check what will actually be saved. A sold-out quantity (0) is fine when only editing other details.
+        merged = {key: changes.get(key, current[key]) for key in EDITABLE}
+        if not reactivate and 'quantity' not in changes and current['quantity'] == 0:
+            merged['quantity'] = 1
+        fields, error = clean_deal_fields(merged)
+        if error:
+            return jsonify(error=error), 400
+        saved = {key: fields[key] for key in changes}      # only what was sent, so reserved quantities aren't overwritten
+        if reactivate:
+            saved['quantity'] = fields['quantity']
+
+        sets, params = [f'{key}=%s' for key in saved], list(saved.values())
+        if reactivate:
+            sets += ["ends_at = NOW() + %s::int * INTERVAL '1 minute'", 'sold_at = NULL', 'sold_by_trader = FALSE']
+            params.append(minutes)
+        con.execute(f'UPDATE flash_deals SET {", ".join(sets)} WHERE id=%s', (*params, deal_id))
+        if current['image'] and 'image' in saved and saved['image'] != current['image']:
+            image_service.queue_image_deletion(con, current['image'])
+        deal = con.execute(f'{DEAL_SELECT} WHERE id = %s', (deal_id,)).fetchone()
+    return jsonify(message='Your deal is live again!' if reactivate else 'Deal updated.',
+                   deal=deal_dict(deal) if deal else None)
+
+
+@bp.patch('/api/trader/deals/<int:deal_id>')
+@require_role('trader')
+def edit_deal(deal_id):
+    """Change the details of one of my deals."""
+    if too_many_requests('deal-edit', 60, 3600):
+        return jsonify(error=TOO_MANY_MESSAGE), 429
+    return _change_deal(deal_id, json_body(), reactivate=False)
+
+
+@bp.post('/api/trader/deals/<int:deal_id>/reactivate')
+@require_role('trader')
+def reactivate_deal(deal_id):
+    """Run an ended or sold deal again, optionally with changed details."""
+    if too_many_requests('deal', 30, 3600):
+        return jsonify(error=TOO_MANY_MESSAGE), 429
+    return _change_deal(deal_id, json_body(), reactivate=True)
+
 @bp.post('/api/trader/deals')
 @require_role('trader')
 def post_deal():
     """Post a new deal: title, the original price, the slashed price and how long it runs."""
     if too_many_requests('deal', 30, 3600):
         return jsonify(error=TOO_MANY_MESSAGE), 429
-    data = request.get_json(silent=True) or {}
-    title, description = str(data.get('title', '')).strip(), str(data.get('description', '')).strip()
-    image = str(data.get('image', '')).strip()
-    original, price = parse_money(data.get('original_price')), parse_money(data.get('price'))
-    try:
-        minutes = int(data.get('duration_minutes'))
-    except (TypeError, ValueError):
-        minutes = 0
-    try:
-        quantity = int(data.get('quantity', 1))             # how many can be bought at the deal price
-    except (TypeError, ValueError):
-        quantity = 0
-
-    if not 1 <= len(title) <= 120:
-        return jsonify(error='Enter a deal title of up to 120 characters.'), 400
-    if len(description) > 300:
-        return jsonify(error='Keep the description under 300 characters.'), 400
-    if image and (not image.startswith('https://') or len(image) > 500):
-        return jsonify(error='The image must be an https:// link or an uploaded file.'), 400
-    if original is None or price is None or original <= 0:
-        return jsonify(error='Enter a valid original price and discount.'), 400
-    if price >= original:
-        return jsonify(error='The deal price must be lower than the original price.'), 400
-    if not 1 <= quantity <= 1000:
-        return jsonify(error='Enter how many are available at this price (1 to 1000).'), 400
-    if not MIN_MINUTES <= minutes <= MAX_MINUTES:
-        return jsonify(error='Choose how long the deal should run (5 minutes to 24 hours).'), 400
+    data = json_body()
+    fields, error = clean_deal_fields({'quantity': 1, **data})
+    minutes = _minutes(data)
+    if not error and minutes is None:
+        error = DURATION_MESSAGE
+    if error:
+        return jsonify(error=error), 400
+    title, description, image = fields['title'], fields['description'], fields['image']
+    original, price, quantity = fields['original_price'], fields['price'], fields['quantity']
 
     with db() as con:
         if not subscription_service.subscription_allows_pro_features(con, g.user['id']):

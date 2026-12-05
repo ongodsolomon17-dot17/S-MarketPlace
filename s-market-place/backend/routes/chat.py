@@ -17,6 +17,7 @@ import escrow_service
 from auth import require_login
 from database import db
 from helpers import TOO_MANY_MESSAGE, int_arg, iso, like_term, too_many_requests
+from routes.social import record_share
 
 bp = Blueprint('chat', __name__)
 _CONTROL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
@@ -102,7 +103,7 @@ def _summary(con, conv, user, unread=0, member=None):
            'last_preview': conv['last_preview'], 'last_message_at': iso(conv['last_message_at']), 'product': None, 'order': None,
            'blocked': False, 'can_offer': False, 'my_role': 'trader' if conv['trader_id'] == me else 'buyer'}
     if conv['kind'] == 'support':
-        out['other'] = {'id': None, 'name': 'S-Market Place Support', 'role': 'support', 'is_verified': True, 'online': None, 'last_seen': None, 'profile_image': ''}
+        out['other'] = {'id': None, 'name': 'STECH MART Support', 'role': 'support', 'is_verified': True, 'online': None, 'last_seen': None, 'profile_image': ''}
         return out
     other = cs.party(con, me, _other_id(conv, me))
     out['other'] = other
@@ -221,7 +222,7 @@ def start_conversation():
 @bp.post('/api/chat/support')
 @require_login
 def open_support():
-    """The member's chat with the S-Market Place team (shown in the About tab). One per member."""
+    """The member's chat with the STECH MART team (shown in the About tab). One per member."""
     user = g.user
     with db() as con:
         conv = con.execute("SELECT * FROM chat_conversations WHERE kind='support' AND buyer_id=%s", (user['id'],)).fetchone()
@@ -229,7 +230,7 @@ def open_support():
             conv = con.execute("INSERT INTO chat_conversations(kind,buyer_id,subject) VALUES('support',%s,'Support') ON CONFLICT DO NOTHING RETURNING *", (user['id'],)).fetchone() \
                 or con.execute("SELECT * FROM chat_conversations WHERE kind='support' AND buyer_id=%s", (user['id'],)).fetchone()
             con.execute('INSERT INTO chat_members(conversation_id,user_id) VALUES(%s,%s) ON CONFLICT DO NOTHING', (conv['id'], user['id']))
-            cs.post_message(con, conv['id'], None, 'system', 'Hi! Tell us how we can help. A member of the S-Market Place team will reply here.', is_staff=True)
+            cs.post_message(con, conv['id'], None, 'system', 'Hi! Tell us how we can help. A member of the STECH MART team will reply here.', is_staff=True)
             conv = con.execute('SELECT * FROM chat_conversations WHERE id=%s', (conv['id'],)).fetchone()
         member = con.execute('SELECT * FROM chat_members WHERE conversation_id=%s AND user_id=%s', (conv['id'], user['id'])).fetchone()
         return jsonify(conversation=_summary(con, conv, user, cs.unread_by_conversation(con, user['id']).get(conv['id'], 0), member))
@@ -393,6 +394,39 @@ def send_message(conversation_id):
     return jsonify(message=message)
 
 
+@bp.post('/api/chat/conversations/<int:conversation_id>/share-product')
+@require_login
+def share_product(conversation_id):
+    """Send a product into one of my chats; it is shown as a tappable product card."""
+    user = g.user
+    try:
+        product_id = int(_body().get('product_id'))
+    except (TypeError, ValueError):
+        return _err('Choose a product to share.')
+    with db() as con:
+        conv, _member = _load(con, conversation_id, user['id'])
+        if not conv:
+            return _err('Conversation not found.', 404)
+        guard = _sending_guard(con, user, conv)
+        if guard:
+            return guard
+        card = _product_card(con, product_id)
+        if not card or not con.execute('SELECT 1 FROM products WHERE id=%s AND is_active', (product_id,)).fetchone():
+            return _err('That product is not available.', 404)
+        body = f"Shared a product: {card['name']} · {_naira(card['price'])}"[:cs.MESSAGE_MAX]
+        first_ever = conv['last_message_id'] is None
+        shared = {key: card[key] for key in ('id', 'name', 'price', 'image', 'store_name')}
+        mid = cs.post_message(con, conversation_id, user['id'], 'text', body, meta={'shared_product': shared})
+        record_share(con, user['id'], product_id, 'chat')
+        if conv['kind'] == 'support':
+            con.execute("UPDATE chat_conversations SET status='open' WHERE id=%s", (conversation_id,))
+        elif first_ever:
+            name = user.get('store_name') if user['role'] == 'trader' and user.get('store_name') else user['first_name']
+            escrow_service.notify(con, _other_id(conv, user['id']), f'New message from {name}', body[:80], 'messages')
+        message = cs.fetch_messages(con, conversation_id, user['id'], ids=[mid])[0]
+    return jsonify(message=message)
+
+
 @bp.patch('/api/chat/messages/<int:message_id>')
 @require_login
 def edit_message(message_id):
@@ -400,11 +434,11 @@ def edit_message(message_id):
     if not text:
         return _err('A message cannot be empty. Delete it instead.')
     with db() as con:
-        row = con.execute('SELECT id, conversation_id, sender_id, kind, body, deleted_at, is_staff, (created_at < NOW() - %s * INTERVAL \'1 minute\') AS too_old FROM chat_messages WHERE id=%s',
+        row = con.execute('SELECT id, conversation_id, sender_id, kind, body, deleted_at, is_staff, meta, (created_at < NOW() - %s * INTERVAL \'1 minute\') AS too_old FROM chat_messages WHERE id=%s',
                           (cs.EDIT_MINUTES, message_id)).fetchone()
         if not row or row['sender_id'] != user['id'] or row['is_staff']:
             return _err('Message not found.', 404)
-        if row['kind'] != 'text' or row['deleted_at']:
+        if row['kind'] != 'text' or row['deleted_at'] or (row['meta'] or {}).get('shared_product'):
             return _err('This message cannot be edited.')
         if row['too_old']:
             return _err(f'Messages can be edited for {cs.EDIT_MINUTES} minutes after they are sent.')

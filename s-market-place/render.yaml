@@ -1,4 +1,4 @@
-# Render Blueprint for the S-Market Place API (optional - you can also create the service by hand).
+# Render Blueprint for the STECH MART API (optional - you can also create the service by hand).
 # The service name below makes the URL https://s-marketplace.onrender.com, which is what
 # frontend/js/config.js points to. If Render says the name is taken, change BOTH places.
 services:
@@ -31,7 +31,7 @@ services:
         sync: false
       - key: ORDER_HOLD_MINUTES    # how long an unpaid order keeps its items reserved
         value: "30"
-      - key: COMMISSION_PERCENT    # the share of each sale S-Market Place keeps (0 = none, max 50)
+      - key: COMMISSION_PERCENT    # the share of each sale STECH MART keeps (0 = none, max 50)
         value: "0"
       - key: ADMIN_USER_IDS        # YOUR account id (see Settings after you register). "0" means nobody is admin yet.
         value: "0"

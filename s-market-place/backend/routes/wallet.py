@@ -10,7 +10,7 @@ from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from auth import require_login, require_role
 from database import db
-from helpers import TOO_MANY_MESSAGE, iso, too_many_requests
+from helpers import (TOO_MANY_MESSAGE, iso, json_body, too_many_requests)
 from routes.trader_tools import check_pin
 
 bp = Blueprint('wallet', __name__)
@@ -56,7 +56,7 @@ def save_payout_account():
         return jsonify(error=TOO_MANY_MESSAGE), 429
     if not config.PAYSTACK_SECRET_KEY:
         return jsonify(error='Bank details cannot be added yet because payments are not set up.'), 503
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     with db() as con:                                   # a trader with a PIN must enter it before the bank details change
         err = check_pin(con, g.user['id'], data.get('pin'))
         if err:
@@ -137,7 +137,7 @@ def request_payout():
 
     The body may hold {"amount": 7500.00, "pin": "1234"}. Without an amount the whole available balance is requested.
     """
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     with db() as con:
         con.execute('SELECT id FROM users WHERE id=%s FOR UPDATE', (g.user['id'],))       # one request at a time per trader
         err = check_pin(con, g.user['id'], data.get('pin'))

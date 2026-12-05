@@ -77,7 +77,7 @@ function openChat(withUsername = "", shopChat = null) {
   if (shopChat && shopChat.mode === "external") {
     const check = validateChatLink(shopChat.url);
     if (!check.ok) { showToast("This trader's chat link is not available right now."); return; }
-    const message = `You are leaving S-Market Place to chat on ${check.host}.\n\nOnly share what you are comfortable sharing, and never send passwords or card details. Continue?`;
+    const message = `You are leaving STECH MART to chat on ${check.host}.\n\nOnly share what you are comfortable sharing, and never send passwords or card details. Continue?`;
     if (!window.confirm(message)) return;
     window.open(check.url, "_blank", "noopener,noreferrer");
     return;
@@ -107,7 +107,7 @@ function storeProfileHTML(shop) {
        <button type="button" class="outline-button" data-message-trader="${escapeHTML(shop.username)}" data-chat-mode="${escapeHTML(shop.chat_mode || "")}" data-chat-url="${escapeHTML(shop.chat_url || "")}">Message${shopChatReady(shop) ? "" : " · Soon"}</button>
        <button type="button" class="outline-button" data-share-shop="${escapeHTML(shop.username)}">Share</button>`;
   return `
-    <div class="store-cover" aria-hidden="true"></div>
+    <div class="store-cover" aria-hidden="true">${shop.banner_image ? `<img src="${escapeHTML(shop.banner_image)}" alt="" onerror="this.remove()">` : ""}</div>
     <div class="store-card">
       <div class="store-avatar" aria-hidden="true">${avatar}</div>
       <div class="store-head">
@@ -115,11 +115,13 @@ function storeProfileHTML(shop) {
         <p class="store-handle">@${escapeHTML(shop.username)}${joined ? ` · ${joined}` : ""}</p>
         ${ratingSummaryHTML(shop.rating, shop.rating_count)}
       </div>
-      <p class="store-bio">${escapeHTML(shop.store_description || "Explore the products listed by this trader.")}</p>
+      ${shop.bio ? `<p class="store-tagline">${escapeHTML(shop.bio)}</p>` : ""}
+      ${shop.store_description || !shop.bio ? `<p class="store-bio">${escapeHTML(shop.store_description || "Explore the products listed by this trader.")}</p>` : ""}
       <div class="store-stats">
         <div><strong>${shop.products}</strong><span>Products</span></div>
         <div><strong id="shop-followers">${shop.followers}</strong><span>Followers</span></div>
         <div><strong>${shop.sold}</strong><span>Sold</span></div>
+        <div><strong>${Number(shop.likes) || 0}</strong><span>Likes</span></div>
       </div>
       <div class="store-actions">${actions}</div>
       ${shop.rating_count ? `<button type="button" class="store-reviews-button" data-open-reviews="${escapeHTML(shop.username)}" aria-haspopup="dialog">★ Reviews (${escapeHTML(shop.rating_count)})</button>` : ""}
@@ -222,7 +224,7 @@ async function toggleFollowShop(button) {
 async function shareShop(username) {
   const url = `${window.location.origin}${window.location.pathname}?shop=${encodeURIComponent(username)}`;
   try {
-    if (navigator.share) { await navigator.share({ title: "S-Market Place shop", url }); return; }
+    if (navigator.share) { await navigator.share({ title: "STECH MART shop", url }); return; }
     await navigator.clipboard.writeText(url);
     showToast("Shop link copied.");
   } catch (_) { /* the person closed the share sheet */ }

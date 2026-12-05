@@ -62,7 +62,7 @@
       const detail = $("ac-detail"); if (!detail) return;
       detail.innerHTML = `${senderCard(d.sender)}
         <div class="ac-thread" id="ac-thread" role="log" aria-live="polite">${d.messages.map(msgHTML).join("")}</div>
-        <form class="ac-reply" id="ac-reply"><textarea id="ac-reply-text" rows="2" maxlength="2000" placeholder="Reply as S-Market Place Support" aria-label="Reply"></textarea><div class="ac-reply-actions"><button type="submit" class="primary-button">Send reply</button>
+        <form class="ac-reply" id="ac-reply"><textarea id="ac-reply-text" rows="2" maxlength="2000" placeholder="Reply as STECH MART Support" aria-label="Reply"></textarea><div class="ac-reply-actions"><button type="submit" class="primary-button">Send reply</button>
           <button type="button" class="outline-button" data-ac-status="${d.conversation.status === "open" ? "closed" : "open"}">${d.conversation.status === "open" ? "Close conversation" : "Reopen"}</button><button type="button" class="outline-button is-danger-outline" data-ac-pause="${d.sender.id}">Pause chat</button></div></form>`;
       A.lastId = d.messages.length ? d.messages[d.messages.length - 1].id : 0;
       const t = $("ac-thread"); t.scrollTop = t.scrollHeight;

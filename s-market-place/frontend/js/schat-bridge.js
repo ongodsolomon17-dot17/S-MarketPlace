@@ -1,10 +1,10 @@
 "use strict";
 /* ============================================================================
-   schat-bridge.js — connects S-Marketplace to S-Chat
+   schat-bridge.js — connects STECH MART to S-Chat
      1. A pop-up that offers new members an S-Chat account (Skip / Continue,
-        then "Fill in with my S-Marketplace info" / Skip)
+        then "Fill in with my STECH MART info" / Skip)
      2. An "S-Chat account" card in Settings (the same two actions, any time)
-     3. The "Share in chat" button on a product's details page
+   ("Share in chat" now uses the built-in chat: see social.js.)
    Switched on by window.SMP_SCHAT_URL in config.js. Loaded after trader-tools.js.
 
    Privacy: "fill in" sends only the username and email, in the part of the web
@@ -50,7 +50,7 @@ async function offerSchatAccount() {
   const wantsAccount = await uiDialog(`
     <div class="ui-icon" aria-hidden="true">💬</div>
     <h2 id="ui-modal-title">Create your S-Chat account</h2>
-    <p class="ui-message">S-Chat is where buyers and traders talk on S-Marketplace. Create your account to message people and keep your conversations in one place.</p>
+    <p class="ui-message">S-Chat is where buyers and traders talk on STECH MART. Create your account to message people and keep your conversations in one place.</p>
     <div class="ui-actions">
       <button type="button" class="outline-button" data-ui-cancel>Skip</button>
       <button type="button" class="primary-button" data-ui-ok data-autofocus>Continue</button>
@@ -59,11 +59,11 @@ async function offerSchatAccount() {
 
   const fillIn = await uiDialog(`
     <div class="ui-icon" aria-hidden="true">✍️</div>
-    <h2 id="ui-modal-title">Fill in with your S-Marketplace info?</h2>
+    <h2 id="ui-modal-title">Fill in with your STECH MART info?</h2>
     <p class="ui-message">We can open S-Chat with your username and email already typed in. You will still choose your own password. Or skip this and sign up yourself with any details you like.</p>
     <div class="ui-actions">
       <button type="button" class="outline-button" data-ui-cancel>Skip</button>
-      <button type="button" class="primary-button" data-ui-ok data-autofocus>Fill in with my S-Marketplace info</button>
+      <button type="button" class="primary-button" data-ui-ok data-autofocus>Fill in with my STECH MART info</button>
     </div>`);
   if (fillIn === true) openSchat(schatSignupURL(true));
 }
@@ -78,7 +78,7 @@ function addSchatCard() {
   section.className = "panel-form";
   section.innerHTML = `
     <h3>S-Chat account</h3>
-    <p class="muted">S-Chat is the chat app for S-Marketplace. Create an account to message traders and buyers.</p>
+    <p class="muted">S-Chat is the chat app for STECH MART. Create an account to message traders and buyers.</p>
     <div class="pin-actions">
       <button type="button" class="primary-button" data-schat-signup>Create my S-Chat account</button>
       <button type="button" class="outline-button" data-schat-open>Open S-Chat</button>
@@ -92,8 +92,4 @@ document.addEventListener("click", event => {
   if (!event.target.closest) return;
   if (event.target.closest("[data-schat-signup]")) { openSchat(schatSignupURL(true)); return; }
   if (event.target.closest("[data-schat-open]")) { openSchat(schatBase()); return; }
-  const share = event.target.closest("[data-share-product]");
-  if (share && /^\d{1,10}$/.test(share.dataset.shareProduct)) {
-    openSchat(schatBase() + "S-chat-home.html#share-product=" + share.dataset.shareProduct);
-  }
 });

@@ -332,7 +332,7 @@ def send_pending_subscription_notice_emails(logger):
         greeting = f"Hi {row['first_name']}," if row['first_name'] else "Hello,"
 
         if row['notice_type'] == 'expired':
-            subject = 'Your S-Market Place trader subscription has expired'
+            subject = 'Your STECH MART trader subscription has expired'
             body = (
                 f"{greeting}\n\n"
                 f"Your {'free trial' if is_trial else 'paid subscription'} ended on {date_label}. "
@@ -343,7 +343,7 @@ def send_pending_subscription_notice_emails(logger):
             days_left = max(1, math.ceil(
                 (row['period_end_at'] - row['checked_at']).total_seconds() / 86400
             ))
-            subject = 'Your S-Market Place trader subscription ends soon'
+            subject = 'Your STECH MART trader subscription ends soon'
 
             if is_trial:
                 body = (

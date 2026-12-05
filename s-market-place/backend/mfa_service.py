@@ -44,7 +44,7 @@ def provisioning_uri(secret, account_name):
     """Create the URI the admin's authenticator app scans during setup."""
     return pyotp.TOTP(secret).provisioning_uri(
         name=account_name,
-        issuer_name='S-Market Place'
+        issuer_name='STECH MART'
     )
 
 

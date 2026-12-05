@@ -21,14 +21,15 @@ def purge_deleted_products(con):
     buyer's order history still works, but its picture and description are wiped.
     """
     due = con.execute(
-        f"""SELECT id, image FROM products
+        f"""SELECT id, image, extra_images FROM products
             WHERE deleted_at < NOW() - INTERVAL '{RECOVERY_DAYS} days' AND purged_at IS NULL
             ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED""").fetchall()
     for product in due:
-        image_service.queue_image_deletion(con, product['image'])
+        for url in (product['image'], *product['extra_images']):
+            image_service.queue_image_deletion(con, url)
         in_orders = con.execute('SELECT 1 FROM order_items WHERE product_id=%s LIMIT 1', (product['id'],)).fetchone()
         if in_orders:
-            con.execute("UPDATE products SET image='', description='', stock=0, purged_at=NOW() WHERE id=%s", (product['id'],))
+            con.execute("UPDATE products SET image='', extra_images='[]'::jsonb, description='', stock=0, purged_at=NOW() WHERE id=%s", (product['id'],))
         else:
             con.execute('DELETE FROM products WHERE id=%s', (product['id'],))
     return len(due)

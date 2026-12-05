@@ -35,7 +35,7 @@ def paystack_sync_subscription_plan(plan, price_ngn, plan_code=None):
         raise ValueError('Choose a monthly or yearly subscription plan.')
 
     payload = {
-        'name': f'S-Market Place {plan.title()} subscription',
+        'name': f'STECH MART {plan.title()} subscription',
         'amount': to_kobo(price_ngn),
         'interval': intervals[plan],
         'currency': 'NGN',

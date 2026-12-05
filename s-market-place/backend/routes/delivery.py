@@ -15,9 +15,9 @@ from flask import Blueprint, g, jsonify, request
 import chat_service
 import escrow_service
 import image_service
-from auth import require_role
+from auth import require_login, require_role
 from database import db
-from helpers import TOO_MANY_MESSAGE, too_many_requests
+from helpers import (TOO_MANY_MESSAGE, json_body, too_many_requests)
 
 bp = Blueprint('delivery', __name__)
 
@@ -49,7 +49,7 @@ def code_matches(entered, real):
 @require_role('trader')
 def delivery_code(item_id):
     """Get (or, with {"regenerate": true}, replace) the one-time delivery code for a paid item."""
-    regenerate = bool((request.get_json(silent=True) or {}).get('regenerate'))
+    regenerate = bool((json_body()).get('regenerate'))
     with db() as con:
         item = con.execute(
             """SELECT oi.id, oi.product_name, oi.quantity, oi.order_id, oi.delivery_code, oi.code_scanned_at, oi.escrow_status,
@@ -93,12 +93,12 @@ def _not_open_for_confirmation(item):
 
 
 @bp.post('/api/orders/items/<int:item_id>/scan')
-@require_role('buyer')
+@require_login
 def scan_package(item_id):
     """The buyer scanned (or typed) the package code. It must belong to THIS item."""
     if too_many_requests('scan', 15, 600):
         return jsonify(error=TOO_MANY_MESSAGE), 429
-    code = (request.get_json(silent=True) or {}).get('code', '')
+    code = (json_body()).get('code', '')
     with db() as con:
         item = _load_buyer_item(con, item_id)
         problem = _not_open_for_confirmation(item)
@@ -113,7 +113,7 @@ def scan_package(item_id):
 
 
 @bp.post('/api/orders/items/<int:item_id>/confirm')
-@require_role('buyer')
+@require_login
 def confirm_received(item_id):
     """The buyer tapped "Received" (only possible after scanning). The trader is paid from escrow."""
     with db() as con:
@@ -128,10 +128,10 @@ def confirm_received(item_id):
 
 
 @bp.post('/api/orders/items/<int:item_id>/dispute')
-@require_role('buyer')
+@require_login
 def report_problem(item_id):
     """Report a problem instead of confirming. The money stays on hold until the admin decides."""
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     reason = str(data.get('reason_type', ''))
     details = str(data.get('details', '')).strip()
     photos = data.get('photos') or []

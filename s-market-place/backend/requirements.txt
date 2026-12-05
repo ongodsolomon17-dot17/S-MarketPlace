@@ -7,3 +7,4 @@ cloudinary>=1.41,<2.0
 requests>=2.31,<3.0
 pyotp>=2.9,<3.0
 cryptography>=45,<51
+Pillow>=10.0,<14.0

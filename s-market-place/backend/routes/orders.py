@@ -13,9 +13,9 @@ import config
 import maintenance
 import order_service
 import payment_service
-from auth import require_role
+from auth import require_login
 from database import db
-from helpers import iso
+from helpers import (iso, json_body)
 import subscription_service
 
 bp = Blueprint('orders', __name__)
@@ -43,15 +43,22 @@ def _order_dict(order, items):
 
 # ----------------------------------------------------------------------------- checkout
 @bp.post('/api/checkout')
-@require_role('buyer')
+@require_login
 def checkout():
-    """Reserve the stock under row locks, create the order, then hand the buyer to Paystack to pay."""
+    """Reserve the stock under row locks, create the order, then hand the buyer to Paystack to pay.
+
+    Buyers and traders can both buy; nobody can buy from their own shop.
+    """
     if not config.PAYSTACK_SECRET_KEY:
         return jsonify(error='Online payment is not set up yet. Please try again later.'), 503
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     items, shipping = data.get('items') or [], data.get('shipping') or {}
     if not items:
         return jsonify(error='Your cart is empty.'), 400
+    if not isinstance(items, list) or len(items) > 100:
+        return jsonify(error='Your cart contains too many or invalid items.'), 400
+    if not isinstance(shipping, dict):
+        return jsonify(error='Enter your delivery details.'), 400
 
     # --- validate delivery details
     ship = {key: str(shipping.get(key, '')).strip() for key in ('name', 'phone', 'address', 'city', 'state')}
@@ -109,6 +116,8 @@ def checkout():
                                   (product_id,)).fetchone()
                 if not row:
                     raise CheckoutError('A product in your cart is no longer available.')
+                if row['trader_id'] == g.user['id']:
+                    raise CheckoutError(f"{row['name']} is from your own shop. Please remove it from your cart.")
                 if row['stock'] < needed:
                     if row['show_quantity']:
                         raise CheckoutError(f"Only {row['stock']} of {row['name']} remain in stock.")
@@ -128,6 +137,8 @@ def checkout():
                                   'FROM flash_deals WHERE id=%s FOR UPDATE', (deal_id,)).fetchone()
                 if not row or not row['live'] or row['quantity'] < 1:
                     raise CheckoutError('A Fast Finger deal in your cart has ended or sold out.')
+                if row['trader_id'] == g.user['id']:
+                    raise CheckoutError(f"{row['title']} is your own deal. Please remove it from your cart.")
                 if row['quantity'] < quantity:
                     raise CheckoutError(f"Only {row['quantity']} left of {row['title']} at the deal price.")
                 total += row['price'] * quantity                      # the DEAL price, never the original price
@@ -178,7 +189,7 @@ def checkout():
 
 # ----------------------------------------------------------------------------- order history
 @bp.get('/api/orders')
-@require_role('buyer')
+@require_login
 def my_orders():
     """The signed-in buyer's recent orders with their items and delivery progress."""
     maintenance.run_periodically()
@@ -204,10 +215,10 @@ def my_orders():
 
 # ----------------------------------------------------------------------------- payment confirmation
 @bp.post('/api/orders/verify')
-@require_role('buyer')
+@require_login
 def verify_order():
     """After Paystack sends the buyer back, ask Paystack if the payment really went through."""
-    reference = str((request.get_json(silent=True) or {}).get('reference', '')).strip()
+    reference = str((json_body()).get('reference', '')).strip()
     match = ORDER_REF.match(reference)
     if not match or not config.PAYSTACK_SECRET_KEY:
         return jsonify(error='That payment reference is not valid.'), 400
@@ -233,7 +244,7 @@ def verify_order():
 
 
 @bp.post('/api/orders/<int:order_id>/pay')
-@require_role('buyer')
+@require_login
 def pay_order(order_id):
     """Pay again for an unpaid order that is still being held."""
     if not config.PAYSTACK_SECRET_KEY:
@@ -257,7 +268,7 @@ def pay_order(order_id):
 
 
 @bp.post('/api/orders/<int:order_id>/cancel')
-@require_role('buyer')
+@require_login
 def cancel_order(order_id):
     """Cancel an unpaid order; its items go back on sale."""
     with db() as con:

@@ -51,6 +51,8 @@ def settle_payment(order_id, reference, paid_kobo, currency, logger):
         if not order:
             return None
         if order['status'] in ('Paid', 'Refund needed'):
+            if reference != order['payment_reference']:  # a SECOND successful payment: someone must refund it
+                _flag_extra_payment(con, order_id, reference, logger)
             return order['status']                       # already handled
 
         # Never accept less money than the order total, or a different currency.
@@ -72,6 +74,15 @@ def settle_payment(order_id, reference, paid_kobo, currency, logger):
             feed.record_purchases(con, order_id)          # buying is the strongest hint for the "For you" feed
             _tell_chats(con, order_id, order['buyer_id'])
         return status
+
+
+def _flag_extra_payment(con, order_id, reference, logger):
+    """Tell the admins (once per payment reference) that an already-paid order was paid again."""
+    body = f'Order #{order_id} was already paid, then payment {reference} also succeeded. Check Paystack and refund it.'
+    if con.execute('SELECT 1 FROM notifications WHERE body=%s LIMIT 1', (body,)).fetchone():
+        return
+    logger.error(body)
+    escrow_service.notify_admins(con, 'Possible double payment', body, 'admin')
 
 
 def _tell_chats(con, order_id, buyer_id):

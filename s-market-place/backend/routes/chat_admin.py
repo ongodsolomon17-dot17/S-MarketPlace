@@ -88,7 +88,7 @@ def support_reply(conversation_id):
             return _err('Conversation not found.', 404)
         mid = cs.post_message(con, conversation_id, g.user['id'], 'text', text, is_staff=True)
         con.execute("UPDATE chat_conversations SET status='open', staff_read_id=%s WHERE id=%s", (mid, conversation_id))
-        escrow_service.notify(con, conv['buyer_id'], 'S-Market Place Support replied', text[:80], 'messages')
+        escrow_service.notify(con, conv['buyer_id'], 'STECH MART Support replied', text[:80], 'messages')
         cs.audit(con, g.user, 'support_reply', conversation_id=conversation_id, message_id=mid, target_user_id=conv['buyer_id'])
         return jsonify(message=cs.fetch_messages(con, conversation_id, g.user['id'], ids=[mid], staff_view=True)[0])
 

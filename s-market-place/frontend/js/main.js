@@ -57,10 +57,9 @@ document.addEventListener("click", async event => {
   const removeButton = closest("[data-remove-cart]");
   if (removeButton) { await removeCartItem(removeButton.dataset.removeCart); return; }
   if (target.id === "checkout-button") {
-    if (!currentUser || currentUser.role !== "buyer") {
+    if (!currentUser) {
       window.checkoutPending = true;
       openAuth("buyer");
-      if (currentUser?.role === "trader") document.getElementById("auth-feedback").textContent = "You're signed in as a trader. Please use a buyer account to check out.";
     } else {
       await openCheckout();
     }
@@ -122,7 +121,7 @@ document.addEventListener("click", async event => {
   if (updateLine) { await updateOrderLine(updateLine.dataset.updateItem); return; }
 
   /* ---- Fast Finger ---- */
-  if (closest("[data-open-deal-editor]")) { await openDealEditor(); return; }
+  if (closest("[data-open-deal-editor]")) { await openDealEditor(); return; }   // Edit / Reactivate are handled in deals.js
   if (closest("[data-close-deal-editor]")) { closeDealEditor(); return; }
   const soldButton = closest("[data-deal-sold]");
   if (soldButton) { await markDealSold(soldButton.dataset.dealSold); return; }

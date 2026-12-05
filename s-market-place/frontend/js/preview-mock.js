@@ -32,7 +32,7 @@
     box.innerHTML = '<form style="width:min(100%,360px);padding:26px 22px;border:1px solid #243058;border-radius:22px;background:#141c3a;text-align:center">' +
       '<div style="font-size:34px" aria-hidden="true">🔐</div>' +
       '<h1 style="margin:8px 0 6px;font-size:22px">Developer access</h1>' +
-      '<p style="margin:0 0 16px;color:#9aa6cc;font-size:14px">S-Market Place workspace. Enter the admin PIN to open it. No email needed.</p>' +
+      '<p style="margin:0 0 16px;color:#9aa6cc;font-size:14px">STECH MART workspace. Enter the admin PIN to open it. No email needed.</p>' +
       '<input id="dev-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="Admin PIN" style="width:100%;padding:14px;border:1.5px solid #243058;border-radius:12px;background:#1b2650;color:#eaf0ff;font-size:26px;letter-spacing:.5em;text-align:center">' +
       '<p id="dev-pin-error" role="alert" style="min-height:20px;margin:8px 0;color:#ff6b81;font-size:13px;font-weight:600"></p>' +
       '<button type="submit" style="width:100%;min-height:48px;border:0;border-radius:12px;background:#2434b8;color:#fff;font-size:16px;font-weight:700;cursor:pointer">Open workspace</button></form>';
@@ -160,7 +160,7 @@
   const NOTIFICATIONS = [
     { id: 1, title: "New order #5001", body: "Amaka Obi paid for 2 items from your shop.", created_at: ago(30), is_read: false },
     { id: 2, title: "Payout sent", body: "₦50,000 was sent to your bank account.", created_at: ago(96), is_read: true },
-    { id: 3, title: "Welcome to S-Market Place", body: "Your trial has started. Add your first product.", created_at: ago(300), is_read: true }
+    { id: 3, title: "Welcome to STECH MART", body: "Your trial has started. Add your first product.", created_at: ago(300), is_read: true }
   ];
   const EARNINGS = {
     available: 15200, in_escrow: 41200, disputed: 17100, paid_out: 50000, requested: 0, min_payout: 5000, commission_percent: 5,

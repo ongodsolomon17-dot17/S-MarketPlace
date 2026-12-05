@@ -1,4 +1,4 @@
-# S-Market Place
+# STECH MART
 
 A multi-trader marketplace where traders sell **any kind of product** and shoppers browse a personalised
 "For you" feed. Visitors can browse without an account; buyers pay with Paystack; traders manage their own shop.

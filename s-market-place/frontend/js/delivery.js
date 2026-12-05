@@ -269,7 +269,7 @@ async function qrLabelBlob() {
   context.font = "30px monospace";
   context.fillText(qrState.code, size / 2, size + 100);
   context.font = "24px sans-serif";
-  context.fillText(`Order #${qrState.order_id} · S-Market Place`, size / 2, size + 150);
+  context.fillText(`Order #${qrState.order_id} · STECH MART`, size / 2, size + 150);
   return new Promise(resolve => canvas.toBlob(resolve, "image/png"));
 }
 

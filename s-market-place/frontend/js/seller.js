@@ -152,6 +152,7 @@ async function loadTraderSummary() {
   const set = (id, value) => { const element = document.getElementById(id); if (element) element.textContent = value; };
   set("stat-followers", traderSummary.followers);
   set("stat-following", traderSummary.following);
+  set("stat-likes", traderSummary.likes);
   document.querySelectorAll("[data-tile-count]").forEach(tile => {
     const value = traderSummary[tile.dataset.tileCount] ?? 0;
     tile.textContent = value;
@@ -512,6 +513,8 @@ function openOwnedProductDetail(id) {
   const image = product.image ? imageURL(product.image) : "";
   document.getElementById("owned-detail-body").innerHTML = `
     <div class="owned-detail-media">${image ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" onerror="this.style.display='none'">` : '<span aria-hidden="true">▧</span>'}</div>
+    ${productImages(product).length > 1 ? `<div class="photo-row">${productImages(product).map((url, i) =>
+      `<button type="button" class="photo-preview" data-owned-photo="${i}" data-owned-id="${Number(product.id)}" aria-label="Enlarge photo ${i + 1}"><img src="${escapeHTML(url)}" alt="" width="40" height="40"></button>`).join("")}</div>` : ""}
     <p class="eyebrow">${escapeHTML(product.category || "Product")} · ${productCode(product)}</p>
     <h2>${escapeHTML(product.name)}</h2>
     <div class="detail-price">${priceHTML(product)}</div>
@@ -525,6 +528,11 @@ function openOwnedProductDetail(id) {
       <button class="outline-button" type="button" data-close-owned-product>Close</button></div>`;
   document.getElementById("owned-detail-overlay").hidden = false;
 }
+
+document.addEventListener("click", event => {
+  const photo = event.target.closest?.("[data-owned-photo]");
+  if (photo) openViewer(productImages(ownedProducts[photo.dataset.ownedId] || {}), Number(photo.dataset.ownedPhoto), "Product photo");
+});
 
 function closeOwnedProductDetail() {
   const overlay = document.getElementById("owned-detail-overlay");
@@ -589,6 +597,11 @@ function togglePriceSlash() {
   if (on) refreshSlashPreview("pe");
 }
 
+const productPhotos = createPhotoPicker({
+  url: "pe-image", file: "pe-image-file", preview: "pe-main-preview",
+  extraFile: "pe-extra-files", extraPreview: "pe-extra-preview", extraCount: "pe-extra-count"
+});
+
 /** Open the pop-up. Pass a product to EDIT it, or nothing to ADD a new one. */
 async function openProductEditor(product = null) {
   closeTraderCreatePanel();
@@ -607,6 +620,7 @@ async function openProductEditor(product = null) {
   byId("pe-lifecycle").hidden = !product;                 // Pause / Delete only exist for an existing product
   byId("pe-pause").textContent = product && product.is_paused ? "▶ Resume product" : "⏸ Pause product";
   byId("pe-paused-note").hidden = !(product && product.is_paused);
+  productPhotos.load(product ? product.image : "", product ? product.extra_images || [] : []);   // saved pictures show at once
   byId("product-overlay").hidden = false;
 
   await loadCategoryOptions();   // fresh list, so a category another trader just created is there
@@ -616,7 +630,6 @@ async function openProductEditor(product = null) {
     byId("pe-category").value = product.category;
     byId("pe-stock").value = product.stock;
     byId("pe-show-quantity").value = String(product.show_quantity);
-    byId("pe-image").value = product.image || "";
     byId("pe-description").value = product.description || "";
     if (product.original_price) {
       byId("pe-slash-toggle").checked = true;
@@ -665,18 +678,13 @@ async function saveProduct(event) {
     category,
     stock: Number(byId("pe-stock").value),
     show_quantity: byId("pe-show-quantity").value === "true",
-    image: byId("pe-image").value.trim(),
     description: byId("pe-description").value.trim()
   };
 
   saveButton.disabled = true;
   try {
-    const file = byId("pe-image-file").files[0];
-    if (file) {                                             // upload the picture first, then save its link
-      const body = new FormData();
-      body.append("image", file);
-      data.image = (await apiRequest("/api/upload-image", { method: "POST", body })).url;
-    }
+    feedback.textContent = "Saving…";
+    Object.assign(data, await productPhotos.save());         // upload new pictures first, then save their links
     const result = editingProductId
       ? await apiRequest(`/api/trader/products/${editingProductId}`, { method: "PATCH", body: JSON.stringify(data) })
       : await apiRequest("/api/trader/products", { method: "POST", body: JSON.stringify(data) });
@@ -956,7 +964,7 @@ async function saveChatSettings() {
     if (!check.ok) { setChatFeedback(check.error, true); return; }
     payload.url = check.url;
   }
-  const sure = await confirmDanger({ title: "Change your buyer chat?", message: mode === "external" ? "Buyers who tap Message on your shop will be sent to this link. Only continue if the link is yours." : "Buyers will use the built-in S-Market Place chat.", tone: "warn" });
+  const sure = await confirmDanger({ title: "Change your buyer chat?", message: mode === "external" ? "Buyers who tap Message on your shop will be sent to this link. Only continue if the link is yours." : "Buyers will use the built-in STECH MART chat.", tone: "warn" });
   if (!sure) return;
   const pin = await requirePin("Enter your PIN to change your buyer chat.");
   if (pin === null) return;

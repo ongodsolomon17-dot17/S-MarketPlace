@@ -3,13 +3,14 @@ import math
 from decimal import Decimal
 
 from flask import Blueprint, g, jsonify, request
+from psycopg.types.json import Jsonb
 
 import chat_service
 import image_service
 from auth import require_role
 from categories import resolve_category
 from database import db
-from helpers import iso, product_dict
+from helpers import (iso, json_body, product_dict)
 from product_service import RECOVERY_DAYS
 import subscription_service
 
@@ -26,6 +27,13 @@ def parse_money(raw):
     if not amount.is_finite() or not 0 <= amount <= Decimal('999999999.99'):
         return None
     return amount.quantize(Decimal('0.01'))
+
+
+MAX_EXTRA_IMAGES = 4                      # besides the main picture, so 5 per product
+
+
+def _valid_image(url):
+    return url.startswith('https://') and len(url) <= 500
 
 
 def clean_product_fields(data, partial):
@@ -47,6 +55,16 @@ def clean_product_fields(data, partial):
         fields['image'] = str(data.get('image', '')).strip()
         if fields['image'] and (not fields['image'].startswith('https://') or len(fields['image']) > 500):
             return None, 'The image must be an https:// link or an uploaded file.'
+    if 'extra_images' in data or not partial:
+        extras = data.get('extra_images') or []
+        if not isinstance(extras, list) or not all(isinstance(url, str) for url in extras):
+            return None, 'The extra pictures were not understood.'
+        extras = [url.strip() for url in extras if url.strip()]
+        if len(extras) > MAX_EXTRA_IMAGES:
+            return None, f'You can add up to {MAX_EXTRA_IMAGES} extra pictures.'
+        if not all(_valid_image(url) for url in extras):
+            return None, 'Each picture must be an https:// link or an uploaded file.'
+        fields['extra_images'] = Jsonb(extras)
     if 'price' in data or not partial:
         fields['price'] = parse_money(data.get('price'))
         if fields['price'] is None:
@@ -96,7 +114,7 @@ def my_products():
 def create_product():
     """Add a product. The category is picked from the list or typed in (new ones are created automatically)."""
 
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     fields, error = clean_product_fields(data, partial=False)
     if not error:
         error = slash_error(fields['price'], fields['original_price'])
@@ -116,8 +134,8 @@ def create_product():
             return jsonify(error=error), 400
 
         row = con.execute(
-            'INSERT INTO products(trader_id,name,price,original_price,category,description,image,stock,show_quantity) '
-            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *',
+            'INSERT INTO products(trader_id,name,price,original_price,category,description,image,stock,show_quantity,extra_images) '
+            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *',
             (
                 g.user['id'],
                 fields['name'],
@@ -127,7 +145,8 @@ def create_product():
                 fields['description'],
                 fields['image'],
                 fields['stock'],
-                fields['show_quantity']
+                fields['show_quantity'],
+                fields['extra_images']
             )
         ).fetchone()
 
@@ -142,8 +161,8 @@ def create_product():
 @require_role('trader')
 def update_product(product_id):
     """Edit one of the trader's own products (price, stock, name, description, image or category)."""
-    data = request.get_json(silent=True) or {}
-    editable = ('name', 'price', 'original_price', 'category', 'description', 'image', 'stock', 'show_quantity')
+    data = json_body()
+    editable = ('name', 'price', 'original_price', 'category', 'description', 'image', 'extra_images', 'stock', 'show_quantity')
     data = {key: data[key] for key in editable if key in data}
     if not data:
         return jsonify(error='No product changes were provided.'), 400
@@ -151,7 +170,7 @@ def update_product(product_id):
     if error:
         return jsonify(error=error), 400
     with db() as con:
-        current = con.execute('SELECT price, original_price, image FROM products WHERE id=%s AND trader_id=%s AND deleted_at IS NULL',
+        current = con.execute('SELECT price, original_price, image, extra_images FROM products WHERE id=%s AND trader_id=%s AND deleted_at IS NULL FOR UPDATE',
                               (product_id, g.user['id'])).fetchone()
         if not current:
             return jsonify(error='Product not found in your shop.'), 404
@@ -168,8 +187,12 @@ def update_product(product_id):
         row = con.execute('UPDATE products SET ' + ', '.join(f'{key}=%s' for key in fields)
                           + ' WHERE id=%s AND trader_id=%s AND deleted_at IS NULL RETURNING *',
                           (*fields.values(), product_id, g.user['id'])).fetchone()
-        if row and 'image' in fields and current['image'] and current['image'] != fields['image']:
-            image_service.queue_image_deletion(con, current['image'])    # the old picture is no longer used
+        if row:                                                          # pictures this product no longer shows
+            before = [current['image'], *current['extra_images']]
+            after = {row['image'], *row['extra_images']}
+            for url in before:
+                if url and url not in after:
+                    image_service.queue_image_deletion(con, url)         # (kept if anything else still uses it)
     if not row:
         return jsonify(error='Product not found in your shop.'), 404
     row['store_name'], row['trader_username'] = g.user['store_name'], g.user['username']
@@ -265,7 +288,7 @@ def my_sales():
 @require_role('trader')
 def update_delivery_status(item_id):
     """Mark an order line as Processing, Shipped or Delivered (only the trader who owns the product can)."""
-    status = str((request.get_json(silent=True) or {}).get('fulfilment_status', ''))
+    status = str((json_body()).get('fulfilment_status', ''))
     if status not in {'Processing', 'Shipped', 'Delivered'}:
         return jsonify(error='Choose Processing, Shipped or Delivered.'), 400
     with db() as con:

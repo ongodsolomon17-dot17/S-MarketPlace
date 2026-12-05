@@ -1,4 +1,4 @@
-/* S-Market Place: where the Flask API lives.
+/* STECH MART: where the Flask API lives.
    After you deploy the backend on Render, make sure the URL below matches your Render service URL
    exactly (shown at the top of the service page), with no trailing slash. Then commit and redeploy. */
 window.SMP_API_BASE_URL = (["localhost", "127.0.0.1"].includes(window.location.hostname))
@@ -12,7 +12,7 @@ window.SMP_API_BASE_URL = (["localhost", "127.0.0.1"].includes(window.location.h
 window.SMP_CHAT_URL = "";
 
 /* S-CHAT (optional): the web address of your S-Chat website, with a slash at the end.
-   When set, new members are offered an S-Chat account after they sign up, Settings shows an "S-Chat account" card,
-   and a product's full-details page gets a "Share in chat" button. Leave it empty ("") to switch all of that off.
-   (Kept separate from SMP_CHAT_URL above, which only controls the Message buttons.) */
-window.SMP_SCHAT_URL = "https://s-chat-zeta.vercel.app/";
+   Switched OFF: the built-in chat is the default, and people are only sent to other chat software when a trader
+   adds their own chat link in their settings. To bring back the S-Chat sign-up offer and Settings card, set this to
+   "https://s-chat-zeta.vercel.app/". ("Share in chat" always uses the built-in chat.) */
+window.SMP_SCHAT_URL = "";

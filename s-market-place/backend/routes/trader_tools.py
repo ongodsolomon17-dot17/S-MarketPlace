@@ -196,7 +196,7 @@ def save_chat_settings():
     data = _json_body()
     mode = str(data.get('mode', ''))
     if mode not in ('system', 'external'):
-        return jsonify(error='Choose the S-Market Place chat or your own chat link.'), 400
+        return jsonify(error='Choose the STECH MART chat or your own chat link.'), 400
     url = ''
     if mode == 'external':
         url, error = validate_chat_url(data.get('url'))

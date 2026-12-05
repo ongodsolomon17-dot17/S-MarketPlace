@@ -221,7 +221,8 @@ def feed_page(con, user_id, visitor_id, seed, offset, limit):
     if not page_ids:
         return [], False
     rows = con.execute(
-        """SELECT p.*, u.store_name, u.username AS trader_username
+        """SELECT p.*, u.store_name, u.username AS trader_username, u.is_verified AS trader_verified,
+                  (SELECT COUNT(*) FROM product_likes l WHERE l.product_id = p.id)::int AS like_count
            FROM products p JOIN users u ON u.id = p.trader_id
            WHERE p.id = ANY(%s) AND p.is_active AND p.stock > 0""", (page_ids,)).fetchall()
     by_id = {row['id']: row for row in rows}

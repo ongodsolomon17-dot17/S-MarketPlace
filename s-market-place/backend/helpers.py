@@ -54,6 +54,12 @@ def to_kobo(amount):
     return int((Decimal(amount) * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
 
 
+def json_body():
+    """The request's JSON object, or {} when it is missing, broken or not an object (a list or a number)."""
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 # ----------------------------------------------------------------------------- search text
 def like_term(text):
     """Escape % and _ so a search is matched literally by ILIKE instead of acting as a wildcard."""

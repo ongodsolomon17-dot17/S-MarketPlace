@@ -143,6 +143,25 @@ SCHEMA = [
     "UPDATE products SET deleted_at = NOW() WHERE NOT is_active AND NOT is_paused AND deleted_at IS NULL",
 
     # ---- indexes (make the common lookups fast) --------------------------------------------------
+    # ---- more pictures per product, trader bio and banner, likes and shares ------------------------
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS extra_images JSONB NOT NULL DEFAULT '[]'::jsonb",   # up to 4, besides `image`
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio VARCHAR(120) NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS banner_image TEXT NOT NULL DEFAULT ''",
+    """CREATE TABLE IF NOT EXISTS product_likes (
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, product_id))""",
+    "CREATE INDEX IF NOT EXISTS idx_product_likes_product ON product_likes(product_id)",
+    """CREATE TABLE IF NOT EXISTS product_shares (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        channel VARCHAR(10) NOT NULL DEFAULT 'link' CHECK (channel IN ('link','chat')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_product_shares_user ON product_shares(user_id, id DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_product_shares_product ON product_shares(product_id)",
+
     "CREATE INDEX IF NOT EXISTS idx_products_trader ON products(trader_id)",
     "CREATE INDEX IF NOT EXISTS idx_products_category ON products(category)",
     "CREATE INDEX IF NOT EXISTS idx_orders_buyer ON orders(buyer_id)",

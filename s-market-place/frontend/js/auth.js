@@ -149,6 +149,12 @@ async function submitAuth(event) {
 
       if (pendingSubscriptionReference) {
         await confirmTraderSubscriptionPayment(pendingSubscriptionReference);
+      } else if (sessionStorage.getItem("smpPendingReference")) {   // traders buy from other shops too
+        await confirmPayment(sessionStorage.getItem("smpPendingReference"));
+      } else if (window.checkoutPending) {
+        window.checkoutPending = false;
+        showPage("cart");
+        await openCheckout();
       }
     } else if (sessionStorage.getItem("smpPendingReference")) {
       await confirmPayment(sessionStorage.getItem("smpPendingReference"));
@@ -168,6 +174,7 @@ async function submitAuth(event) {
    ---------------------------------------------------------------------------- */
 /** Keep the header button and the bottom-menu label in step with who is signed in. */
 function updateHeaderAccount() {
+  if (typeof refreshMyLikes === "function") refreshMyLikes();      // fill in the hearts for this person
   const button = document.getElementById("header-account-button");
   if (button) button.title = currentUser ? `${currentUser.first_name} · ${currentUser.role}` : "Sign in / Join";
   if (typeof syncSubscriptionCrown === "function") syncSubscriptionCrown();
@@ -234,6 +241,7 @@ function renderAccount() {
       ${trader
         ? '<button class="primary-button" type="button" data-page-link="trader-dashboard">Add an item</button>'
         : '<button class="primary-button" type="button" data-page-link="orders">My orders</button><button class="outline-button" type="button" data-page-link="cart">Go to cart</button>'}
+      <button class="outline-button" type="button" data-page-link="activity">◷ Activity center</button>
       <button class="outline-button" type="button" data-page-link="settings">⚙ Settings</button>
       ${currentUser.is_admin ? '<button class="outline-button" type="button" data-page-link="admin">🛠 Admin</button>' : ""}
       <button class="text-button" type="button" data-logout>Log out</button>
@@ -286,6 +294,8 @@ function renderSettings() {
       ${trader ? `
         <label for="edit-store-name">Shop name</label>
         <input id="edit-store-name" name="store_name" value="${escapeHTML(user.store_name || "")}" required>
+        <label for="edit-bio">Bio <small class="muted" id="edit-bio-count">${(user.bio || "").length}/120</small></label>
+        <textarea id="edit-bio" name="bio" rows="2" maxlength="120" placeholder="A short line about you or your shop">${escapeHTML(user.bio || "")}</textarea>
         <label for="edit-store-description">Shop description</label>
         <textarea id="edit-store-description" name="store_description" rows="3">${escapeHTML(user.store_description || "")}</textarea>` : ""}
       <label for="profile-picture-file">Profile picture</label>
@@ -293,6 +303,8 @@ function renderSettings() {
       <button class="primary-button" type="submit">Save profile changes</button>
       <p id="profile-feedback" class="form-feedback" role="status"></p>
     </form>
+
+    ${trader ? bannerFormHTML(user) : ""}
 
     ${trader ? payoutFormHTML() : ""}
 
@@ -311,10 +323,63 @@ function renderSettings() {
       ${user.is_admin ? '<button class="outline-button" type="button" data-page-link="admin">🛠 Admin</button>' : ""}
       <button class="text-button" type="button" data-logout>Log out</button>
     </div>`;
+  if (trader) initBannerForm();                           // profile banner on the shop page
+  document.getElementById("edit-bio")?.addEventListener("input", event => {
+    document.getElementById("edit-bio-count").textContent = `${event.target.value.length}/120`;
+  });
   if (trader) initPayoutAccountForm();                    // load the bank list and the saved account
   if (trader) initPinSection();                           // Security PIN card (see trader-tools.js)
   document.getElementById("profile-edit-form").addEventListener("submit", saveProfile);
   document.getElementById("password-form").addEventListener("submit", changePassword);
+}
+
+/* ---- profile banner (the strip across the top of the shop page) ---- */
+function bannerFormHTML(user) {
+  return `
+    <section id="banner-section" class="panel-form">
+      <h3>Profile banner</h3>
+      <p class="muted">The picture across the top of your shop page. The default colours stay until you set one.</p>
+      <div class="store-cover banner-preview" aria-hidden="true">${user.banner_image ? `<img src="${escapeHTML(user.banner_image)}" alt="">` : ""}</div>
+      <label for="banner-file">${user.banner_image ? "Change" : "Choose"} banner picture (wide pictures work best, max 5MB)</label>
+      <input id="banner-file" type="file" accept="image/png,image/jpeg,image/webp">
+      ${user.banner_image ? '<button class="outline-button" type="button" id="banner-remove">Use the default banner</button>' : ""}
+      <p id="banner-feedback" class="form-feedback" role="status"></p>
+    </section>`;
+}
+
+function initBannerForm() {
+  const input = document.getElementById("banner-file");
+  const feedback = document.getElementById("banner-feedback");
+  async function save(url) {
+    const result = await apiRequest("/api/profile/banner", { method: "PATCH", body: JSON.stringify({ banner_image: url }) });
+    currentUser = result.user;
+    const section = document.getElementById("banner-section");
+    if (section) {                                       // redraw just this card, keeping the rest of the form as typed
+      const open = !section.classList.contains("is-folded");
+      const holder = document.createElement("div");
+      holder.innerHTML = bannerFormHTML(currentUser);
+      const fresh = holder.firstElementChild;
+      section.replaceWith(fresh);
+      initBannerForm();
+      if (open) requestAnimationFrame(() => fresh.querySelector(".fold-toggle")?.click());
+    }
+    showToast(result.message);
+  }
+  input.addEventListener("change", async () => {
+    const file = input.files[0];
+    input.value = "";
+    const blob = await prepareChosenFile(file, { aspect: 3, title: "Profile banner" });
+    if (!blob) return;
+    feedback.textContent = "Uploading…";
+    try {
+      await save(await uploadPicture(blob, "banner.jpg"));
+    } catch (error) {
+      feedback.textContent = error.message;
+    }
+  });
+  document.getElementById("banner-remove")?.addEventListener("click", async () => {
+    try { await save(""); } catch (error) { feedback.textContent = error.message; }
+  });
 }
 
 /** Save profile details; if a picture was chosen, upload it to Cloudinary and save its link too. */

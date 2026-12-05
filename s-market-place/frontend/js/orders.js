@@ -18,7 +18,7 @@ const FULFILMENT = { "Pending": "Waiting for trader", "Processing": "Preparing",
    ---------------------------------------------------------------------------- */
 /** Show the delivery form (with the order total) before sending the buyer to Paystack. */
 async function openCheckout() {
-  if (!currentUser || currentUser.role !== "buyer") return;
+  if (!currentUser) return;
   try {
     const cart = await getCartSummary();
     updateCartCount(cart.count);
@@ -93,9 +93,9 @@ async function confirmPayment(reference) {
     return confirmTraderSubscriptionPayment(reference);
   }
 
-  if (!currentUser || currentUser.role !== "buyer") {
+  if (!currentUser) {
     try { sessionStorage.setItem("smpPendingReference", reference); } catch (_) { /* ignore */ }
-    showToast("Please log in to your buyer account to confirm your payment.");
+    showToast("Please log in to confirm your payment.");
     openAuth("login");
     return;
   }
@@ -183,8 +183,8 @@ function orderCardHTML(order) {
 /** Draw the buyer's order history. */
 async function renderOrders() {
   const target = document.getElementById("orders-content");
-  if (!currentUser || currentUser.role !== "buyer") {
-    target.innerHTML = '<div class="empty-state"><h2>Log in to see your orders.</h2><p>Orders belong to buyer accounts.</p><button class="primary-button" type="button" data-open-auth="login">Log in</button></div>';
+  if (!currentUser) {
+    target.innerHTML = '<div class="empty-state"><h2>Log in to see your orders.</h2><p>Your purchases are kept with your account.</p><button class="primary-button" type="button" data-open-auth="login">Log in</button></div>';
     return;
   }
   target.innerHTML = '<p class="muted">Loading your orders…</p>';

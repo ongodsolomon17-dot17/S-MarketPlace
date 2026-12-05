@@ -9,12 +9,13 @@ import maintenance
 from auth import current_user, visitor_id
 from categories import list_categories
 from database import db
-from helpers import int_arg, like_term, public_product_dict, search_tokens, too_many_requests
+from helpers import (int_arg, json_body, like_term, public_product_dict, search_tokens, too_many_requests)
 
 bp = Blueprint('shop', __name__)
 
 # Columns every product list needs: the product plus its shop's name.
-PRODUCT_SELECT = ('SELECT p.*, u.store_name, u.username AS trader_username, u.is_verified AS trader_verified '
+PRODUCT_SELECT = ('SELECT p.*, u.store_name, u.username AS trader_username, u.is_verified AS trader_verified, '
+                  '(SELECT COUNT(*) FROM product_likes l WHERE l.product_id = p.id)::int AS like_count '
                   'FROM products p JOIN users u ON u.id = p.trader_id WHERE p.is_active')
 
 
@@ -36,7 +37,7 @@ def track_interaction():
     """Remember a product view, an add-to-cart or a category tap so the feed can adapt."""
     if too_many_requests('interactions', 120, 60):
         return jsonify(error='Slow down a little.'), 429
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     kind = str(data.get('kind', ''))
     if kind not in ('view', 'cart', 'category'):          # purchases are recorded by the server, never the browser
         return jsonify(error='Unknown interaction.'), 400
@@ -98,6 +99,16 @@ def list_products():
             order_params += [like_term(word)] * 2
         order_sql = ' + '.join(relevance) + ' DESC, p.id DESC'
 
+    # The shopper's choice: "random" mixes the list (the same seed keeps pages stable), "new" is newest first.
+    # Without `sort` the order is as before (best search match first, otherwise newest).
+    sort = request.args.get('sort', '')
+    if sort == 'new':
+        order_sql, order_params = 'p.id DESC', []
+    elif sort == 'random':
+        seed = re.sub(r'[^A-Za-z0-9]', '', request.args.get('seed', ''))[:20] or '0'
+        order_sql = (order_sql.replace(' DESC, p.id DESC', ' DESC, ') if tokens else '') + 'md5(p.id::text || %s)'
+        order_params = [*order_params, seed]
+
     sql += f' ORDER BY {order_sql} LIMIT %s OFFSET %s'
     with db() as con:
         rows = con.execute(sql, [*params, *order_params, limit + 1, offset]).fetchall()
@@ -116,16 +127,33 @@ def product_detail(product_id):
 
 @bp.get('/api/products/<int:product_id>/related')
 def related_products(product_id):
-    """Other items to show under an opened product: same category first, then same shop, then newest."""
-    limit = int_arg('limit', 12, 1, 36)
+    """"More items for you" under an opened product.
+
+    The first row belongs to the product's own shop (`row` = how many cards fit across the shopper's
+    screen). If that shop can't fill the row, other shops' items from the same category complete it.
+    After the first row: more of the same category, then the rest of the shop, then everything else.
+    """
+    limit, row = int_arg('limit', 12, 1, 36), int_arg('row', 2, 1, 12)
     with db() as con:
         current = con.execute('SELECT category, trader_id FROM products WHERE id=%s AND is_active', (product_id,)).fetchone()
         if not current:
             return jsonify(products=[])
-        rows = con.execute(
-            PRODUCT_SELECT + ' AND p.stock > 0 AND p.id <> %s ORDER BY (p.category = %s) DESC, (p.trader_id = %s) DESC, p.id DESC LIMIT %s',
-            (product_id, current['category'], current['trader_id'], limit)).fetchall()
-    return jsonify(products=[public_product_dict(row) for row in rows])
+        shop, category = current['trader_id'], current['category']
+
+        def pick(condition, params, order='p.id DESC', order_params=()):
+            return con.execute(f'{PRODUCT_SELECT} AND p.stock > 0 AND p.id <> %s AND {condition} ORDER BY {order} LIMIT %s',
+                               (product_id, *params, *order_params, limit)).fetchall()
+
+        own = pick('p.trader_id = %s', (shop,), '(p.category = %s) DESC, p.id DESC', (category,))
+        similar = pick('p.trader_id <> %s AND p.category = %s', (shop, category))
+        others = pick('p.trader_id <> %s AND p.category <> %s', (shop, category))
+
+    first_row = own[:row]
+    first_row += similar[:row - len(first_row)]
+    first_row += others[:row - len(first_row)]                # only when the category can't complete the row either
+    used = {item['id'] for item in first_row}
+    rest = [item for item in (*similar, *own, *others) if item['id'] not in used]
+    return jsonify(products=[public_product_dict(item) for item in (first_row + rest)[:limit]])
 
 
 # ----------------------------------------------------------------------------- categories and shops

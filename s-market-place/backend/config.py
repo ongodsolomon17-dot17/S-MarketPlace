@@ -1,4 +1,4 @@
-"""Settings for the S-Market Place API.
+"""Settings for the STECH MART API.
 
 Every secret and deployment-specific value comes from an environment variable
 (set in the Render dashboard), never from the code. See `.env.example`.
@@ -23,7 +23,7 @@ ORDER_HOLD_MINUTES = int(os.environ.get('ORDER_HOLD_MINUTES', '30'))   # how lon
 RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '')
 RESEND_FROM_EMAIL = os.environ.get('RESEND_FROM_EMAIL', '')
 # ----------------------------------------------------------------- escrow and payouts
-# The share of each sale that S-Market Place keeps. 0 = no commission. Fixed at the moment a payment is received.
+# The share of each sale that STECH MART keeps. 0 = no commission. Fixed at the moment a payment is received.
 COMMISSION_PERCENT = Decimal(os.environ.get('COMMISSION_PERCENT', '0'))
 if not Decimal('0') <= COMMISSION_PERCENT <= Decimal('50'):
     raise RuntimeError('COMMISSION_PERCENT must be between 0 and 50.')

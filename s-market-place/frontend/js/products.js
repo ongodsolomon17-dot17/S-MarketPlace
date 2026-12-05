@@ -35,6 +35,7 @@ function productCardHTML(product) {
           ${priceHTML(product)}
           <button class="small-add" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : "Sold out"}</button>
         </div>
+        <div class="product-social">${likeButtonHTML(product)}${shareButtonHTML(product)}</div>
       </div>
     </article>`;
 }
@@ -50,6 +51,7 @@ const home = {
   offset: 0,         // how many products are already on screen
   category: "",      // "" = no category chosen
   query: "",         // text in the search box
+  sort: "random",    // "random" (the default mix) or "new" (newest first)
   ticket: 0          // lets us ignore slow answers to outdated requests
 };
 
@@ -66,8 +68,8 @@ function updateHomeHeading() {
   const eyebrow = document.getElementById("feed-eyebrow");
   const title = document.getElementById("feed-title");
   if (isFeedMode()) {
-    eyebrow.textContent = "PICKED FOR YOU";
-    title.textContent = "For you";
+    eyebrow.textContent = home.sort === "new" ? "JUST LISTED" : "PICKED FOR YOU";
+    title.textContent = home.sort === "new" ? "New arrivals" : "For you";
   } else if (home.query) {
     eyebrow.textContent = "SEARCH RESULTS";
     title.textContent = `Results for “${home.query}”${home.category ? ` in ${home.category}` : ""}`;
@@ -75,7 +77,13 @@ function updateHomeHeading() {
     eyebrow.textContent = "CATEGORY";
     title.textContent = home.category;
   }
-  document.getElementById("refresh-feed-button").hidden = !isFeedMode();
+  document.getElementById("refresh-feed-button").hidden = Boolean(home.query);
+  document.getElementById("home-sort-label").textContent = home.sort === "new" ? "New" : "Random";
+  document.querySelectorAll("[data-home-sort]").forEach(option => {
+    const active = option.dataset.homeSort === home.sort;
+    option.classList.toggle("is-active", active);
+    option.setAttribute("aria-checked", String(active));
+  });
   document.querySelectorAll("#category-chips .chip").forEach(chip => {
     chip.classList.toggle("is-active", chip.dataset.category === home.category);
   });
@@ -99,9 +107,9 @@ async function loadHome(appendMode) {
   }
 
   try {
-    const url = isFeedMode()
+    const url = isFeedMode() && home.sort === "random"
       ? `/api/feed?seed=${encodeURIComponent(home.seed)}&limit=${PAGE_SIZE}&offset=${home.offset}`
-      : `/api/products?category=${encodeURIComponent(home.category)}&q=${encodeURIComponent(home.query)}&limit=${PAGE_SIZE}&offset=${home.offset}`;
+      : `/api/products?category=${encodeURIComponent(home.category)}&q=${encodeURIComponent(home.query)}&sort=${home.sort}&seed=${encodeURIComponent(home.seed)}&limit=${PAGE_SIZE}&offset=${home.offset}`;
     const data = await apiRequest(url);
     if (ticket !== home.ticket) return;   // the shopper searched for something else meanwhile
 
@@ -112,7 +120,7 @@ async function loadHome(appendMode) {
       grid.innerHTML = html;
     } else {
       grid.innerHTML = isFeedMode()
-        ? `<div class="empty-state"><h2>No products yet.</h2><p>Be the first to sell on S-Market Place.</p>
+        ? `<div class="empty-state"><h2>No products yet.</h2><p>Be the first to sell on STECH MART.</p>
            <button class="primary-button" type="button" data-open-auth="trader">Open a trader shop</button></div>`
         : '<p class="muted">Nothing matched. Try different words or another category.</p>';
     }
@@ -124,6 +132,28 @@ async function loadHome(appendMode) {
     else grid.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;
   }
 }
+
+/** The sort button above the products: Random or New. */
+function setHomeSort(sort) {
+  home.sort = sort === "new" ? "new" : "random";
+  loadHome();
+}
+
+function toggleHomeSortMenu(open) {
+  const menu = document.getElementById("home-sort-menu");
+  const show = open === undefined ? menu.hidden : open;
+  menu.hidden = !show;
+  document.getElementById("home-sort-button").setAttribute("aria-expanded", String(show));
+}
+
+document.addEventListener("click", event => {
+  const t = event.target;
+  if (!t.closest) return;
+  const option = t.closest("[data-home-sort]");
+  if (option) { toggleHomeSortMenu(false); setHomeSort(option.dataset.homeSort); return; }
+  if (t.closest("#home-sort-button")) { toggleHomeSortMenu(); return; }
+  toggleHomeSortMenu(false);
+});
 
 /** Draw the category chips ("For you" + every category that has products). */
 async function loadCategoryChips() {
@@ -221,11 +251,8 @@ let returnTo = { page: "home", scroll: 0 };   // where the Back button goes
 
 function productDetailHTML(product) {
   const available = Boolean(product.available);
-  const image = imageURL(product.image);
   return `
-    <div class="detail-media">${image
-      ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" onerror="this.style.display='none'">`
-      : '<div class="image-placeholder">✦<small>No photo</small></div>'}</div>
+    <div class="detail-media">${galleryHTML(product)}</div>
     <div class="detail-info">
       <p class="product-category">${escapeHTML(product.category)} · <button class="inline-store-link" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">${escapeHTML(product.store_name || "Trader shop")}</button>${verifiedBadgeHTML(product.trader_verified, true)}</p>
       <h1 class="detail-title">${escapeHTML(product.name)}</h1>
@@ -236,9 +263,16 @@ function productDetailHTML(product) {
         <button class="primary-button" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : "Sold out"}</button>
         <button class="outline-button" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">Visit shop →</button>
         <button class="outline-button" type="button" data-chat-product="${Number(product.id)}">💬 Chat · make an offer</button>
-        ${window.SMP_SCHAT_URL ? `<button class="outline-button" type="button" data-share-product="${Number(product.id)}">💬 Share in chat</button>` : ""}
+        <button class="outline-button" type="button" data-share-product="${Number(product.id)}">💬 Share in chat</button>
       </div>
+      <div class="product-social is-detail">${likeButtonHTML(product)}${shareButtonHTML(product)}</div>
     </div>`;
+}
+
+/** How many product cards fit side by side in this grid on this screen. */
+function cardsPerRow(grid) {
+  const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(size => size.endsWith("px")).length;
+  return Math.min(12, Math.max(1, columns || 2));
 }
 
 /** Open the product block for `id`, then list related items below it. */
@@ -255,7 +289,8 @@ async function openProduct(id) {
     const { product } = await apiRequest(`/api/products/${encodeURIComponent(id)}`);
     detail.innerHTML = productDetailHTML(product);
     trackInteraction("view", { product_id: product.id });   // opening a product tells the feed what interests them
-    const more = await apiRequest(`/api/products/${encodeURIComponent(id)}/related?limit=12`);
+    const more = await apiRequest(`/api/products/${encodeURIComponent(id)}/related?limit=12&row=${cardsPerRow(related)}`);
+    if (String(openProductId) !== String(id)) return;       // they opened something else meanwhile
     related.innerHTML = more.products.map(productCardHTML).join("") || '<p class="muted">No other items yet.</p>';
   } catch (error) {
     detail.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;

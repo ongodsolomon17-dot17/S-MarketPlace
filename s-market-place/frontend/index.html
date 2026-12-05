@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Discover products from independent traders and shop securely at S-Market Place.">
-  <title>S-Market Place | Multi Trader Marketplace</title>
+  <meta name="description" content="Discover products from independent traders and shop securely at STECH MART.">
+  <title>STECH MART | Multi Trader Marketplace</title>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/trader-responsive.css">
   <link rel="stylesheet" href="css/chat.css">
+  <link rel="stylesheet" href="css/features.css">
 
 
   <link rel="icon" type="image/x-icon" href="images/favicon.ico">
@@ -19,18 +20,20 @@
 
   <link rel="apple-touch-icon"
         sizes="180x180"
-        href="images/apple-touch-icon.png">
+        href="images/apple-touch-icon1.png">
 
   <!-- config.js says where the backend lives. The other files are loaded in this order on purpose:
        each one only uses things defined in the files above it. -->
   <script src="js/config.js"></script>
   <script src="js/utils.js" defer></script>
   <script src="js/api.js" defer></script>
-  <!--<script src="js/preview-mock.js" defer></script> PREVIEW ONLY: delete this line before copying to your main project -->
+  <script src="js/media.js" defer></script>
+  <script src="js/preview-mock.js" defer></script> <!--PREVIEW ONLY: delete this line before copying to your main project -->
   <script src="js/navigation.js" defer></script>
   <script src="js/cart.js" defer></script>
   <script src="js/products.js" defer></script>
   <script src="js/community.js" defer></script>
+  <script src="js/social.js" defer></script>
   <script src="js/deals.js" defer></script>
   <script src="js/wallet.js" defer></script>
   <script src="js/delivery.js" defer></script>
@@ -56,7 +59,7 @@
   <header class="site-header">
     <a class="brand" href="#home" data-page-link="home">
       <span class="brand-mark"><img src="images/Stechlogo.png" alt="S" height="40" width="40" style="border-radius: 50%;"></span>
-      <span><strong style="color: var(--gold);">S-MARKET PLACE</strong><small>MULTI TRADER MARKETPLACE</small></span>
+      <span><strong style="color: var(--gold);">STECH MART</strong><small>MULTI TRADER MARKETPLACE</small></span>
     </a>
     <div class="header-actions">
         <button class="icon-button chat-header-button" id="header-chat-button" type="button" data-open-chat aria-label="Messages" hidden><span aria-hidden="true"><img src="icons/chat-icon (2).png" alt="🗨️" height="35" width="35"></span><span class="cart-count" id="chat-count" hidden>0</span></button>
@@ -100,7 +103,16 @@
 
         <div class="section-heading product-heading">
           <div><p class="eyebrow" id="feed-eyebrow">PICKED FOR YOU</p><h2 id="feed-title">For you</h2></div>
-          <button class="outline-button" id="refresh-feed-button" type="button">↻ Refresh</button>
+          <div class="home-tools">
+            <div class="sort-wrap home-sort">
+              <button type="button" class="outline-button" id="home-sort-button" aria-haspopup="true" aria-expanded="false" title="Sort products">⇅ <span id="home-sort-label">Random</span></button>
+              <div class="sort-menu" id="home-sort-menu" role="menu" hidden>
+                <button type="button" role="menuitemradio" data-home-sort="random" class="is-active" aria-checked="true">Random</button>
+                <button type="button" role="menuitemradio" data-home-sort="new" aria-checked="false">New</button>
+              </div>
+            </div>
+            <button class="outline-button" id="refresh-feed-button" type="button">↻ Refresh</button>
+          </div>
         </div>
         <div class="product-grid" id="market-products"><p class="muted">Finding products…</p></div>
         <div class="load-more-wrap"><button class="outline-button" id="load-more-button" type="button" hidden>Load more</button></div>
@@ -125,7 +137,7 @@
           <p>Create a trader account to list products, manage stock, and build your own storefront.</p>
           <button class="light-button" type="button" data-open-auth="trader">Create a trader account</button>
         </div>
-        <img src="/images/marketplace-bottom-image.png" alt="S-Market Place" loading="lazy"  onerror="this.style.display='none'">
+        <img src="/images/marketplace-bottom-image.png" alt="STECH MART" loading="lazy"  onerror="this.style.display='none'">
       </section>
     </section>
 
@@ -169,6 +181,7 @@
             <p class="trader-profile-name" id="trader-profile-name">Your account</p>
             <div class="trader-name-row"><h1 id="dashboard-store-name">Your shop</h1><span class="verified-badge" id="dashboard-verified" role="img" aria-label="Verified trader" title="Verified trader" hidden><img class="verified-icon" src="icons/verified.png" alt=""></span></div>
             <p class="trader-profile-handle" id="trader-profile-handle"></p>
+            <p class="trader-profile-likes" title="Likes on all your products">♥ <strong id="stat-likes">0</strong> likes</p>
           </div>
           <button class="outline-button trader-settings-button" type="button" data-page-link="settings" aria-label="Settings" title="Settings">
             <img src="icons/settings.png" alt="" width="20" height="20"> Settings
@@ -282,13 +295,24 @@
           <span class="category-count" data-tile-count="fulfilled" hidden></span>
         </button>
       </div>
+      <h3 class="more-group-title">Your activity</h3>
+      <div class="two-up">
+        <button type="button" class="more-category" data-page-link="activity">
+          <span class="category-icon" aria-hidden="true">◷</span>
+          <span class="more-category-copy"><strong>Activity center</strong><small>Sales, likes, shares and more</small></span>
+        </button>
+        <button type="button" class="more-category" data-page-link="orders">
+          <span class="category-icon" aria-hidden="true">🛍</span>
+          <span class="more-category-copy"><strong>My purchases</strong><small>What you bought from other shops</small></span>
+        </button>
+      </div>
       <!-- Buyer chat: the trader chooses the built-in chat or their own chat link -->
       <section class="panel-list management-panel chat-settings" id="chat-settings-panel" aria-labelledby="chat-settings-title">
         <div class="panel-title-row"><h2 id="chat-settings-title">Buyer chat</h2></div>
         <p class="panel-supporting-copy">Choose how buyers message you from your shop page.</p>
         <fieldset class="chat-mode-options">
           <legend class="sr-only">Chat option</legend>
-          <label class="chat-mode"><input type="radio" name="chat-mode" value="system" checked><span><strong>S-Market Place chat</strong><small>Built in and private to the marketplace.</small></span></label>
+          <label class="chat-mode"><input type="radio" name="chat-mode" value="system" checked><span><strong>STECH MART chat</strong><small>Built in and private to the marketplace.</small></span></label>
           <label class="chat-mode"><input type="radio" name="chat-mode" value="external"><span><strong>My own chat software</strong><small>Buyers are sent to the link you paste, such as WhatsApp or Telegram.</small></span></label>
         </fieldset>
         <div class="chat-link-field" id="chat-link-field" hidden>
@@ -372,11 +396,32 @@
       <div id="orders-content" class="orders-content"></div>
     </section>
 
+    <!-- ============================== ACTIVITY CENTER (each person sees only their own) ============================== -->
+    <section class="page-panel trader-management-page" id="page-activity" data-page="activity" hidden>
+      <button class="management-back-button page-back-button" type="button" data-page-link="account" aria-label="Back">←</button>
+      <section class="page-intro"><p class="eyebrow">MORE · ACTIVITY</p><h1>Activity center</h1><p>Your latest actions, newest first.</p></section>
+      <div class="chat-tabs activity-tabs" id="activity-tabs" role="tablist" hidden>
+        <button type="button" role="tab" data-activity-group="all" aria-selected="true">All</button>
+        <button type="button" role="tab" data-activity-group="shop" aria-selected="false">My shop</button>
+        <button type="button" role="tab" data-activity-group="shopping" aria-selected="false">My shopping</button>
+      </div>
+      <div id="activity-list" class="activity-list"></div>
+      <div class="load-more-wrap"><button type="button" class="outline-button" id="activity-more" hidden>Load more</button></div>
+    </section>
+
     <!-- ============================== FAST FINGER (flash deals) ==============================
          Everyone sees the deals and their countdowns; only traders get the "Post a deal" button. -->
-    <section class="page-panel" id="page-deals" data-page="deals" hidden>
+    <section class="page-panel deals-page" id="page-deals" data-page="deals" hidden>
+      <!-- Only shown to a trader who has posted a deal: switch between their own and everyone's -->
+      <div class="deal-filter" id="deal-filter" hidden>
+        <button type="button" class="deal-filter-button" id="deal-filter-button" aria-haspopup="true" aria-expanded="false" aria-label="Sort deals" title="Sort deals">⇅</button>
+        <div class="deal-filter-menu" id="deal-filter-menu" role="tablist" hidden>
+          <button type="button" role="tab" data-deal-filter="mine" aria-selected="false">Me</button>
+          <button type="button" role="tab" data-deal-filter="all" aria-selected="true">All</button>
+        </div>
+      </div>
       <section class="page-intro">
-        <p class="eyebrow"> <img src="icons/fast-time.png" alt="⚡" height="30" width="30"> FAST FINGER</p>
+        <p class="eyebrow"><img src="icons/fast-time.png" alt="" height="30" width="30"> FAST FINGER</p>
         <h1>Flash deals</h1>
         <p>Limited-time price slashes from traders. Be quick: when the clock hits zero, the deal is gone.</p>
         <div id="deals-actions" class="hero-actions"></div>
@@ -397,9 +442,9 @@
 
     <section class="page-panel about-page" id="page-about" data-page="about" hidden>
       <section class="page-intro about-hero">
-        <p class="eyebrow">ABOUT S-MARKET PLACE</p>
+        <p class="eyebrow">ABOUT STECH MART</p>
         <h1>A marketplace built around independent traders.</h1>
-        <p>S-Market Place brings products from independent shops into one place. Buyers can discover items across shops, while traders manage their own listings, orders, and earnings through one account.</p>
+        <p>STECH MART brings products from independent shops into one place. Buyers can discover items across shops, while traders manage their own listings, orders, and earnings through one account.</p>
         <div class="about-hero-actions">
           <button class="primary-button" type="button" data-open-auth="buyer">Start shopping</button>
           <button class="outline-button" type="button" data-open-auth="trader">Open a trader shop</button>
@@ -408,7 +453,7 @@
 
       <!-- Messages go to the admin inbox with the sender's details; the team replies here (see chat-admin.js) -->
       <section class="about-support" id="about-support" aria-labelledby="about-support-title">
-        <div><h2 id="about-support-title">Need help? Message the team.</h2><p>Ask about an order, a payment, your shop or anything else. A member of the S-Market Place team replies in your Messages.</p></div>
+        <div><h2 id="about-support-title">Need help? Message the team.</h2><p>Ask about an order, a payment, your shop or anything else. A member of the STECH MART team replies in your Messages.</p></div>
         <button class="primary-button" type="button" data-open-support>Message support</button>
       </section>
 
@@ -437,7 +482,7 @@
       </section>
 
       <section class="about-final-card">
-        <div><p class="eyebrow">YOUR NEXT STEP</p><h2>Explore the marketplace or build your shop.</h2><p>Browse products first, then choose the account that fits how you want to use S-Market Place.</p></div>
+        <div><p class="eyebrow">YOUR NEXT STEP</p><h2>Explore the marketplace or build your shop.</h2><p>Browse products first, then choose the account that fits how you want to use STECH MART.</p></div>
         <div class="hero-actions"><button class="primary-button" type="button" data-page-link="home">Browse products</button><button class="outline-button" type="button" data-open-auth="trader">Create trader account</button></div>
       </section>
     </section>
@@ -457,7 +502,7 @@
   <!-- ============================== BOTTOM MENU ============================== -->
   <nav class="bottom-nav" aria-label="Main navigation">
     <button type="button" class="nav-item is-current" data-page-link="home"><span class="nav-symbol"><img src="/icons/home-icon-circle.png" alt="🏠" height="30" width="30"></span><span>Marketplace</span></button>
-    <button type="button" class="nav-item" data-page-link="deals"><span class="nav-symbol"><img src="/icons/fast-finger-icon.png" alt="⚡" height="30" width="30"></span><span>Fast Finger</span></button>
+    <button type="button" class="nav-item" data-page-link="deals"><span class="nav-symbol"><img src="/icons/fast-finger-icon.png" alt="" height="30" width="30"></span><span>Fast Finger</span></button>
     <button type="button" class="nav-item" data-page-link="cart"><span class="nav-symbol"><img src="/icons/trolley.png" alt="🛒" height="30" width="30"></span><span>Cart</span></button>
     <button type="button" class="nav-item" data-page-link="about"><span class="nav-symbol"><img src="/icons/about-us-icon-circle.png" alt="" height="30" width="30"></span><span>About</span></button>
     <!-- Traders land on the add-item screen from here; the label becomes "My shop" for them -->
@@ -471,7 +516,7 @@
       <button class="auth-close" type="button" data-close-auth aria-label="Close account window">×</button>
       <div class="auth-brand">
         <span class="brand-mark"><img src="/images/Stechlogo.png" alt="S" height="40" width="40" style="border-radius: 50%;"></span>
-        <span><strong>S-MARKET PLACE</strong><small>MULTI TRADER MARKETPLACE</small></span>
+        <span><strong>STECH MART</strong><small>MULTI TRADER MARKETPLACE</small></span>
       </div>
       <p class="eyebrow">WELCOME TO THE MARKETPLACE</p>
       <h2 id="auth-title">How would you like to continue?</h2>
@@ -616,10 +661,21 @@
           </div>
         </div>
 
-        <label for="pe-image">Image URL (optional)</label>
-        <input id="pe-image" type="url" placeholder="https://...">
-        <label for="pe-image-file">Or upload a picture (max 5MB)</label>
-        <input id="pe-image-file" type="file" accept="image/png,image/jpeg,image/webp">
+        <fieldset class="photo-field">
+          <legend>Main photo</legend>
+          <label for="pe-image-file">Upload a picture (max 5MB)</label>
+          <input id="pe-image-file" type="file" accept="image/png,image/jpeg,image/webp">
+          <label for="pe-image">Or paste an image URL (optional)</label>
+          <input id="pe-image" type="url" placeholder="https://...">
+          <div class="photo-row" id="pe-main-preview"></div>
+        </fieldset>
+        <fieldset class="photo-field">
+          <legend>More photos (optional, up to 4)</legend>
+          <label for="pe-extra-files">Choose pictures (max 5MB each)</label>
+          <input id="pe-extra-files" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+          <small class="muted" id="pe-extra-count">0 of 4 added</small>
+          <div class="photo-row" id="pe-extra-preview"></div>
+        </fieldset>
 
         <label for="pe-description">Description</label>
         <textarea id="pe-description" rows="4" maxlength="1000"></textarea>
@@ -644,7 +700,7 @@
     <div class="auth-backdrop" data-close-deal-editor></div>
     <section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="deal-title-heading">
       <button class="auth-close" type="button" data-close-deal-editor aria-label="Close">×</button>
-      <p class="eyebrow">⚡ FAST FINGER</p>
+      <p class="eyebrow">FAST FINGER</p>
       <h2 id="deal-title-heading">Post a deal</h2>
       <form id="deal-form">
         <label for="deal-title">Deal title</label>
@@ -661,7 +717,7 @@
 
         <div class="form-two-columns">
           <div><label for="deal-quantity">How many at this price?</label><input id="deal-quantity" type="number" min="1" max="1000" step="1" value="1" required></div>
-          <div><label for="deal-duration">Runs for</label>
+          <div id="deal-duration-field"><label for="deal-duration">Runs for</label>
         <select id="deal-duration">
           <option value="30">30 minutes</option>
           <option value="60" selected>1 hour</option>
@@ -676,9 +732,10 @@
         <input id="deal-image" type="url" placeholder="https://...">
         <label for="deal-image-file">Or upload a picture (max 5MB)</label>
         <input id="deal-image-file" type="file" accept="image/png,image/jpeg,image/webp">
+        <div class="photo-row" id="deal-image-preview"></div>
 
         <div class="modal-actions">
-          <button class="primary-button" type="submit">Post deal</button>
+          <button class="primary-button" type="submit" id="deal-save">Post deal</button>
           <button class="outline-button" type="button" data-close-deal-editor>Cancel</button>
         </div>
         <p class="form-feedback" id="deal-feedback" role="status"></p>

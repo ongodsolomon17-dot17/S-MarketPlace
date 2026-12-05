@@ -27,7 +27,12 @@ BATCH_SIZE = 10        # pictures handled per run
 def cloudinary_public_id(url):
     """The Cloudinary id of one of OUR pictures, or None for anything else (empty, external, other folder)."""
     match = OUR_IMAGE.match(url or '')
-    return match.group(1) if match else None
+    if not match:
+        return None
+    cloud = os.environ.get('CLOUDINARY_CLOUD_NAME')
+    if cloud and not url.startswith(f'https://res.cloudinary.com/{cloud}/'):     # someone else's Cloudinary account
+        return None
+    return match.group(1)
 
 
 def cloudinary_ready():
@@ -42,12 +47,19 @@ def queue_image_deletion(con, url):
         con.execute('INSERT INTO image_cleanup(url, public_id) VALUES(%s,%s) ON CONFLICT (url) DO NOTHING', (url, public_id))
 
 
-def is_still_used(con, url):
-    """True if any product, deal or profile still shows this picture (so it must NOT be deleted)."""
+def is_still_used(con, public_id):
+    """True if anything still shows this picture (so it must NOT be deleted).
+
+    Compared by the picture's Cloudinary id, not the exact address: the same picture can be written
+    several ways (another version number or file ending), and every one of them counts as "in use".
+    """
+    needle = f'/{public_id}.'
     row = con.execute(
-        """SELECT 1 FROM products WHERE image = %s
-           UNION ALL SELECT 1 FROM flash_deals WHERE image = %s
-           UNION ALL SELECT 1 FROM users WHERE profile_image = %s LIMIT 1""", (url, url, url)).fetchone()
+        """SELECT 1 FROM products WHERE strpos(image, %(n)s) > 0 OR strpos(extra_images::text, %(n)s) > 0
+           UNION ALL SELECT 1 FROM flash_deals WHERE strpos(image, %(n)s) > 0
+           UNION ALL SELECT 1 FROM users WHERE strpos(profile_image, %(n)s) > 0 OR strpos(banner_image, %(n)s) > 0
+           UNION ALL SELECT 1 FROM disputes WHERE strpos(photo1, %(n)s) > 0 OR strpos(photo2, %(n)s) > 0
+           LIMIT 1""", {'n': needle}).fetchone()
     return row is not None
 
 
@@ -59,7 +71,7 @@ def process_queue(con, logger):
                        (BATCH_SIZE,)).fetchall()
     removed = 0
     for row in rows:
-        if is_still_used(con, row['url']):         # another product reuses the same picture: keep it
+        if is_still_used(con, row['public_id']):         # something else reuses this picture: keep it
             con.execute('DELETE FROM image_cleanup WHERE id=%s', (row['id'],))
             continue
         try:
