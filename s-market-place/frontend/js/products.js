@@ -23,7 +23,7 @@ function productCardHTML(product) {
         <span class="availability ${available ? "" : "sold-out"}">${stockLabel(product)}</span>
         ${ribbonHTML(product)}
         ${image
-          ? `<img class="product-image" src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" loading="lazy" onerror="this.style.display='none'">`
+          ? `<img class="product-image" src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" loading="lazy" data-hide-broken>`
           : '<div class="image-placeholder">✦<small>No photo</small></div>'}
         <button class="add-button" type="button" data-add-to-cart="${product.id}" aria-label="Add ${escapeHTML(product.name)} to cart" ${available ? "" : "disabled"}>+</button>
       </div>
@@ -33,6 +33,7 @@ function productCardHTML(product) {
         <p class="product-description" data-open-product="${product.id}">${escapeHTML(product.description || "Tap to see the details.")}</p>
         <div class="product-bottom">
           ${priceHTML(product)}
+          <small class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? "🚚 " + formatPrice(product.delivery_fee) : "🚚 Free delivery"}</small>
           <button class="small-add" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : "Sold out"}</button>
         </div>
         <div class="product-social">${likeButtonHTML(product)}${shareButtonHTML(product)}</div>
@@ -155,29 +156,63 @@ document.addEventListener("click", event => {
   toggleHomeSortMenu(false);
 });
 
-/** Draw the category chips ("For you" + every category that has products). */
+/**
+ * Draw the category chips: "For you", then up to 4 you looked at lately (newest first), then up to 5 the
+ * marketplace views most, then an x that forgets the recent ones.
+ */
+let knownCategories = [];
+let chipTicket = 0;
 async function loadCategoryChips() {
   const row = document.getElementById("category-chips");
+  const ticket = ++chipTicket;
   try {
-    const { categories } = await apiRequest("/api/categories?used=1");
-    row.innerHTML = '<button class="chip" type="button" data-category="">✨ For you</button>' + categories.map(category =>
-      `<button class="chip" type="button" data-category="${escapeHTML(category.name)}">${escapeHTML(category.name)} <small>${category.product_count}</small></button>`).join("");
+    const [{ categories }, tabs] = await Promise.all([apiRequest("/api/categories?used=1"), apiRequest("/api/categories/tabs")]);
+    if (ticket !== chipTicket) return;
+    knownCategories = categories.map(category => category.name);
+    const counts = Object.fromEntries(categories.map(category => [category.name, category.product_count]));
+    const chip = (name, recent) => `<button class="chip${recent ? " is-recent" : ""}${home.category === name ? " is-active" : ""}" type="button" data-category="${escapeHTML(name)}">${escapeHTML(name)} <small>${Number(counts[name]) || 0}</small></button>`;
+    row.innerHTML = `<button class="chip${home.category ? "" : " is-active"}" type="button" data-category="">✨ For you</button>`
+      + tabs.recent.map(name => chip(name, true)).join("")
+      + tabs.popular.map(name => chip(name, false)).join("")
+      + (tabs.recent.length ? '<button class="chip-clear" type="button" data-clear-category-tabs aria-label="Clear recently viewed categories" title="Clear recent categories">×</button>' : "");
     updateHomeHeading();
   } catch (error) {
     console.error(error);
   }
 }
 
+async function clearCategoryTabs() {
+  try {
+    await apiRequest("/api/categories/tabs", { method: "DELETE" });
+    home.category = "";
+    await loadCategoryChips();
+    loadHome();
+  } catch (error) {
+    showToast(error.message);
+  }
+}
+
+document.addEventListener("click", event => {
+  if (event.target.closest?.("[data-clear-category-tabs]")) clearCategoryTabs();
+});
+
 /** A chip was tapped: filter by that category ("" goes back to the feed). */
-function selectCategory(name) {
+async function selectCategory(name) {
   home.category = name;
-  if (name) trackInteraction("category", { category: name });   // teaches the feed what they like
   loadHome();
+  if (name) {
+    await trackInteraction("category", { category: name });   // teaches the feed and the tabs what they like
+    loadCategoryChips();
+  }
 }
 
 /** The Search button (or Enter) was pressed. */
 function runSearch() {
   home.query = document.getElementById("market-search").value.trim();
+  // Searching for a category counts as looking at it.
+  const wanted = home.query.toLowerCase();
+  const match = wanted.length > 2 && knownCategories.find(name => name.toLowerCase().includes(wanted));
+  if (match) Promise.resolve(trackInteraction("category", { category: match })).then(loadCategoryChips);
   loadHome();
   loadTraders();
 }
@@ -257,6 +292,7 @@ function productDetailHTML(product) {
       <p class="product-category">${escapeHTML(product.category)} · <button class="inline-store-link" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">${escapeHTML(product.store_name || "Trader shop")}</button>${verifiedBadgeHTML(product.trader_verified, true)}</p>
       <h1 class="detail-title">${escapeHTML(product.name)}</h1>
       <div class="detail-price">${priceHTML(product)}</div>
+      <p class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? "🚚 Delivery " + formatPrice(product.delivery_fee) : "🚚 Free delivery"}</p>
       <span class="availability inline ${available ? "" : "sold-out"}">${stockLabel(product)}</span>
       <p class="detail-description">${escapeHTML(product.description || "The trader has not added a description yet.")}</p>
       <div class="hero-actions">
@@ -288,7 +324,7 @@ async function openProduct(id) {
   try {
     const { product } = await apiRequest(`/api/products/${encodeURIComponent(id)}`);
     detail.innerHTML = productDetailHTML(product);
-    trackInteraction("view", { product_id: product.id });   // opening a product tells the feed what interests them
+    Promise.resolve(trackInteraction("view", { product_id: product.id })).then(loadCategoryChips);   // feeds the "For you" mix and the tabs
     const more = await apiRequest(`/api/products/${encodeURIComponent(id)}/related?limit=12&row=${cardsPerRow(related)}`);
     if (String(openProductId) !== String(id)) return;       // they opened something else meanwhile
     related.innerHTML = more.products.map(productCardHTML).join("") || '<p class="muted">No other items yet.</p>';

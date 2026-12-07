@@ -211,7 +211,7 @@ async function savePayoutAccount(event) {
   const feedback = document.getElementById("payout-feedback");
   const sure = await confirmDanger({ title: "Change your payout account?", message: "Your payouts will be sent to this bank account. Only continue if the details are yours and correct." });
   if (!sure) return;
-  const pin = await requirePin("Enter your PIN to change your payout account.");
+  const pin = await requirePin("Enter your PIN to change your payout account.", true);
   if (pin === null) return;
   feedback.textContent = "Checking the account with your bank…";
   try {
@@ -229,7 +229,7 @@ async function savePayoutAccount(event) {
 }
 
 /* ----------------------------------------------------------------------------
-   Notifications (traders see them on their screen, buyers on "My orders")
+   Notifications (traders see them on their screen, buyers on the Alerts tab: see buyer.js)
    ---------------------------------------------------------------------------- */
 /** Draw the latest notifications into `target`. The panel stays hidden when there is nothing to show. */
 async function loadNotifications(target, limit = 5) {
@@ -269,5 +269,5 @@ function refreshNotifications() {
     loadNotifications(document.getElementById("notifications-panel"), 30);
     loadFinanceNotifications();
   }
-  else loadNotifications(document.getElementById("buyer-notifications"));
+  else refreshNotificationBadge().then(() => { if (activePage === "notifications") loadNotificationsPage(); });
 }

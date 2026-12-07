@@ -10,7 +10,8 @@ from flask import Blueprint, g, jsonify, request
 
 from auth import current_user, require_login
 from database import db
-from helpers import TOO_MANY_MESSAGE, int_arg, iso, json_body, too_many_requests
+from helpers import TOO_MANY_MESSAGE, int_arg, iso, json_body, public_product_dict, too_many_requests
+from routes.shop import PRODUCT_SELECT
 
 bp = Blueprint('social', __name__)
 
@@ -45,6 +46,44 @@ def unlike_product(product_id):
         con.execute('DELETE FROM product_likes WHERE user_id=%s AND product_id=%s', (g.user['id'], product_id))
         count = _like_count(con, product_id)
     return jsonify(liked=False, like_count=count)
+
+
+@bp.get('/api/likes/products')
+@require_login
+def liked_products():
+    """The products I liked that are still on sale, newest like first."""
+    with db() as con:
+        rows = con.execute(PRODUCT_SELECT.replace(' WHERE p.is_active',
+                           ' JOIN product_likes mine ON mine.product_id = p.id AND mine.user_id = %s WHERE p.is_active')
+                           + ' AND p.stock > 0 ORDER BY mine.created_at DESC LIMIT 100', (g.user['id'],)).fetchall()
+    return jsonify(products=[public_product_dict(row) for row in rows])
+
+
+@bp.get('/api/following')
+@require_login
+def followed_shops():
+    with db() as con:
+        rows = con.execute("""SELECT u.username, u.first_name, u.last_name, u.store_name, u.profile_image, u.is_verified,
+                  (SELECT COUNT(*)::int FROM products p WHERE p.trader_id=u.id AND p.is_active AND p.stock > 0) AS product_count
+           FROM follows f JOIN users u ON u.id = f.trader_id WHERE f.follower_id=%s ORDER BY f.created_at DESC LIMIT 200""",
+                           (g.user['id'],)).fetchall()
+    return jsonify(shops=[dict(row) for row in rows])
+
+
+@bp.get('/api/account/summary')
+@require_login
+def account_summary():
+    """The numbers on the account screen."""
+    me = g.user['id']
+    with db() as con:
+        row = con.execute("""SELECT
+            (SELECT COUNT(*)::int FROM orders o WHERE o.buyer_id=%(me)s AND o.status='Paid'
+                 AND EXISTS (SELECT 1 FROM order_items i WHERE i.order_id=o.id AND i.fulfilment_status <> 'Delivered' AND i.escrow_status <> 'refunded')) AS on_the_way,
+            (SELECT COUNT(*)::int FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.buyer_id=%(me)s AND i.fulfilment_status='Delivered') AS delivered,
+            (SELECT COUNT(*)::int FROM product_likes l JOIN products p ON p.id=l.product_id AND p.is_active AND p.stock > 0 WHERE l.user_id=%(me)s) AS liked,
+            (SELECT COUNT(*)::int FROM follows WHERE follower_id=%(me)s) AS following,
+            (SELECT COUNT(*)::int FROM notifications WHERE user_id=%(me)s AND read_at IS NULL) AS unread""", {'me': me}).fetchone()
+    return jsonify(dict(row))
 
 
 @bp.get('/api/likes/mine')

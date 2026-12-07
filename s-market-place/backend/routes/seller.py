@@ -82,6 +82,15 @@ def clean_product_fields(data, partial):
         fields['show_quantity'] = data.get('show_quantity', True)
         if not isinstance(fields['show_quantity'], bool):
             return None, 'Choose whether to show how many are left.'
+    if 'delivery_fee' in data or not partial:
+        # 0 (or empty) means free delivery; otherwise the trader's delivery fee for this item
+        raw = data.get('delivery_fee')
+        if raw in (None, '', 0, '0'):
+            fields['delivery_fee'] = Decimal('0.00')
+        else:
+            fields['delivery_fee'] = parse_money(raw)
+            if fields['delivery_fee'] is None or fields['delivery_fee'] > Decimal('1000000'):
+                return None, 'Enter a delivery fee between ₦1 and ₦1,000,000, or choose free delivery.'
     if 'stock' in data or not partial:
         try:
             fields['stock'] = int(data.get('stock'))
@@ -134,8 +143,8 @@ def create_product():
             return jsonify(error=error), 400
 
         row = con.execute(
-            'INSERT INTO products(trader_id,name,price,original_price,category,description,image,stock,show_quantity,extra_images) '
-            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *',
+            'INSERT INTO products(trader_id,name,price,original_price,category,description,image,stock,show_quantity,extra_images,delivery_fee) '
+            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *',
             (
                 g.user['id'],
                 fields['name'],
@@ -146,7 +155,8 @@ def create_product():
                 fields['image'],
                 fields['stock'],
                 fields['show_quantity'],
-                fields['extra_images']
+                fields['extra_images'],
+                fields['delivery_fee']
             )
         ).fetchone()
 
@@ -162,7 +172,7 @@ def create_product():
 def update_product(product_id):
     """Edit one of the trader's own products (price, stock, name, description, image or category)."""
     data = json_body()
-    editable = ('name', 'price', 'original_price', 'category', 'description', 'image', 'extra_images', 'stock', 'show_quantity')
+    editable = ('name', 'price', 'original_price', 'category', 'description', 'image', 'extra_images', 'stock', 'show_quantity', 'delivery_fee')
     data = {key: data[key] for key in editable if key in data}
     if not data:
         return jsonify(error='No product changes were provided.'), 400

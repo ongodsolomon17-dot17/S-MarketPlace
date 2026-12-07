@@ -35,7 +35,7 @@ async function openCheckout() {
     fill("ship-address", saved.address);
     fill("ship-city", saved.city);
     fill("ship-state", saved.state);
-    document.getElementById("checkout-total").textContent = formatPrice(cart.subtotal);
+    document.getElementById("checkout-total").textContent = formatPrice(cart.total) + (cart.delivery > 0 ? " (includes " + formatPrice(cart.delivery) + " delivery)" : "");
     document.getElementById("checkout-feedback").textContent = "";
     document.getElementById("checkout-submit").disabled = false;
     document.getElementById("checkout-overlay").hidden = false;
@@ -161,6 +161,7 @@ function orderCardHTML(order) {
     return `<li>
       <div class="order-item-row"><span>${escapeHTML(item.name)} × ${item.quantity} <small>· ${escapeHTML(item.store_name)}</small></span>
         <span>${order.status === "Paid" ? `<span class="badge">${escapeHTML(FULFILMENT[item.fulfilment_status] || item.fulfilment_status)}</span> ` : ""}${formatPrice(item.unit_price * item.quantity)}</span></div>
+      ${Number(item.delivery_fee) > 0 ? `<small class="muted">+ ${formatPrice(item.delivery_fee)} delivery from ${escapeHTML(item.store_name)}</small>` : ""}
       ${escrowHTML(order, item)}
       ${order.status === "Paid" ? `<button type="button" class="outline-button order-chat-button" data-chat-order-item="${item.id}">💬 Message ${escapeHTML(item.store_name || "the trader")}</button>` : ""}
       ${Array.isArray(item.trader_messages) && item.trader_messages.length ? `<div class="trader-note"><strong>Message from ${escapeHTML(item.store_name)}</strong>${item.trader_messages.map(note => `<p>${escapeHTML(note.text)} <small>${escapeHTML(formatDate(note.created_at))}</small></p>`).join("")}<small class="muted">You cannot reply to this message.</small></div>` : ""}
@@ -180,21 +181,53 @@ function orderCardHTML(order) {
     </article>`;
 }
 
+/* ---- the four tabs above the purchases ---- */
+const BUYER_ORDER_TABS = [["all", "All"], ["way", "On the way"], ["delivered", "Delivered"], ["issues", "Issues"]];
+let buyerOrderTab = "all";
+let buyerOrders = [];
+
+/** Which tab (besides "All") an order belongs to; cancelled and expired orders are only under "All". */
+function buyerOrderStage(order) {
+  const troubled = item => item.escrow_status === "disputed" || item.escrow_status === "refunded" || item.dispute_status === "open";
+  if (order.status === "Refund needed" || order.items.some(troubled)) return "issues";
+  if (order.status === "Paid" && order.items.every(item => item.fulfilment_status === "Delivered")) return "delivered";
+  if (order.status === "Paid" || order.status === "Awaiting payment") return "way";
+  return "all";
+}
+
+function drawBuyerOrders() {
+  const counts = { all: buyerOrders.length, way: 0, delivered: 0, issues: 0 };
+  buyerOrders.forEach(order => { const stage = buyerOrderStage(order); if (stage !== "all") counts[stage] += 1; });
+  document.getElementById("orders-tabs").innerHTML = buyerOrders.length ? `<div class="order-tabs" role="tablist" aria-label="Order stage">${BUYER_ORDER_TABS.map(([key, label]) =>
+    `<button type="button" role="tab" class="order-tab" aria-selected="${key === buyerOrderTab}" data-buyer-order-tab="${key}">${label}<span class="order-tab-count">${counts[key]}</span></button>`).join("")}</div>` : "";
+  const shown = buyerOrderTab === "all" ? buyerOrders : buyerOrders.filter(order => buyerOrderStage(order) === buyerOrderTab);
+  const empty = { way: "Nothing is on the way right now.", delivered: "Delivered orders will appear here.", issues: "No orders with problems." };
+  document.getElementById("orders-content").innerHTML = shown.length
+    ? shown.map(orderCardHTML).join("")
+    : buyerOrders.length
+      ? `<p class="muted">${empty[buyerOrderTab]}</p>`
+      : '<div class="empty-state"><h2>No orders yet.</h2><p>When you check out, your orders and their delivery progress will appear here.</p><button class="primary-button" type="button" data-page-link="home">Browse products</button></div>';
+}
+
+document.addEventListener("click", event => {
+  const tab = event.target.closest?.("[data-buyer-order-tab]");
+  if (tab) { buyerOrderTab = tab.dataset.buyerOrderTab; drawBuyerOrders(); }
+});
+
 /** Draw the buyer's order history. */
 async function renderOrders() {
   const target = document.getElementById("orders-content");
   if (!currentUser) {
+    document.getElementById("orders-tabs").innerHTML = "";
     target.innerHTML = '<div class="empty-state"><h2>Log in to see your orders.</h2><p>Your purchases are kept with your account.</p><button class="primary-button" type="button" data-open-auth="login">Log in</button></div>';
     return;
   }
   target.innerHTML = '<p class="muted">Loading your orders…</p>';
-  loadNotifications(document.getElementById("buyer-notifications"));      // e.g. "Your report was reviewed"
   try {
-    const orders = await apiRequest("/api/orders");
-    target.innerHTML = orders.length
-      ? orders.map(orderCardHTML).join("")
-      : '<div class="empty-state"><h2>No orders yet.</h2><p>When you check out, your orders and their delivery progress will appear here.</p><button class="primary-button" type="button" data-page-link="home">Browse products</button></div>';
+    buyerOrders = await apiRequest("/api/orders");
+    drawBuyerOrders();
   } catch (error) {
+    document.getElementById("orders-tabs").innerHTML = "";
     target.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;
   }
 }

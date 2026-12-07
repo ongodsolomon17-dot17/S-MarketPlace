@@ -50,7 +50,7 @@ function dealCardHTML(deal) {
     <article class="product-card deal-card is-${deal.status}">
       <div class="product-image-wrap">
         ${image
-          ? `<img class="product-image" src="${escapeHTML(image)}" alt="${escapeHTML(deal.title)}" loading="lazy" onerror="this.style.display='none'">`
+          ? `<img class="product-image" src="${escapeHTML(image)}" alt="${escapeHTML(deal.title)}" loading="lazy" data-hide-broken>`
           : '<div class="image-placeholder"><img src="icons/fast-time.png" alt="" width="30" height="30"><small>Fast Finger</small></div>'}
         ${live ? `<span class="availability">${Number(deal.quantity)} left</span>` : ""}
         ${ribbonHTML(deal)}

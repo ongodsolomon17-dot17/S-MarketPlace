@@ -20,7 +20,7 @@ bp = Blueprint('admin', __name__)
 
 
 @bp.post('/api/admin/mfa/setup')
-@require_admin
+@require_admin(allow_setup=True)
 def setup_admin_mfa():
 
     data = json_body()
@@ -62,7 +62,7 @@ def setup_admin_mfa():
     )
 
 @bp.post('/api/admin/mfa/verify-setup')
-@require_admin
+@require_admin(allow_setup=True)
 def verify_admin_mfa_setup():
     if too_many_requests(f'admin-mfa-setup:{g.user["id"]}', 10, 600):
         return jsonify(error=TOO_MANY_MESSAGE), 429
@@ -276,9 +276,26 @@ def update_subscription_plan():
 
 
 # ----------------------------------------------------------------------------- disputes
+def _page_args(default=20):
+    """?page=2 -> (2, rows per page). Bad input falls back to page 1."""
+    raw = request.args.get('page', '1')
+    return (int(raw) if raw.isdigit() and 0 < int(raw) < 100000 else 1), default
+
+
 @bp.get('/api/admin/disputes')
 @require_admin
 def list_disputes():
+    from helpers import like_term
+    page, per = _page_args()
+    where, args = [], []
+    status = request.args.get('status', '')
+    if status in ('open', 'released', 'refunded'):
+        where.append('d.status = %s'); args.append(status)
+    q = request.args.get('q', '').strip()
+    if q:
+        term = like_term(q[:80])
+        where.append('(oi.product_name ILIKE %s OR o.shipping_name ILIKE %s OR t.store_name ILIKE %s OR d.details ILIKE %s OR oi.order_id::text = %s)')
+        args += [term, term, term, term, q.lstrip('#')]
     with db() as con:
         rows = con.execute(
             """SELECT d.id, d.order_item_id, d.reason_type, d.details, d.photo1, d.photo2, d.status, d.admin_note, d.created_at,
@@ -286,11 +303,12 @@ def list_disputes():
                       o.shipping_name AS buyer_name, o.shipping_phone AS buyer_phone, t.store_name
                FROM disputes d JOIN order_items oi ON oi.id = d.order_item_id JOIN orders o ON o.id = oi.order_id
                LEFT JOIN users t ON t.id = oi.trader_id
-               ORDER BY (d.status = 'open') DESC, d.id DESC LIMIT 100""").fetchall()
-    return jsonify(disputes=[{**dict(r), 'reason': DISPUTE_REASONS.get(r['reason_type'], r['reason_type']),
+               """ + ('WHERE ' + ' AND '.join(where) if where else '') + """
+               ORDER BY (d.status = 'open') DESC, d.id DESC LIMIT %s OFFSET %s""", (*args, per + 1, (page - 1) * per)).fetchall()
+    return jsonify(has_more=len(rows) > per, page=page, disputes=[{**dict(r), 'reason': DISPUTE_REASONS.get(r['reason_type'], r['reason_type']),
                               'unit_price': float(r['unit_price']), 'amount': float(r['seller_amount'] + r['commission']),
                               'seller_amount': float(r['seller_amount']), 'commission': float(r['commission']),
-                              'created_at': iso(r['created_at'])} for r in rows])
+                              'created_at': iso(r['created_at'])} for r in rows[:per]])
 
 
 @bp.post('/api/admin/disputes/<int:dispute_id>/resolve')
@@ -320,14 +338,27 @@ def resolve_dispute(dispute_id):
 @bp.get('/api/admin/payouts')
 @require_admin
 def list_payouts():
+    from helpers import like_term
+    page, per = _page_args()
+    where, args = [], []
+    status = request.args.get('status', '')
+    if status in ('requested', 'paid', 'rejected'):
+        where.append('p.status = %s'); args.append(status)
+    q = request.args.get('q', '').strip()
+    if q:
+        term = like_term(q[:80])
+        where.append('(u.store_name ILIKE %s OR u.username ILIKE %s OR p.account_name ILIKE %s OR p.account_number ILIKE %s OR p.reference ILIKE %s)')
+        args += [term] * 5
     with db() as con:
         rows = con.execute(
             """SELECT p.id, p.amount, p.status, p.bank_name, p.account_number, p.account_name, p.reference, p.note, p.created_at,
                       p.resolved_at, u.store_name, u.username
                FROM payouts p JOIN users u ON u.id = p.trader_id
-               ORDER BY (p.status = 'requested') DESC, p.id DESC LIMIT 100""").fetchall()
-    return jsonify(payouts=[{**dict(r), 'amount': float(r['amount']), 'created_at': iso(r['created_at']), 'resolved_at': iso(r['resolved_at'])}
-                            for r in rows])
+               """ + ('WHERE ' + ' AND '.join(where) if where else '') + """
+               ORDER BY (p.status = 'requested') DESC, p.id DESC LIMIT %s OFFSET %s""", (*args, per + 1, (page - 1) * per)).fetchall()
+    return jsonify(has_more=len(rows) > per, page=page,
+                   payouts=[{**dict(r), 'amount': float(r['amount']), 'created_at': iso(r['created_at']), 'resolved_at': iso(r['resolved_at'])}
+                            for r in rows[:per]])
 
 
 def _finish_payout(payout_id, status, reference, note, title, body):
@@ -364,6 +395,7 @@ def admin_traders():
     """Find traders by shop name, username, email or name, to give or remove the Verified badge."""
     from helpers import like_term
     term = like_term(request.args.get('q', '').strip())
+    page, per = _page_args()
     with db() as con:
         rows = con.execute(
             """SELECT u.id, u.username, u.email, u.first_name, u.last_name, u.store_name, u.profile_image,
@@ -374,10 +406,33 @@ def admin_traders():
                FROM users u
                WHERE u.role = 'trader' AND (u.store_name ILIKE %s OR u.username ILIKE %s OR u.email ILIKE %s
                                             OR u.first_name ILIKE %s OR u.last_name ILIKE %s)
-               ORDER BY u.is_verified DESC, u.store_name, u.id LIMIT 50""",
-            (term, term, term, term, term)).fetchall()
-    return jsonify(traders=[{**dict(r), 'rating': float(r['rating']) if r['rating'] is not None else None,
-                             'verified_at': iso(r['verified_at']), 'created_at': iso(r['created_at'])} for r in rows])
+               ORDER BY u.is_verified DESC, u.store_name, u.id LIMIT %s OFFSET %s""",
+            (term, term, term, term, term, per + 1, (page - 1) * per)).fetchall()
+    return jsonify(has_more=len(rows) > per, page=page, traders=[{**dict(r), 'rating': float(r['rating']) if r['rating'] is not None else None,
+                             'verified_at': iso(r['verified_at']), 'created_at': iso(r['created_at'])} for r in rows[:per]])
+
+
+@bp.get('/api/admin/subscriptions')
+@require_admin
+def admin_subscriptions():
+    """Every trader's subscription: filter by status, search by shop, page through."""
+    from helpers import like_term
+    page, per = _page_args()
+    where, args = ["u.role = 'trader'"], []
+    status = request.args.get('status', '')
+    if status in ('trial', 'active', 'expired', 'cancelled'):
+        where.append('s.status = %s'); args.append(status)
+    q = request.args.get('q', '').strip()
+    if q:
+        term = like_term(q[:80])
+        where.append('(u.store_name ILIKE %s OR u.username ILIKE %s OR u.email ILIKE %s)'); args += [term] * 3
+    with db() as con:
+        counts = {r['status']: r['n'] for r in con.execute('SELECT status, COUNT(*)::int n FROM trader_subscriptions GROUP BY status').fetchall()}
+        rows = con.execute("""SELECT u.id, u.username, u.email, u.store_name, s.status, s.plan, s.trial_ends_at, s.current_period_ends_at, s.auto_renew
+                              FROM trader_subscriptions s JOIN users u ON u.id = s.trader_id WHERE """ + ' AND '.join(where) + """
+                              ORDER BY u.id DESC LIMIT %s OFFSET %s""", (*args, per + 1, (page - 1) * per)).fetchall()
+    return jsonify(has_more=len(rows) > per, page=page, counts=counts,
+                   subscriptions=[{**dict(r), 'trial_ends_at': iso(r['trial_ends_at']), 'current_period_ends_at': iso(r['current_period_ends_at'])} for r in rows[:per]])
 
 
 @bp.post('/api/admin/traders/<int:trader_id>/verify')

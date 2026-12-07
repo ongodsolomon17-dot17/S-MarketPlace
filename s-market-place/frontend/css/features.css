@@ -60,10 +60,19 @@ body .share-target { display: grid; gap: 2px; text-align: left; padding: 10px 12
 .share-target small { color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* a product sent inside the built-in chat */
-body .cm-product { display: flex; align-items: center; gap: 10px; max-width: 260px; padding: 6px; border: 1px solid var(--tl-line); border-radius: 10px; background: var(--tl-surface); color: var(--tl-ink); text-align: left; cursor: pointer; }
-body .cm-product img, .cm-product-blank { width: 56px; height: 56px; flex: none; object-fit: cover; border-radius: 8px; display: grid; place-items: center; background: var(--tl-soft); }
-.cm-product > span:last-child { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.cm-product small { color: var(--tl-muted); }
+body .cm-shared { display: flex; align-items: center; gap: 10px; max-width: 260px; padding: 6px; border: 1px solid var(--tl-line); border-radius: 10px; background: var(--tl-surface); color: var(--tl-ink); text-align: left; cursor: pointer; }
+body .cm-shared img, .cm-shared-blank { width: 56px; height: 56px; flex: none; object-fit: cover; border-radius: 8px; display: grid; place-items: center; background: var(--tl-soft); }
+.cm-shared > span:last-child { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.cm-shared small { color: var(--tl-muted); }
+
+/* chat: round pictures whatever the photo's shape, and no sideways scroll in the list */
+.cm-avatar { overflow: visible; }
+body .cm-avatar img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.cm-avatar .cm-online { z-index: 1; }
+.chat-list { overflow-x: hidden; }
+.chat-row { min-width: 0; box-sizing: border-box; }
+.chat-row-copy { grid-template-columns: minmax(0, 1fr); }
+.chat-row-top strong, .chat-row-preview { min-width: 0; }
 
 /* ---- activity center ---- */
 .activity-tabs { margin-bottom: 12px; }
@@ -101,3 +110,75 @@ body .deal-filter-menu button[aria-selected="true"] { background: var(--tl-blue)
 /* pop-up messages were dark-on-dark in the current layout, and hidden behind open pop-ups */
 body .toast { z-index: 3500; background: var(--tl-ink); color: var(--tl-surface); }
 .ui-actions a.primary-button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* ---- category tabs ---- */
+.chip.is-recent { border-style: solid; }
+body .chip-clear { flex: none; width: 32px; height: 32px; min-height: 0; padding: 0; align-self: center; border: 1px solid var(--tl-line); border-radius: 50%; background: var(--tl-soft); color: var(--tl-muted); font-size: 18px; line-height: 1; cursor: pointer; }
+
+/* ---- chat: leave button ---- */
+body.trader-layout .chat-side-head .chat-leave { margin: 0 10px 0 0; }
+.chat-side-head h1 { margin-right: auto !important; }
+
+/* ---- buyer: bell, notifications, account ---- */
+.nav-symbol { position: relative; }
+.nav-bell { display: grid; place-items: center; width: 26px; height: 26px; font-size: 20px; }
+.nav-badge { position: absolute; top: -4px; left: 55%; min-width: 17px; padding: 0 4px; border-radius: 99px; background: #e11d48; color: #fff; font: 700 10px/17px system-ui, sans-serif; text-align: center; }
+.nav-badge[hidden], #nav-notifications[hidden] { display: none !important; }
+.notification-list, .follow-list { display: grid; gap: 10px; max-width: 760px; margin: 0 auto; }
+body .notice-card, body .follow-row { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 14px; border: 1px solid var(--tl-line); border-radius: 16px; background: var(--tl-surface); color: var(--tl-ink); font: inherit; text-align: left; cursor: pointer; }
+body .notice-card.is-new { border-color: var(--tl-blue-bright); background: var(--tl-soft); }
+.notice-icon, .follow-avatar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; background: var(--tl-soft); font-weight: 700; }
+body .follow-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.notice-card .notice-copy, .follow-row .notice-copy { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.notice-card small, .follow-row small, .notice-card .notice-copy span { color: var(--tl-muted); }
+body .account-card.is-buyer-home { border: 0; background: transparent; box-shadow: none; padding: 0; }
+.account-hero { display: flex; align-items: center; gap: 14px; padding: 20px; border-radius: 22px; color: #fff; background: linear-gradient(135deg, #2338b8, #7c3aed 60%, #db2777); }
+.account-hero h2 { margin: 0; font-size: 24px; overflow-wrap: anywhere; }
+.account-hero p { margin: 0; opacity: .9; }
+.account-hero small { opacity: .85; }
+.account-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+body .account-stats button { display: grid; gap: 2px; padding: 10px 4px; border: 1px solid var(--tl-line); border-radius: 14px; background: var(--tl-surface); color: var(--tl-ink); cursor: pointer; }
+.account-stats strong { font-size: 20px; color: var(--tl-blue-bright); }
+.account-stats span { font-size: 11.5px; color: var(--tl-muted); }
+.account-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+body .account-tile { display: grid; justify-items: start; gap: 4px; padding: 14px; border: 1px solid var(--tl-line); border-radius: 18px; background: var(--tl-surface); color: var(--tl-ink); text-align: left; cursor: pointer; transition: transform .15s; }
+body .account-tile:hover { transform: translateY(-2px); }
+.account-tile-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--tl-soft); font-size: 20px; }
+.account-tile:nth-child(3n+1) .account-tile-icon { background: rgba(124, 58, 237, .18); }
+.account-tile:nth-child(3n+2) .account-tile-icon { background: rgba(219, 39, 119, .18); }
+.account-tile:nth-child(3n) .account-tile-icon { background: rgba(37, 99, 235, .18); }
+.account-tile small { color: var(--tl-muted); }
+.account-logout { display: block; margin: 18px auto 0; }
+@media (max-width: 400px) { body.trader-layout .bottom-nav.has-bell .nav-item { font-size: 9.5px; padding-left: 0; padding-right: 0; } }
+
+/* delivery fee */
+.delivery-tag{display:inline-block;font-size:.78rem;font-weight:600;margin:.15rem 0}
+.delivery-tag.is-free{color:#1a7f4b}
+.delivery-tag.has-fee{color:#8a5a00}
+.cart-delivery-line{display:block;font-weight:400;font-size:.82rem;margin-top:.15rem}
+
+/* account safety */
+.forgot-link{margin-top:.4rem;padding:0}
+.ask-text-input{width:100%;margin:.4rem 0}
+.security-log-row{display:flex;justify-content:space-between;gap:.75rem;margin:.25rem 0;font-size:.9rem}
+
+/* admin tabs */
+.admin-tabs{display:flex;gap:.4rem;overflow-x:auto;padding:.25rem 0 .6rem;margin-bottom:.5rem;position:sticky;top:0;z-index:5;background:var(--tl-bg,var(--bg,inherit))}
+.admin-tabs button{flex:0 0 auto;border:1px solid var(--tl-line,rgba(128,128,128,.35));background:transparent;color:inherit;border-radius:999px;padding:.45rem .9rem;font-weight:600;cursor:pointer;white-space:nowrap}
+.admin-tabs button[aria-selected="true"]{background:var(--tl-accent,#d4a437);color:#111;border-color:transparent}
+.pager{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin:.8rem 0}
+.admin-filters{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.6rem}
+
+/* install bar */
+.install-bar{position:fixed;left:12px;right:12px;bottom:76px;z-index:60;display:flex;align-items:center;gap:.6rem;background:#1b1b1b;color:#f3f3f3;border:1px solid rgba(212,164,55,.5);border-radius:14px;padding:.6rem .8rem;box-shadow:0 8px 24px rgba(0,0,0,.35);font-size:.9rem}
+.install-bar span{flex:1}
+.install-bar .text-button{color:inherit}
+@media(min-width:900px){.install-bar{left:auto;right:20px;bottom:20px;max-width:380px}}
+.cart-delivery-line strong{font-size:1em;font-weight:700;color:inherit}
+
+/* the four buyer-order tabs always fit the screen width */
+#orders-tabs{display:flex;gap:.35rem;overflow:visible}
+#orders-tabs button{flex:1 1 0;min-width:0;padding:.45rem .3rem;font-size:.8rem;display:flex;justify-content:center;align-items:center;gap:.25rem;white-space:nowrap}
+#orders-tabs button{font-size:.76rem;gap:.15rem;padding:.45rem .15rem}
+#orders-tabs button span,#orders-tabs button .tab-count{font-size:.68rem;min-width:0;padding:0 .3rem;margin:0}
+#orders-tabs button{flex:1 1 0 !important}

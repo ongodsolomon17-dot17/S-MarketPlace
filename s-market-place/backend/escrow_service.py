@@ -49,11 +49,12 @@ def notify_admins(con, title, body='', link=''):
 # ---------------------------------------------------------------------------- the money moves
 def hold_order_in_escrow(con, order_id):
     """The order was just paid: put every line in escrow and tell each trader their money is secured."""
-    lines = con.execute('SELECT id, trader_id, product_name, quantity, unit_price FROM order_items WHERE order_id=%s ORDER BY id',
+    lines = con.execute('SELECT id, trader_id, product_name, quantity, unit_price, delivery_fee FROM order_items WHERE order_id=%s ORDER BY id',
                         (order_id,)).fetchall()
     per_trader = {}
     for line in lines:
         commission, seller_amount = split_amount(line['unit_price'] * line['quantity'])
+        seller_amount += line['delivery_fee']                      # the delivery fee goes to the trader in full
         con.execute("UPDATE order_items SET escrow_status='held', commission=%s, seller_amount=%s WHERE id=%s",
                     (commission, seller_amount, line['id']))
         entry = per_trader.setdefault(line['trader_id'], {'amount': Decimal('0'), 'names': []})

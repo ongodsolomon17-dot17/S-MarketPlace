@@ -43,7 +43,7 @@ def is_weak_pin(pin):
     return len(set(pin)) == 1 or pin in '0123456789' or pin in '9876543210'
 
 
-def check_pin(con, user_id, pin):
+def check_pin(con, user_id, pin, required=False):
     """Use this inside `with db() as con:` before a sensitive change.
 
     Returns None when the change may go ahead (the trader has no PIN, or the PIN is right).
@@ -53,6 +53,8 @@ def check_pin(con, user_id, pin):
     row = con.execute('SELECT pin_hash, failed_attempts, locked_until FROM trader_pins WHERE trader_id=%s FOR UPDATE',
                       (user_id,)).fetchone()
     if not row:
+        if required:     # money moves (bank details, payouts) are only allowed once the trader has set a PIN
+            return jsonify(error='Set a 4-digit security PIN first. It protects your bank details and payouts.', pin_setup_required=True), 403
         return None
     now = datetime.now(timezone.utc)
     if row['locked_until'] and row['locked_until'] > now:
@@ -69,6 +71,8 @@ def check_pin(con, user_id, pin):
                         (now + timedelta(minutes=PIN_LOCK_MINUTES), user_id))
             return jsonify(error=f'Too many wrong PIN tries. Try again in {PIN_LOCK_MINUTES} minutes.', pin_locked=True), 429
         con.execute('UPDATE trader_pins SET failed_attempts=%s WHERE trader_id=%s', (tries, user_id))
+        import security_service
+        security_service.log_event(con, user_id, 'pin_failed')
         return jsonify(error='Incorrect PIN. Please try again.', pin_required=True), 403
     if row['failed_attempts'] or row['locked_until']:
         con.execute('UPDATE trader_pins SET failed_attempts=0, locked_until=NULL WHERE trader_id=%s', (user_id,))

@@ -107,7 +107,7 @@ function storeProfileHTML(shop) {
        <button type="button" class="outline-button" data-message-trader="${escapeHTML(shop.username)}" data-chat-mode="${escapeHTML(shop.chat_mode || "")}" data-chat-url="${escapeHTML(shop.chat_url || "")}">Message${shopChatReady(shop) ? "" : " · Soon"}</button>
        <button type="button" class="outline-button" data-share-shop="${escapeHTML(shop.username)}">Share</button>`;
   return `
-    <div class="store-cover" aria-hidden="true">${shop.banner_image ? `<img src="${escapeHTML(shop.banner_image)}" alt="" onerror="this.remove()">` : ""}</div>
+    <div class="store-cover" aria-hidden="true">${shop.banner_image ? `<img src="${escapeHTML(shop.banner_image)}" alt="" data-remove-broken>` : ""}</div>
     <div class="store-card">
       <div class="store-avatar" aria-hidden="true">${avatar}</div>
       <div class="store-head">

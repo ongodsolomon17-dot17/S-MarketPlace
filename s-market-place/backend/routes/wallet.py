@@ -58,7 +58,7 @@ def save_payout_account():
         return jsonify(error='Bank details cannot be added yet because payments are not set up.'), 503
     data = json_body()
     with db() as con:                                   # a trader with a PIN must enter it before the bank details change
-        err = check_pin(con, g.user['id'], data.get('pin'))
+        err = check_pin(con, g.user['id'], data.get('pin'), required=True)
         if err:
             return err
     bank_code, number = str(data.get('bank_code', '')).strip(), str(data.get('account_number', '')).strip()
@@ -140,7 +140,7 @@ def request_payout():
     data = json_body()
     with db() as con:
         con.execute('SELECT id FROM users WHERE id=%s FOR UPDATE', (g.user['id'],))       # one request at a time per trader
-        err = check_pin(con, g.user['id'], data.get('pin'))
+        err = check_pin(con, g.user['id'], data.get('pin'), required=True)
         if err:
             return err
         account = con.execute('SELECT bank_name, account_number, account_name FROM payout_accounts WHERE trader_id=%s',

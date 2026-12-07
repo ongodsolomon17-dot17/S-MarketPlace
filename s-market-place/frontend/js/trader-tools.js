@@ -174,8 +174,20 @@ function askNewPin(title = "Set your PIN") {
 }
 
 /** Before a sensitive change: "" if the trader has no PIN yet, the PIN if they do, null if they cancel. */
-async function requirePin(message) {
+async function requirePin(message, mandatory = false) {
   await loadPinInfo(true);   // always ask the server: the PIN may have been set or removed on another device
+  if (!pinInfo.has_pin && mandatory) {   // money moves need a PIN: set one now, then carry on with the same action
+    const fresh = await askNewPin("Set a PIN to continue");
+    if (!fresh) return null;
+    try {
+      await apiRequest("/api/trader/pin", { method: "POST", body: JSON.stringify({ pin: fresh }) });
+      await loadPinInfo(true);
+      const section = document.getElementById("pin-section");
+      if (section) renderPinSection(section);
+      showToast("PIN saved. It now protects your payouts and bank details.");
+      return fresh;
+    } catch (error) { showToast(error.message); return null; }
+  }
   if (!pinInfo.has_pin) return "";
   return askPin(message || "Enter your PIN to confirm this change.");
 }
@@ -275,7 +287,7 @@ async function requestPayout() {
   if (amount === null) return;
   const ok = await confirmDanger({ title: "Send this payout?", message: `${formatPrice(amount)} will be sent to your saved bank account. This cannot be undone once it is paid.`, confirmLabel: "Continue", tone: "warn" });
   if (!ok) return;
-  const pin = await requirePin("Enter your PIN to request this payout.");
+  const pin = await requirePin("Enter your PIN to request this payout.", true);
   if (pin === null) return;
   try {
     const result = await apiRequest("/api/trader/payouts", { method: "POST", body: JSON.stringify(pin ? { amount, pin } : { amount }) });

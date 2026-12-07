@@ -2,6 +2,7 @@
 import psycopg
 from psycopg.rows import dict_row
 
+from chat_merge import merge_duplicate_chats
 import config
 from categories import category_match_key
 
@@ -116,6 +117,29 @@ SCHEMA = [
         user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         title VARCHAR(160) NOT NULL, body TEXT NOT NULL DEFAULT '', link VARCHAR(60) NOT NULL DEFAULT '',
         read_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+
+    # ---- account security (reset codes, login lockout, sign out everywhere, security log) ----------
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_logins INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ",
+    """CREATE TABLE IF NOT EXISTS security_codes (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        purpose VARCHAR(20) NOT NULL,             -- reset, verify or email_change
+        code_hash VARCHAR(64) NOT NULL, new_email VARCHAR(255),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_security_codes_user ON security_codes(user_id, purpose, id DESC)",
+    """CREATE TABLE IF NOT EXISTS security_log (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+        event VARCHAR(40) NOT NULL, detail VARCHAR(200) NOT NULL DEFAULT '',
+        ip VARCHAR(60) NOT NULL DEFAULT '', device VARCHAR(64) NOT NULL DEFAULT '', device_label VARCHAR(120) NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_security_log_user ON security_log(user_id, id DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_security_log_event ON security_log(event, id DESC)",
 
     # ---- upgrades for databases created by earlier versions --------------------------------------
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS original_price NUMERIC(12,2)",            # the "was" price (price slash)
@@ -355,8 +379,8 @@ SCHEMA = [
         last_message_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         last_preview VARCHAR(160) NOT NULL DEFAULT '',
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_pair ON chat_conversations(buyer_id, trader_id) WHERE kind='direct' AND product_id IS NULL AND order_item_id IS NULL",
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_product ON chat_conversations(buyer_id, trader_id, product_id) WHERE kind='direct' AND product_id IS NOT NULL AND order_item_id IS NULL",
+    "DROP INDEX IF EXISTS uq_chat_pair",      # replaced by one chat per pair of people (chat_merge.py)
+    "DROP INDEX IF EXISTS uq_chat_product",      # replaced by one chat per pair of people (chat_merge.py)
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_order ON chat_conversations(order_item_id) WHERE order_item_id IS NOT NULL",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_support ON chat_conversations(buyer_id) WHERE kind='support'",
     """CREATE TABLE IF NOT EXISTS chat_members (
@@ -470,6 +494,13 @@ SCHEMA = [
         lang VARCHAR(8) NOT NULL,
         text VARCHAR(4000) NOT NULL,
         PRIMARY KEY (message_id, lang))""",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS delivery_fee NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (delivery_fee >= 0)",
+    "ALTER TABLE order_items ADD COLUMN IF NOT EXISTS delivery_fee NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (delivery_fee >= 0)",
+    "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS hidden_for BIGINT[] NOT NULL DEFAULT '{}'",
+    # when someone pressed x on the category tabs: only what they open after this counts
+    """CREATE TABLE IF NOT EXISTS category_tab_resets (
+        owner VARCHAR(80) PRIMARY KEY, cleared_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_interactions_category ON interactions(created_at, category)",
 ]
 
 _schema_ready = False
@@ -481,6 +512,7 @@ def initialize_database():
         con.execute('SELECT pg_advisory_xact_lock(727274)')      # stops two workers building tables at the same time
         for statement in SCHEMA:
             con.execute(statement)
+        merge_duplicate_chats(con)
         for name in config.DEFAULT_CATEGORIES:
             con.execute('INSERT INTO categories(name, match_key) VALUES(%s,%s) ON CONFLICT (match_key) DO NOTHING',
                         (name, category_match_key(name)))

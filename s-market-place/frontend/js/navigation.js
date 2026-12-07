@@ -43,11 +43,11 @@ function goBack(fallback = "home") {
 }
 
 /* Which bottom-menu tab each screen belongs to (so the right tab stays highlighted). */
-const ACCOUNT_TAB_PAGES = new Set(["account", "chat", "settings", "trader-dashboard", "trader-finance", "trader-management", "trader-notifications", "trader-products", "trader-orders", "trader-fulfilled", "orders", "admin", "activity"]);
+const ACCOUNT_TAB_PAGES = new Set(["account", "chat", "settings", "trader-dashboard", "trader-finance", "trader-management", "trader-notifications", "trader-products", "trader-orders", "trader-fulfilled", "orders", "admin", "activity", "liked", "following"]);
 const HOME_TAB_PAGES = new Set(["home", "product", "store"]);
 
 /* Screens that use the flat "trader layout" (see the TRADER LAYOUT block at the end of style.css). */
-const TRADER_LAYOUT_PAGES = new Set(["trader-dashboard", "trader-finance", "trader-management", "trader-notifications", "trader-products", "trader-orders", "trader-fulfilled", "store", "settings", "activity"]);
+const TRADER_LAYOUT_PAGES = new Set(["trader-dashboard", "trader-finance", "trader-management", "trader-notifications", "trader-products", "trader-orders", "trader-fulfilled", "store", "settings", "activity", "orders", "notifications", "liked", "following", "account"]);
 
 function tabFor(page) {
   if (ACCOUNT_TAB_PAGES.has(page)) return "account";
@@ -92,6 +92,9 @@ function showPage(name, options = {}) {
   if (name === "deals") renderDeals();
   if (name === "admin") renderAdmin();
   if (name === "activity") loadActivity();
+  if (name === "notifications") loadNotificationsPage();
+  if (name === "liked") loadLikedPage();
+  if (name === "following") loadFollowingPage();
 
   if (options.restoreScroll !== undefined) window.scrollTo(0, options.restoreScroll);
   else window.scrollTo({ top: 0, behavior: "smooth" });

@@ -222,10 +222,11 @@ _MESSAGE_SQL = """
            m.reply_to_id, m.offer_id, m.meta, m.edited_at, m.deleted_at, m.created_at, m.flagged,
            r.body AS r_body, r.kind AS r_kind, r.sender_id AS r_sender, r.deleted_at AS r_deleted,
            o.amount AS o_amount, o.quantity AS o_quantity, o.status AS o_status, o.made_by AS o_made_by, o.expires_at AS o_expires, o.product_id AS o_product,
-           o.created_at AS o_created, (o.expires_at < NOW()) AS o_lapsed
+           o.created_at AS o_created, (o.expires_at < NOW()) AS o_lapsed, o.buyer_id AS o_buyer, op.name AS o_name, op.price AS o_list
     FROM chat_messages m
     LEFT JOIN chat_messages r ON r.id = m.reply_to_id
     LEFT JOIN chat_offers o ON o.id = m.offer_id
+    LEFT JOIN products op ON op.id = o.product_id
 """
 _KIND_LABEL = {'image': '📷 Photo', 'voice': '🎤 Voice message', 'offer': '💰 Offer', 'call': '📞 Call', 'system': ''}
 
@@ -256,7 +257,8 @@ def public_message(row, viewer_id, staff_view=False, show_flags=False):
         if status in ('pending', 'accepted') and row['o_lapsed']:
             status = 'expired'
         out['offer'] = {'id': row['offer_id'], 'amount': float(row['o_amount']), 'quantity': row['o_quantity'], 'status': status,
-                        'made_by': row['o_made_by'], 'product_id': row['o_product'], 'expires_at': iso(row['o_expires'])}
+                        'made_by': row['o_made_by'], 'product_id': row['o_product'], 'expires_at': iso(row['o_expires']),
+                        'buyer_id': row['o_buyer'], 'product_name': row['o_name'], 'list_price': float(row['o_list']) if row['o_list'] is not None else None}
     if show_flags:
         out['flagged'] = bool(row['flagged'])
     return out
@@ -267,10 +269,10 @@ def fetch_messages(con, conversation_id, viewer_id, *, before=None, ids=None, li
     if ids is not None:
         if not ids:
             return []
-        rows = con.execute(_MESSAGE_SQL + ' WHERE m.id = ANY(%s) AND m.conversation_id=%s ORDER BY m.id', (list(ids), conversation_id)).fetchall()
+        rows = con.execute(_MESSAGE_SQL + ' WHERE m.id = ANY(%s) AND m.conversation_id=%s AND NOT (%s::bigint = ANY(m.hidden_for)) ORDER BY m.id', (list(ids), conversation_id, viewer_id)).fetchall()
     else:
-        rows = con.execute(_MESSAGE_SQL + ' WHERE m.conversation_id=%s AND m.id > %s AND (%s::bigint IS NULL OR m.id < %s) ORDER BY m.id DESC LIMIT %s',
-                           (conversation_id, floor, before, before, limit)).fetchall()
+        rows = con.execute(_MESSAGE_SQL + ' WHERE m.conversation_id=%s AND m.id > %s AND (%s::bigint IS NULL OR m.id < %s) AND NOT (%s::bigint = ANY(m.hidden_for)) ORDER BY m.id DESC LIMIT %s',
+                           (conversation_id, floor, before, before, viewer_id, limit)).fetchall()
         rows = list(reversed(rows))
     return [public_message(r, viewer_id, staff_view, show_flags) for r in rows]
 
@@ -305,7 +307,11 @@ def add_event(con, conversation_id, type_, payload, to_user_id=None):
 
 def order_item_event(con, item_id, text, meta=None):
     """A system line (payment, delivery ...) in the conversation tied to this order line, if the buyer and trader have one."""
-    conv = con.execute('SELECT id FROM chat_conversations WHERE order_item_id=%s', (item_id,)).fetchone()
+    conv = con.execute(
+        """SELECT c.id FROM chat_conversations c, order_items oi JOIN orders o ON o.id=oi.order_id
+           WHERE oi.id=%s AND c.kind='direct'
+             AND LEAST(c.buyer_id, c.trader_id) = LEAST(o.buyer_id, oi.trader_id)
+             AND GREATEST(c.buyer_id, c.trader_id) = GREATEST(o.buyer_id, oi.trader_id)""", (item_id,)).fetchone()
     if conv:
         post_message(con, conv['id'], None, 'system', text, meta=dict(meta or {}, order_item_id=item_id))
 
@@ -314,7 +320,7 @@ def unread_by_conversation(con, user_id):
     rows = con.execute(
         """SELECT cm.conversation_id AS id, COUNT(m.id)::int AS n
            FROM chat_members cm JOIN chat_messages m ON m.conversation_id = cm.conversation_id
-            AND m.id > cm.last_read_id AND m.id > cm.hidden_before_id AND m.deleted_at IS NULL
+            AND m.id > cm.last_read_id AND m.id > cm.hidden_before_id AND m.deleted_at IS NULL AND NOT (cm.user_id = ANY(m.hidden_for))
             AND (m.sender_id IS DISTINCT FROM cm.user_id OR m.is_staff)
            WHERE cm.user_id=%s GROUP BY cm.conversation_id""", (user_id,)).fetchall()
     return {r['id']: r['n'] for r in rows}

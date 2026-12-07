@@ -9,7 +9,7 @@ import maintenance
 from auth import current_user, visitor_id
 from categories import list_categories
 from database import db
-from helpers import (int_arg, json_body, like_term, public_product_dict, search_tokens, too_many_requests)
+from helpers import (TOO_MANY_MESSAGE, int_arg, json_body, like_term, public_product_dict, search_tokens, too_many_requests)
 
 bp = Blueprint('shop', __name__)
 
@@ -162,6 +162,62 @@ def categories():
     """All categories (for a trader choosing one) or only those that have products (`?used=1`, for shoppers)."""
     with db() as con:
         return jsonify(categories=list_categories(con, used_only=request.args.get('used') == '1'))
+
+
+# ----------------------------------------------------------------------------- the category tabs beside "For you"
+RECENT_TABS, POPULAR_TABS, VIEWS_FOR_A_TAB = 4, 5, 2
+
+
+def _tab_owner():
+    """(owner key, SQL condition, value) for the person or guest asking, or (None, None, None)."""
+    user = current_user()
+    if user:
+        return f"u:{user['id']}", 'i.user_id = %s', user['id']
+    visitor = visitor_id()
+    if visitor:
+        return f'v:{visitor}', "i.user_id IS NULL AND i.visitor_id = %s", visitor
+    return None, None, None
+
+
+@bp.get('/api/categories/tabs')
+def category_tabs():
+    """Up to 4 categories this person looked at lately (opened at least twice, newest first), then up to 5
+    that the whole marketplace views most. Only categories with something to buy are offered."""
+    owner, clause, value = _tab_owner()
+    with db() as con:
+        used = list_categories(con, used_only=True)
+        names = [category['name'] for category in used]
+        recent = []
+        if owner:
+            reset = con.execute('SELECT cleared_at FROM category_tab_resets WHERE owner=%s', (owner,)).fetchone()
+            recent = [row['category'] for row in con.execute(
+                f"""SELECT i.category FROM interactions i
+                    WHERE {clause} AND i.category = ANY(%s) AND i.kind IN ('view','category')
+                      AND (%s::timestamptz IS NULL OR i.created_at > %s)
+                    GROUP BY i.category HAVING COUNT(*) >= {VIEWS_FOR_A_TAB}
+                    ORDER BY MAX(i.created_at) DESC, MAX(i.id) DESC LIMIT {RECENT_TABS}""",
+                (value, names, reset and reset['cleared_at'], reset and reset['cleared_at'])).fetchall()]
+        views = {row['category']: row['n'] for row in con.execute(
+            """SELECT category, COUNT(*)::int AS n FROM interactions
+               WHERE category = ANY(%s) AND kind IN ('view','category') AND created_at > NOW() - INTERVAL '30 days'
+               GROUP BY category""", (names,)).fetchall()}
+    # a quiet marketplace: categories with the most products fill the remaining places
+    ranked = sorted(used, key=lambda c: (-views.get(c['name'], 0), -c.get('product_count', 0), c['name']))
+    popular = [c['name'] for c in ranked if c['name'] not in recent][:POPULAR_TABS]
+    return jsonify(recent=recent, popular=popular)
+
+
+@bp.delete('/api/categories/tabs')
+def clear_category_tabs():
+    """The x at the end of the row: forget the recently viewed tabs and start afresh."""
+    if too_many_requests('category-tabs', 30, 600):
+        return jsonify(error=TOO_MANY_MESSAGE), 429
+    owner, _clause, _value = _tab_owner()
+    if owner:
+        with db() as con:
+            con.execute("""INSERT INTO category_tab_resets(owner) VALUES(%s)
+                           ON CONFLICT (owner) DO UPDATE SET cleared_at = NOW()""", (owner,))
+    return jsonify(message='Category tabs cleared.')
 
 
 @bp.get('/api/traders')

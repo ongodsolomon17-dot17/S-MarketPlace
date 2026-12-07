@@ -175,6 +175,7 @@ async function submitAuth(event) {
 /** Keep the header button and the bottom-menu label in step with who is signed in. */
 function updateHeaderAccount() {
   if (typeof refreshMyLikes === "function") refreshMyLikes();      // fill in the hearts for this person
+  if (typeof refreshNotificationBadge === "function") refreshNotificationBadge();
   const button = document.getElementById("header-account-button");
   if (button) button.title = currentUser ? `${currentUser.first_name} · ${currentUser.role}` : "Sign in / Join";
   if (typeof syncSubscriptionCrown === "function") syncSubscriptionCrown();
@@ -232,6 +233,12 @@ function renderAccount() {
   const target = document.getElementById("account-content");
   if (!currentUser) { target.innerHTML = guestPromptHTML(); return; }
   const trader = currentUser.role === "trader";
+  target.classList.toggle("is-buyer-home", !trader);
+  if (!trader) {
+    target.innerHTML = buyerAccountHTML(currentUser);
+    fillAccountNumbers();
+    return;
+  }
   target.innerHTML = `
     <div class="profile-summary">${avatarHTML(currentUser)}
       <div><h2>Welcome back, ${escapeHTML(currentUser.first_name)}.</h2>
@@ -331,6 +338,7 @@ function renderSettings() {
   if (trader) initPinSection();                           // Security PIN card (see trader-tools.js)
   document.getElementById("profile-edit-form").addEventListener("submit", saveProfile);
   document.getElementById("password-form").addEventListener("submit", changePassword);
+  if (typeof initSecuritySection === "function") initSecuritySection();   // sign-in safety card (see security.js)
 }
 
 /* ---- profile banner (the strip across the top of the shop page) ---- */
@@ -390,8 +398,14 @@ async function saveProfile(event) {
   const payload = Object.fromEntries(new FormData(form).entries());
   const file = document.getElementById("profile-picture-file").files[0];
   try {
+    if (String(payload.email || "").trim().toLowerCase() !== String(currentUser.email).toLowerCase()) {
+      const password = await askText({ title: "Confirm it is you", message: "Enter your password to change your email. We will send a code to the new address.", label: "Your password", type: "password" });
+      if (password === null) return;
+      payload.current_password = password;
+    }
     const result = await apiRequest("/api/profile/edit", { method: "PATCH", body: JSON.stringify(payload) });
     currentUser = result.user;
+    if (result.email_pending) await finishEmailChange(result.email_pending);
     if (file) {
       const body = new FormData();
       body.append("image", file);

@@ -61,7 +61,7 @@ async function fetchDealsByIds(ids) {
 async function getCartSummary() {
   const cart = getGuestCart();
   const keys = Object.keys(cart);
-  if (!keys.length) return { items: [], count: 0, subtotal: 0, endedDeals: 0 };
+  if (!keys.length) return { items: [], count: 0, subtotal: 0, delivery: 0, total: 0, endedDeals: 0 };
 
   const productIds = keys.filter(key => !isDealKey(key) && !isOfferKey(key));
   const dealIds = keys.filter(isDealKey).map(key => key.slice(DEAL_PREFIX.length));
@@ -88,7 +88,7 @@ async function getCartSummary() {
     if (quantity > 0) {
       const lineTotal = Number(product.price) * quantity;
       subtotal += lineTotal;
-      items.push({ ...product, key, kind: "product", quantity, line_total: lineTotal });
+      items.push({ ...product, key, kind: "product", quantity, line_total: lineTotal, shop: product.trader_id, fee: Number(product.delivery_fee || 0) });
     }
   }
 
@@ -130,7 +130,8 @@ async function getCartSummary() {
       const lineTotal = offer.amount * quantity;
       subtotal += lineTotal;
       items.push({ key, kind: "offer", id: offer.id, name: offer.name, price: offer.amount, original_price: offer.list_price, image: offer.image,
-                   store_name: "Agreed price", ends_at: offer.expires_at, quantity, line_total: lineTotal, max_quantity: offer.quantity });
+                   store_name: "Agreed price", ends_at: offer.expires_at, quantity, line_total: lineTotal, max_quantity: offer.quantity,
+                   shop: offer.trader_id, fee: Number(offer.delivery_fee || 0) });
     }
   }
 
@@ -143,7 +144,11 @@ async function getCartSummary() {
     }
   }
   if (changed) saveGuestCart(cart);
-  return { items, count: items.reduce((total, item) => total + item.quantity, 0), subtotal, endedDeals };
+  // Delivery: the highest fee among a shop's items, charged once per shop (same rule as the server).
+  const shopFee = {};
+  for (const item of items) if (item.shop && item.fee > 0) shopFee[item.shop] = Math.max(shopFee[item.shop] || 0, item.fee);
+  const delivery = Object.values(shopFee).reduce((a, b) => a + b, 0);
+  return { items, count: items.reduce((total, item) => total + item.quantity, 0), subtotal, delivery, total: subtotal + delivery, endedDeals };
 }
 
 /** Update the little number on the cart icon in the header. */
@@ -243,11 +248,11 @@ async function renderCart() {
     const rows = cart.items.map(item => `
       <article class="cart-row">
         ${item.image
-          ? `<img src="${escapeHTML(imageURL(item.image))}" alt="${escapeHTML(item.name)}" loading="lazy" onerror="this.style.display='none'">`
+          ? `<img src="${escapeHTML(imageURL(item.image))}" alt="${escapeHTML(item.name)}" loading="lazy" data-hide-broken>`
           : '<div class="cart-thumb">✦</div>'}
         <div class="cart-item-copy">
           <h3>${escapeHTML(item.name)}</h3>
-          <p>${formatPrice(item.price)} each · ${escapeHTML(item.store_name || "Trader")}</p>
+          <p>${formatPrice(item.price)} each · ${escapeHTML(item.store_name || "Trader")}${item.kind !== "deal" ? (item.fee > 0 ? " · Delivery " + formatPrice(item.fee) : " · Free delivery") : ""}</p>
           ${item.kind === "offer" ? `<span class="cart-deal-tag">💬 Agreed price · valid until ${escapeHTML(formatDate(item.ends_at))} · up to ${item.max_quantity}</span>` : ""}
           ${item.kind === "deal" ? `<span class="cart-deal-tag">⚡ Fast Finger deal · ends ${escapeHTML(formatDate(item.ends_at))}</span>` : ""}
           <div class="cart-actions">
@@ -260,7 +265,8 @@ async function renderCart() {
         <strong class="cart-line-total">${formatPrice(item.line_total)}</strong>
       </article>`).join("");
     target.innerHTML = `<div class="cart-list">${rows}</div>
-      <div class="cart-summary"><span>Subtotal <strong>${formatPrice(cart.subtotal)}</strong></span>
+      <div class="cart-summary"><span>Subtotal <strong>${formatPrice(cart.subtotal)}</strong>
+          <small class="cart-delivery-line">Delivery <strong>${cart.delivery > 0 ? formatPrice(cart.delivery) : "Free"}</strong> · Total <strong>${formatPrice(cart.total)}</strong></small></span>
         <button class="primary-button" id="checkout-button" type="button">Proceed to checkout</button></div>
       <p class="muted">You can shop as a guest. A buyer account is required only when you proceed to checkout. Payment is handled securely by Paystack.</p>`;
   } catch (error) {

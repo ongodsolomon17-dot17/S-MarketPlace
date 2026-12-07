@@ -11,6 +11,11 @@
   <link rel="stylesheet" href="css/features.css">
 
 
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#111111">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="STECH MART">
   <link rel="icon" type="image/x-icon" href="images/favicon.ico">
 
   <link rel="icon"
@@ -28,12 +33,12 @@
   <script src="js/utils.js" defer></script>
   <script src="js/api.js" defer></script>
   <script src="js/media.js" defer></script>
-  <!--<script src="js/preview-mock.js" defer></script> PREVIEW ONLY: delete this line before copying to your main project -->
   <script src="js/navigation.js" defer></script>
   <script src="js/cart.js" defer></script>
   <script src="js/products.js" defer></script>
   <script src="js/community.js" defer></script>
   <script src="js/social.js" defer></script>
+  <script src="js/buyer.js" defer></script>
   <script src="js/deals.js" defer></script>
   <script src="js/wallet.js" defer></script>
   <script src="js/delivery.js" defer></script>
@@ -44,6 +49,8 @@
   <script src="js/main.js" defer></script>
   <script src="js/settings-fold.js" defer></script>
   <script src="js/trader-tools.js" defer></script>
+  <script src="js/security.js" defer></script>
+  <script src="js/pwa.js" defer></script>
   <script src="js/schat-bridge.js" defer></script>
   <script src="js/chat.js" defer></script>
   <script src="js/chat-calls.js" defer></script>
@@ -137,7 +144,7 @@
           <p>Create a trader account to list products, manage stock, and build your own storefront.</p>
           <button class="light-button" type="button" data-open-auth="trader">Create a trader account</button>
         </div>
-        <img src="/images/marketplace-bottom-image.png" alt="STECH MART" loading="lazy"  onerror="this.style.display='none'">
+        <img src="/images/marketplace-bottom-image.png" alt="STECH MART" loading="lazy"  data-hide-broken>
       </section>
     </section>
 
@@ -388,12 +395,30 @@
 
     <!-- ============================== BUYER: MY ORDERS ============================== -->
     <section class="page-panel" id="page-orders" data-page="orders" hidden>
+      <button class="management-back-button page-back-button" type="button" data-page-link="account" aria-label="Back">←</button>
       <section class="page-intro">
         <p class="eyebrow">YOUR PURCHASES</p><h1>My orders</h1>
         <p>Track payment and delivery for everything you have ordered.</p>
       </section>
-      <div id="buyer-notifications" class="panel-list" hidden><h2>Notifications</h2><div data-notification-list></div></div>
+      <div id="orders-tabs"></div>
       <div id="orders-content" class="orders-content"></div>
+    </section>
+
+    <!-- ============================== BUYER: NOTIFICATIONS, LIKED PRODUCTS, FOLLOWED SHOPS ============================== -->
+    <section class="page-panel" id="page-notifications" data-page="notifications" hidden>
+      <button class="management-back-button page-back-button" type="button" data-page-link="account" aria-label="Back">←</button>
+      <section class="page-intro"><p class="eyebrow">WHAT'S NEW</p><h1>Notifications</h1></section>
+      <div id="notifications-content" class="notification-list" aria-live="polite"></div>
+    </section>
+    <section class="page-panel" id="page-liked" data-page="liked" hidden>
+      <button class="management-back-button page-back-button" type="button" data-page-link="account" aria-label="Back">←</button>
+      <section class="page-intro"><p class="eyebrow">SAVED FOR LATER</p><h1>Liked products</h1></section>
+      <div id="liked-content" class="product-grid"></div>
+    </section>
+    <section class="page-panel" id="page-following" data-page="following" hidden>
+      <button class="management-back-button page-back-button" type="button" data-page-link="account" aria-label="Back">←</button>
+      <section class="page-intro"><p class="eyebrow">YOUR SHOPS</p><h1>Shops you follow</h1></section>
+      <div id="following-content" class="follow-list"></div>
     </section>
 
     <!-- ============================== ACTIVITY CENTER (each person sees only their own) ============================== -->
@@ -504,6 +529,7 @@
     <button type="button" class="nav-item is-current" data-page-link="home"><span class="nav-symbol"><img src="/icons/home-icon-circle.png" alt="🏠" height="30" width="30"></span><span>Marketplace</span></button>
     <button type="button" class="nav-item" data-page-link="deals"><span class="nav-symbol"><img src="/icons/fast-finger-icon.png" alt="" height="30" width="30"></span><span>Fast Finger</span></button>
     <button type="button" class="nav-item" data-page-link="cart"><span class="nav-symbol"><img src="/icons/trolley.png" alt="🛒" height="30" width="30"></span><span>Cart</span></button>
+    <button type="button" class="nav-item" data-page-link="notifications" id="nav-notifications" hidden><span class="nav-symbol"><span class="nav-bell" aria-hidden="true">🔔</span><span class="nav-badge" id="nav-notif-count" hidden>0</span></span><span>Alerts</span></button>
     <button type="button" class="nav-item" data-page-link="about"><span class="nav-symbol"><img src="/icons/about-us-icon-circle.png" alt="" height="30" width="30"></span><span>About</span></button>
     <!-- Traders land on the add-item screen from here; the label becomes "My shop" for them -->
     <button type="button" class="nav-item" data-page-link="account"><span class="nav-symbol"><img src="/icons/user.png" alt="👤" height="30" width="30"></span><span id="nav-account-label">Account</span></button>
@@ -546,6 +572,7 @@
           <div id="login-fields" hidden>
             <label for="login-identity">Username or email</label><input id="login-identity" name="identity" autocomplete="username">
             <label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password">
+            <button type="button" class="text-button forgot-link" data-forgot-password>Forgot password?</button>
           </div>
 
           <div id="admin-mfa-login-fields" hidden>
@@ -658,6 +685,20 @@
               <option value="true">How many are left</option>
               <option value="false">Just “In stock”</option>
             </select>
+          </div>
+        </div>
+
+        <div class="form-two-columns">
+          <div>
+            <label for="pe-delivery">Delivery</label>
+            <select id="pe-delivery">
+              <option value="free">Free delivery</option>
+              <option value="fee">Delivery fee</option>
+            </select>
+          </div>
+          <div id="pe-delivery-fee-field" hidden>
+            <label for="pe-delivery-fee">Fee (₦)</label>
+            <input id="pe-delivery-fee" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="e.g. 2500">
           </div>
         </div>
 

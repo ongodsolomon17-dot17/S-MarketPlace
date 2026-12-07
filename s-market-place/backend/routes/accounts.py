@@ -11,7 +11,11 @@ from flask import Blueprint, current_app, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
+import email_service
+import escrow_service
 import image_service
+import security_service as sec
+from routes.security import start_email_change
 from auth import (
     USER_COLUMNS,
     current_user,
@@ -78,6 +82,10 @@ def register():
                     'ON CONFLICT (trader_id) DO NOTHING',
                     (row['id'],)
                 )
+            sec.log_event(con, row['id'], 'login', 'account created')
+            code = sec.new_code(con, row['id'], 'verify') if email_service.email_ready() else None
+        if code:                                  # best effort: a missing email never blocks sign-up
+            email_service.send_email(email, 'Verify your STECH MART email', f'Welcome to STECH MART! Your verification code is {code}. It works for {sec.CODE_MINUTES} minutes.')
         return jsonify(message=f'{role.title()} account created successfully.', user=public_user(row),
                        token=make_token(row['id'], password_hash))
     except psycopg.errors.UniqueViolation:
@@ -99,9 +107,25 @@ def login():
             'SELECT * FROM users WHERE LOWER(username)=LOWER(%s) OR LOWER(email)=LOWER(%s)',
             (identity, identity)
         ).fetchone()
-
-    if not row or not check_password_hash(row['password_hash'], password):
-        return jsonify(error='Incorrect username/email or password.'), 401
+        if row:
+            wait = sec.lock_remaining(row)
+            if wait:                                              # this ACCOUNT is locked, whatever device is trying
+                return jsonify(error=f"Too many wrong passwords. For safety this account is locked for {wait} more minute{'' if wait == 1 else 's'}. "
+                                     'You can also reset your password with "Forgot password?".', locked=True), 429
+        if not row or not check_password_hash(row['password_hash'], password):
+            if row:
+                fails = row['failed_logins'] + 1
+                if fails >= sec.LOGIN_FAILS_BEFORE_LOCK:
+                    con.execute("UPDATE users SET failed_logins=0, locked_until=NOW() + make_interval(mins => %s) WHERE id=%s", (sec.LOCK_MINUTES, row['id']))
+                    sec.log_event(con, row['id'], 'locked')
+                    escrow_service.notify(con, row['id'], 'Your account was locked for a while',
+                                          f'Someone entered a wrong password {sec.LOGIN_FAILS_BEFORE_LOCK} times. If it was not you, reset your password.', 'settings')
+                else:
+                    con.execute('UPDATE users SET failed_logins=%s WHERE id=%s', (fails, row['id']))
+                    sec.log_event(con, row['id'], 'login_failed')
+            return jsonify(error='Incorrect username/email or password.'), 401
+        if row['failed_logins']:
+            con.execute('UPDATE users SET failed_logins=0 WHERE id=%s', (row['id'],))
 
     if row['id'] in config.ADMIN_USER_IDS:
         with db() as con:
@@ -119,6 +143,8 @@ def login():
                 challenge=make_admin_mfa_challenge(row['id'], row['password_hash'])
             )
 
+    with db() as con:
+        sec.note_login(con, row)
     return jsonify(
         message='You are now signed in.',
         user=public_user(row),
@@ -167,6 +193,8 @@ def complete_admin_mfa_login():
         matched_step = mfa_service.matching_totp_step(secret, code)
 
         if matched_step is None:
+            with db() as con:
+                sec.log_event(con, user_id, 'admin_mfa_failed')
             return jsonify(error='That authenticator code is invalid or expired.'), 401
 
         with db() as con:
@@ -203,8 +231,12 @@ def complete_admin_mfa_login():
         if not consumed:
             return jsonify(error='That recovery code is invalid or has already been used.'), 401
 
+    with db() as con:
+        sec.log_event(con, user_id, 'admin_login')
+        admin_row = con.execute(f'SELECT {USER_COLUMNS} FROM users WHERE id=%s', (user_id,)).fetchone()
     return jsonify(
         message='You are now signed in.',
+        user=public_user(admin_row),
         token=make_token(user_id, row['password_hash'], admin_mfa_verified=True)
     )
 
@@ -537,14 +569,26 @@ def edit_profile():
         fields['bio'] = ' '.join(fields['bio'].split())           # one tidy line (typed line breaks become spaces)
         if len(fields['bio']) > BIO_MAX:
             return jsonify(error=f'Your bio can be {BIO_MAX} characters at most.'), 400
-    if not fields:
+    new_email = fields.pop('email', None)
+    if new_email is not None and new_email == str(user['email']).lower():
+        new_email = None                                       # unchanged: nothing to confirm
+    if not fields and new_email is None:
         return jsonify(error='No profile changes were provided.'), 400
+    if new_email is not None:                                  # a new email needs the password and a code sent to the NEW address
+        with db() as con:
+            err = start_email_change(con, user, new_email, str(data.get('current_password', '')))
+        if err:
+            return err
+        if not fields:
+            return jsonify(message='We sent a 6-digit code to the new email. Enter it to finish the change.', email_pending=new_email, user=user)
 
     try:
         with db() as con:
             row = con.execute('UPDATE users SET ' + ', '.join(f'{key}=%s' for key in fields)
                               + f' WHERE id=%s RETURNING {USER_COLUMNS}', (*fields.values(), user['id'])).fetchone()
-        return jsonify(message='Profile updated successfully.', user=public_user(row))
+        extra = {'email_pending': new_email} if new_email else {}
+        return jsonify(message='Profile updated successfully.' + (' Enter the code we emailed to the new address to change your email.' if new_email else ''),
+                       user=public_user(row), **extra)
     except psycopg.errors.UniqueViolation:
         return jsonify(error='That email is already in use.'), 409
 
@@ -568,8 +612,11 @@ def change_password():
         if not row or not check_password_hash(row['password_hash'], current):
             return jsonify(error='Your current password is incorrect.'), 400
         new_hash = generate_password_hash(new)
-        con.execute('UPDATE users SET password_hash=%s WHERE id=%s', (new_hash, g.user['id']))
-    return jsonify(message='Password changed. Other devices have been signed out.', token=make_token(g.user['id'], new_hash))
+        con.execute('UPDATE users SET password_hash=%s, token_version=token_version+1 WHERE id=%s', (new_hash, g.user['id']))
+        sec.log_event(con, g.user['id'], 'password_changed')
+        escrow_service.notify(con, g.user['id'], 'Your password was changed', 'If this was not you, reset your password now and contact support.', 'settings')
+    return jsonify(message='Password changed. Other devices have been signed out.',
+                   token=make_token(g.user['id'], new_hash, admin_mfa_verified=bool(g.user.get('_admin_mfa_verified'))))
 
 
 # ----------------------------------------------------------------------------- images (Cloudinary)
@@ -600,8 +647,8 @@ def upload_image():
 def update_profile_image():
     """Save an uploaded picture as the user's profile picture."""
     url = str((json_body()).get('profile_image', '')).strip()
-    if not url.startswith('https://') or len(url) > 500:
-        return jsonify(error='A secure image URL is required.'), 400
+    if not url.startswith('https://') or len(url) > 500 or not image_service.cloudinary_public_id(url):
+        return jsonify(error='Upload your picture through the site. Links to other websites are not accepted.'), 400
     with db() as con:
         old = con.execute('SELECT profile_image FROM users WHERE id=%s', (g.user['id'],)).fetchone()['profile_image']
         row = con.execute(f'UPDATE users SET profile_image=%s WHERE id=%s RETURNING {USER_COLUMNS}',

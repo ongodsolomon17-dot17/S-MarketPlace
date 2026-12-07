@@ -45,10 +45,12 @@ async function loadAdminTraders() {
   const list = document.getElementById("admin-traders-list");
   if (!list) return;
   const query = document.getElementById("admin-trader-search")?.value.trim() || "";
+  const st = adminState.traders;
+  if (query !== st.lastQuery) { st.page = 1; st.lastQuery = query; }   // a new search starts on page 1
   list.innerHTML = '<p class="muted">Loading traders…</p>';
   try {
-    const { traders } = await apiRequest(`/api/admin/traders?q=${encodeURIComponent(query)}`);
-    list.innerHTML = traders.length ? traders.map(adminTraderRowHTML).join("") : '<p class="muted">No traders matched that search.</p>';
+    const { traders, has_more } = await apiRequest(`/api/admin/traders?q=${encodeURIComponent(query)}&page=${st.page}`);
+    list.innerHTML = (traders.length ? traders.map(adminTraderRowHTML).join("") : '<p class="muted">No traders matched that search.</p>') + adminPagerHTML("traders", st.page, has_more);
   } catch (error) {
     list.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;
   }
@@ -168,6 +170,31 @@ function payoutRowHTML(payout) {
   </article>`;
 }
 
+/* ---- Admin tabs: every kind of data lives in its own tab, searched and paged, so a big marketplace stays manageable ---- */
+const ADMIN_TABS = [["overview", "Overview"], ["traders", "Traders"], ["disputes", "Disputes"], ["payouts", "Payouts"], ["subs", "Subscriptions"], ["chat", "Chat & support"], ["security", "Security"]];
+let adminTab = "overview";
+const adminState = {
+  traders: { page: 1, lastQuery: "" },
+  disputes: { q: "", status: "open", page: 1 },
+  payouts: { q: "", status: "requested", page: 1 },
+  subs: { q: "", status: "", page: 1 },
+  security: { kind: "", page: 1 }
+};
+
+function adminPagerHTML(list, page, hasMore) {
+  if (page <= 1 && !hasMore) return "";
+  return `<div class="pager"><button type="button" class="outline-button" data-admin-page="-1" data-admin-list="${list}" ${page <= 1 ? "disabled" : ""}>‹ Previous</button>
+    <span class="muted">Page ${page}</span>
+    <button type="button" class="outline-button" data-admin-page="1" data-admin-list="${list}" ${hasMore ? "" : "disabled"}>Next ›</button></div>`;
+}
+
+function adminFilterBarHTML(list, state, statuses, placeholder) {
+  return `<div class="list-tools admin-filters">
+    <label class="list-search"><span aria-hidden="true">⌕</span><input type="search" data-admin-q="${list}" value="${escapeHTML(state.q || "")}" placeholder="${escapeHTML(placeholder)}" autocomplete="off" maxlength="80"></label>
+    <select data-admin-filter="${list}" aria-label="Filter">${statuses.map(([v, l]) => `<option value="${v}" ${state.status === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+  </div>`;
+}
+
 async function renderAdmin() {
   const target = document.getElementById("admin-content");
   if (!currentUser || !currentUser.is_admin) {
@@ -175,21 +202,137 @@ async function renderAdmin() {
     return;
   }
   target.innerHTML = '<p class="muted">Loading…</p>';
+  let overview;
   try {
-      const [overview, { disputes }, { payouts }, { plans }] = await Promise.all([
-        apiRequest("/api/admin/overview"),
-        apiRequest("/api/admin/disputes"),
-        apiRequest("/api/admin/payouts"),
-        apiRequest("/api/admin/subscription-plans")
-      ]);
-    target.innerHTML = adminMfaHTML() + adminTradersHTML() + adminSubscriptionPlansHTML(plans) + adminOverviewHTML(overview) +
-      `<section class="panel-list"><h2>Disputes</h2>${disputes.length ? disputes.map(disputeCardHTML).join("") : '<p class="muted">No disputes.</p>'}</section>` +
-      `<section class="panel-list"><h2>Payouts</h2>${payouts.length ? payouts.map(payoutRowHTML).join("") : '<p class="muted">No payout requests yet.</p>'}</section>`;
-    loadAdminTraders();
+    overview = await apiRequest("/api/admin/overview");
   } catch (error) {
-    target.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;
+    if (error.data && error.data.mfa_setup_required) {      // two-step login is compulsory: nothing else opens until it is set up
+      target.innerHTML = `<section class="panel-list"><h2>One more step</h2><p>Two-step login is required for the admin area. Set up your authenticator app below, then log out and log in again with your code.</p></section>` + adminMfaHTML();
+    } else {
+      target.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;
+    }
+    return;
   }
+  adminOverviewData = overview;
+  target.innerHTML = `<nav class="admin-tabs" role="tablist" aria-label="Admin sections">${ADMIN_TABS.map(([key, label]) => {
+      const pill = key === "disputes" ? overview.open_disputes : key === "payouts" ? overview.payouts_waiting : 0;
+      return `<button type="button" role="tab" data-admin-tab="${key}" aria-selected="${adminTab === key}">${label}${pill ? ` <span class="cm-pill">${pill}</span>` : ""}</button>`;
+    }).join("")}</nav>
+    ${ADMIN_TABS.map(([key]) => `<div id="admin-pane-${key}" class="admin-pane" data-admin-pane="${key}" ${adminTab === key ? "" : "hidden"}></div>`).join("")}`;
+  showAdminTab(adminTab);
 }
+let adminOverviewData = null;
+
+function showAdminTab(name) {
+  adminTab = name;
+  document.querySelectorAll("[data-admin-tab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.adminTab === name)));
+  document.querySelectorAll("[data-admin-pane]").forEach(p => { p.hidden = p.dataset.adminPane !== name; });
+  const pane = document.getElementById(`admin-pane-${name}`);
+  if (!pane) return;
+  ({ overview: loadAdminOverviewTab, traders: loadAdminTradersTab, disputes: loadAdminDisputes, payouts: loadAdminPayouts,
+     subs: loadAdminSubs, security: loadAdminSecurity, chat: () => {} })[name]();
+}
+
+function loadAdminOverviewTab() {
+  const pane = document.getElementById("admin-pane-overview");
+  const o = adminOverviewData;
+  pane.innerHTML = adminOverviewHTML(o) + `<section class="panel-list"><h2>Needs your attention</h2>
+    <div class="order-actions">
+      <button type="button" class="${o.open_disputes ? "primary-button" : "outline-button"}" data-admin-tab="disputes">${o.open_disputes} open dispute(s)</button>
+      <button type="button" class="${o.payouts_waiting ? "primary-button" : "outline-button"}" data-admin-tab="payouts">${o.payouts_waiting} payout(s) waiting</button>
+    </div></section>`;
+}
+
+function loadAdminTradersTab() {
+  const pane = document.getElementById("admin-pane-traders");
+  if (!pane.dataset.ready) { pane.innerHTML = adminTradersHTML(); pane.dataset.ready = "1"; }
+  loadAdminTraders();
+}
+
+async function loadAdminDisputes() {
+  const pane = document.getElementById("admin-pane-disputes"), st = adminState.disputes;
+  if (!pane.dataset.ready) {
+    pane.innerHTML = `<section class="panel-list"><h2>Disputes</h2>${adminFilterBarHTML("disputes", st, [["open", "Open"], ["", "All"], ["released", "Seller paid"], ["refunded", "Buyer refunded"]], "Product, buyer, shop or order number")}<div id="admin-list-disputes"></div></section>`;
+    pane.dataset.ready = "1";
+  }
+  const list = document.getElementById("admin-list-disputes");
+  try {
+    const d = await apiRequest(`/api/admin/disputes?status=${st.status}&q=${encodeURIComponent(st.q)}&page=${st.page}`);
+    list.innerHTML = (d.disputes.length ? d.disputes.map(disputeCardHTML).join("") : '<p class="muted">No disputes match.</p>') + adminPagerHTML("disputes", st.page, d.has_more);
+  } catch (error) { list.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`; }
+}
+
+async function loadAdminPayouts() {
+  const pane = document.getElementById("admin-pane-payouts"), st = adminState.payouts;
+  if (!pane.dataset.ready) {
+    pane.innerHTML = `<section class="panel-list"><h2>Payouts</h2>${adminFilterBarHTML("payouts", st, [["requested", "Waiting"], ["", "All"], ["paid", "Paid"], ["rejected", "Declined"]], "Shop, account name or number, reference")}<div id="admin-list-payouts"></div></section>`;
+    pane.dataset.ready = "1";
+  }
+  const list = document.getElementById("admin-list-payouts");
+  try {
+    const d = await apiRequest(`/api/admin/payouts?status=${st.status}&q=${encodeURIComponent(st.q)}&page=${st.page}`);
+    list.innerHTML = (d.payouts.length ? d.payouts.map(payoutRowHTML).join("") : '<p class="muted">No payout requests match.</p>') + adminPagerHTML("payouts", st.page, d.has_more);
+  } catch (error) { list.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`; }
+}
+
+async function loadAdminSubs() {
+  const pane = document.getElementById("admin-pane-subs"), st = adminState.subs;
+  if (!pane.dataset.ready) {
+    let plans = {};
+    try { plans = (await apiRequest("/api/admin/subscription-plans")).plans; } catch (_) { /* prices just show the defaults */ }
+    pane.innerHTML = adminSubscriptionPlansHTML(plans) + `<section class="panel-list"><h2>Trader subscriptions</h2><div id="admin-sub-counts" class="muted"></div>
+      ${adminFilterBarHTML("subs", st, [["", "All"], ["trial", "Trial"], ["active", "Active"], ["expired", "Expired"], ["cancelled", "Cancelled"]], "Shop, username or email")}<div id="admin-list-subs"></div></section>`;
+    pane.dataset.ready = "1";
+  }
+  const list = document.getElementById("admin-list-subs");
+  try {
+    const d = await apiRequest(`/api/admin/subscriptions?status=${st.status}&q=${encodeURIComponent(st.q)}&page=${st.page}`);
+    document.getElementById("admin-sub-counts").textContent = Object.entries(d.counts).map(([k, v]) => `${k}: ${v}`).join(" · ");
+    list.innerHTML = (d.subscriptions.length ? d.subscriptions.map(x => `<article class="order-card"><div class="order-head"><h3>${escapeHTML(x.store_name || x.username)}</h3><span class="badge ${x.status === "active" ? "badge-paid" : x.status === "trial" ? "badge-pending" : "badge-bad"}">${escapeHTML(x.status)}</span></div>
+        <p class="order-meta">@${escapeHTML(x.username)} · ${escapeHTML(x.email)}<br>${x.plan ? escapeHTML(x.plan) + " plan" : "No plan"}${x.status === "trial" ? ` · trial ends ${escapeHTML(formatDate(x.trial_ends_at))}` : x.current_period_ends_at ? ` · paid until ${escapeHTML(formatDate(x.current_period_ends_at))}` : ""}${x.auto_renew ? " · auto-renews" : ""}</p></article>`).join("") : '<p class="muted">No subscriptions match.</p>') + adminPagerHTML("subs", st.page, d.has_more);
+  } catch (error) { list.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`; }
+}
+
+async function loadAdminSecurity() {
+  const pane = document.getElementById("admin-pane-security"), st = adminState.security;
+  if (!pane.dataset.ready) {
+    pane.innerHTML = adminMfaHTML() + `<section class="panel-list"><h2>Locked accounts</h2><div id="admin-locked"></div></section>
+      <section class="panel-list"><h2>Security events</h2><div class="list-tools"><select data-admin-filter="security" aria-label="Filter"><option value="">Everything</option><option value="failures">Failures and warnings</option><option value="changes">Password and email changes</option></select></div><div id="admin-list-security"></div></section>`;
+    pane.dataset.ready = "1";
+  }
+  const list = document.getElementById("admin-list-security");
+  try {
+    const d = await apiRequest(`/api/admin/security?kind=${st.kind}&page=${st.page}`);
+    document.getElementById("admin-locked").innerHTML = d.locked.length ? d.locked.map(u => `<p class="security-log-row"><span>@${escapeHTML(u.username)} <small class="muted">${escapeHTML(u.email)} · until ${escapeHTML(formatDate(u.locked_until))}</small></span><button type="button" class="outline-button" data-admin-unlock="${u.id}">Unlock</button></p>`).join("") : '<p class="muted">No account is locked right now.</p>';
+    list.innerHTML = (d.events.length ? d.events.map(e => `<p class="security-log-row"><span><strong>${escapeHTML(e.label)}</strong> <small class="muted">${e.username ? "@" + escapeHTML(e.username) : ""} · ${escapeHTML(e.device || "")} · ${escapeHTML(e.ip || "")}</small></span><small class="muted">${escapeHTML(formatDate(e.created_at))}</small></p>`).join("") : '<p class="muted">Nothing here yet.</p>') + adminPagerHTML("security", st.page, d.has_more);
+  } catch (error) { list.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`; }
+}
+
+const ADMIN_RELOAD = { disputes: () => loadAdminDisputes(), payouts: () => loadAdminPayouts(), subs: () => loadAdminSubs(), security: () => loadAdminSecurity() };
+document.addEventListener("click", async event => {
+  const t = event.target.closest && event.target.closest("[data-admin-tab],[data-admin-page],[data-admin-unlock]");
+  if (!t) return;
+  if (t.dataset.adminTab) { showAdminTab(t.dataset.adminTab); return; }
+  if (t.dataset.adminPage) { const st = adminState[t.dataset.adminList]; st.page = Math.max(1, st.page + Number(t.dataset.adminPage)); (t.dataset.adminList === "traders" ? loadAdminTraders : ADMIN_RELOAD[t.dataset.adminList])(); return; }
+  if (t.dataset.adminUnlock) {
+    try { showToast((await apiRequest(`/api/admin/security/unlock/${t.dataset.adminUnlock}`, { method: "POST" })).message); } catch (e) { showToast(e.message); }
+    loadAdminSecurity();
+  }
+});
+let adminSearchTimer = 0;
+document.addEventListener("input", event => {
+  const list = event.target.dataset && event.target.dataset.adminQ;
+  if (!list) return;
+  adminState[list].q = event.target.value.trim(); adminState[list].page = 1;
+  clearTimeout(adminSearchTimer); adminSearchTimer = setTimeout(ADMIN_RELOAD[list], 300);
+});
+document.addEventListener("change", event => {
+  const list = event.target.dataset && event.target.dataset.adminFilter;
+  if (!list) return;
+  if (list === "security") adminState.security.kind = event.target.value; else adminState[list].status = event.target.value;
+  adminState[list].page = 1;
+  ADMIN_RELOAD[list]();
+});
 
 async function saveAdminSubscriptionPlan(plan) {
   const inputId = plan === "monthly" ? "admin-plan-monthly" : "admin-plan-yearly";

@@ -16,7 +16,7 @@
   function ensurePanel() {
     const page = $("page-admin"); if (!page) return null;
     let panel = $("admin-chat");
-    if (!panel) { panel = document.createElement("section"); panel.id = "admin-chat"; panel.className = "panel-list admin-chat"; page.appendChild(panel); }
+    if (!panel) { panel = document.createElement("section"); panel.id = "admin-chat"; panel.className = "panel-list admin-chat"; ($("admin-pane-chat") || page).appendChild(panel); }
     return panel;
   }
   function shell() {
@@ -150,5 +150,5 @@
   let qTimer = 0; document.addEventListener("input", (event) => { if (event.target.id === "ac-q") { A.q = event.target.value; clearTimeout(qTimer); qTimer = setTimeout(loadSupportList, 300); } });
 
   const original = window.renderAdmin;
-  if (typeof original === "function") window.renderAdmin = async function () { const result = await original.apply(this, arguments); if (currentUser && currentUser.is_admin) shell(); return result; };
+  if (typeof original === "function") window.renderAdmin = async function () { const result = await original.apply(this, arguments); if (currentUser && currentUser.is_admin && $("admin-pane-chat")) shell(); return result; };
 })();

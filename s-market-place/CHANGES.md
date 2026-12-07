@@ -1,3 +1,42 @@
+# Update v9: STECH MART
+
+## What is new
+- **Delivery fee per product**: a trader sets "Free delivery" or "Delivery fee" with an amount (Product editor). Shoppers see it on
+  cards, product page, cart and checkout. If a cart holds several items from one shop, the **highest fee is charged once per shop**.
+  The fee is held in escrow with the item and refunded with it. **No commission is taken on delivery fees.**
+- **Chat**: back button on the Messages screen; **one chat per pair of people**. Adding or sharing new products to a trader's chat
+  re-uses that chat (the latest product is pinned) instead of creating another. Old duplicates are merged automatically on first start,
+  with all messages, offers and "cleared history" kept.
+- **Buyer account**: new look (greeting, live counts), a **Notifications** screen with a bell and unread count, **Liked** and **Following** screens.
+- **My orders**: back button, 4 tabs (All, On the way, Delivered, Issues); the notification card was removed from it.
+- **Category tabs** beside "For you" (max 9): the first 4 are your latest searched/viewed categories (2 views create one, newest first),
+  the other 5 are the marketplace's most searched/viewed. The small x clears your recent ones.
+- **Admin is now tabbed**: Overview, Traders, Disputes, Payouts, Subscriptions, Chat & support, Security. Lists have search, filters and paging.
+- **Installable app (PWA)**: manifest, icons, service worker, offline page and an "Install" bar (Android/desktop; iPhone shows how to Add to Home Screen).
+  Play Store / App Store versions can wrap this later.
+
+## Security
+- **Forgot password** by email (6-digit code, 15 minutes, 5 tries). **Changing your email** needs your password and a code sent to the NEW address. Email verification in Settings.
+- **Account lockout**: 5 wrong passwords lock the account for 15 minutes (admins can unlock in Admin > Security).
+- **Compulsory admin two-step login**: until an authenticator is set up, the admin area opens only the set-up screen.
+- **Log out of all devices** now truly ends every other session (token version). Password change/reset also signs everything out.
+- **Trader PIN is required** for bank details and payouts (the app asks the trader to set one on the spot).
+- **Security log** (Settings > Sign-in safety, and Admin > Security) and **new-device sign-in alerts** (in-app and email).
+- **Content-Security-Policy** on the frontend (`vercel.json`) and API. Inline `onerror` handlers were replaced to allow a strict policy.
+- Profile pictures are accepted only when uploaded through the app. `preview-mock.js` was deleted.
+
+## Database (upgrades itself on first start)
+New columns `products.delivery_fee`, `order_items.delivery_fee`, `chat_messages.hidden_for`, `users.token_version / failed_logins / locked_until / email_verified_at`;
+new tables `security_codes`, `security_log`, `category_tab_resets`; one unique chat index per pair of people.
+
+## Deploy
+1. Redeploy the backend (Render), then the frontend (Vercel).
+2. Email codes need `RESEND_API_KEY` and `RESEND_FROM_EMAIL` on Render (already in render.yaml). Without them, password reset and email change say email is not set up.
+3. **Admins**: after deploying, open Admin once, set up the authenticator, then log out and in with the code.
+4. If you ever change the API address in `config.js`, also change it in the `connect-src` part of `vercel.json`.
+
+---
+
 # Update v8: STECH MART
 
 ## What is new

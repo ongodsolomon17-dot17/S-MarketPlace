@@ -193,29 +193,34 @@ def start_conversation():
         other = trader_id if user['id'] == buyer_id else buyer_id
         if cs.is_blocked(con, user['id'], other):
             return _err("You can't message this person.", 403)
-        if order_item_id:
-            where, params = 'order_item_id=%s', (order_item_id,)
-        elif product_id:
-            where, params = "kind='direct' AND buyer_id=%s AND trader_id=%s AND product_id=%s AND order_item_id IS NULL", (buyer_id, trader_id, product_id)
-        else:
-            where, params = "kind='direct' AND buyer_id=%s AND trader_id=%s AND product_id IS NULL AND order_item_id IS NULL", (buyer_id, trader_id)
-        conv = con.execute(f'SELECT * FROM chat_conversations WHERE {where}', params).fetchone()
+        # One chat per pair of people: whatever it is about, it continues in the same place.
+        where = "kind='direct' AND LEAST(buyer_id,trader_id)=LEAST(%s::bigint,%s::bigint) AND GREATEST(buyer_id,trader_id)=GREATEST(%s::bigint,%s::bigint)"
+        params = (buyer_id, trader_id, buyer_id, trader_id)
+        conv = con.execute(f'SELECT * FROM chat_conversations WHERE {where} FOR UPDATE', params).fetchone()
+        created = False
         if not conv:
             if user['id'] == buyer_id and not cs.get_settings(con, trader_id)['allow_new_chats']:
                 return _err('This trader is not accepting new chats right now.', 403)
             if cs.conversation_rate_exceeded(con, user['id']):
                 return _err(TOO_MANY_MESSAGE, 429)
-            conv = con.execute("INSERT INTO chat_conversations(kind,buyer_id,trader_id,product_id,order_item_id) VALUES('direct',%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING *",
-                               (buyer_id, trader_id, product_id, order_item_id)).fetchone()
+            conv = con.execute("INSERT INTO chat_conversations(kind,buyer_id,trader_id) VALUES('direct',%s,%s) ON CONFLICT DO NOTHING RETURNING *",
+                               (buyer_id, trader_id)).fetchone()
+            created = bool(conv)
             if not conv:                                                   # someone created it a moment ago
                 conv = con.execute(f'SELECT * FROM chat_conversations WHERE {where}', params).fetchone()
-            else:
-                for member in (buyer_id, trader_id):
-                    con.execute('INSERT INTO chat_members(conversation_id,user_id) VALUES(%s,%s) ON CONFLICT DO NOTHING', (conv['id'], member))
+            for member in (buyer_id, trader_id):
+                con.execute('INSERT INTO chat_members(conversation_id,user_id) VALUES(%s,%s) ON CONFLICT DO NOTHING', (conv['id'], member))
+            if created:
                 cs.audit(con, user, 'conversation_created', conversation_id=conv['id'], target_user_id=other, detail={'product_id': product_id, 'order_item_id': order_item_id})
-                if order_item_id:
-                    card = _order_card(con, order_item_id)
-                    cs.post_message(con, conv['id'], None, 'system', f"This chat is about order #{card['order_id']}: {card['product_name']} × {card['quantity']}. Payment: {card['payment_status']}. Delivery: {card['delivery']}.", meta={'order_item_id': order_item_id})
+        # What the chat is about right now (the pinned card) follows what was just opened.
+        new_order = bool(order_item_id) and conv['order_item_id'] != order_item_id
+        if order_item_id or product_id:
+            conv = con.execute('UPDATE chat_conversations SET buyer_id=%s, trader_id=%s, product_id=%s, order_item_id=%s WHERE id=%s RETURNING *',
+                               (buyer_id, trader_id, product_id, order_item_id, conv['id'])).fetchone()
+        if new_order:
+            card = _order_card(con, order_item_id)
+            cs.post_message(con, conv['id'], None, 'system', f"This chat is about order #{card['order_id']}: {card['product_name']} × {card['quantity']}. Payment: {card['payment_status']}. Delivery: {card['delivery']}.", meta={'order_item_id': order_item_id})
+            conv = con.execute('SELECT * FROM chat_conversations WHERE id=%s', (conv['id'],)).fetchone()
         return jsonify(conversation=_summary(con, conv, user))
 
 
@@ -417,6 +422,8 @@ def share_product(conversation_id):
         first_ever = conv['last_message_id'] is None
         shared = {key: card[key] for key in ('id', 'name', 'price', 'image', 'store_name')}
         mid = cs.post_message(con, conversation_id, user['id'], 'text', body, meta={'shared_product': shared})
+        if conv['kind'] == 'direct':           # sharing one of that shop's products pins it, so an offer can be made on it
+            con.execute('UPDATE chat_conversations c SET product_id=p.id, order_item_id=NULL FROM products p WHERE c.id=%s AND p.id=%s AND p.trader_id=c.trader_id', (conversation_id, product_id))
         record_share(con, user['id'], product_id, 'chat')
         if conv['kind'] == 'support':
             con.execute("UPDATE chat_conversations SET status='open' WHERE id=%s", (conversation_id,))
@@ -491,7 +498,7 @@ def search():
                LIMIT 20""", {'me': user['id'], 't': term}).fetchall()
         hits = con.execute(
             """SELECT m.id, m.conversation_id, m.body, m.kind, m.created_at FROM chat_messages m JOIN chat_members cm ON cm.conversation_id=m.conversation_id AND cm.user_id=%s
-               WHERE m.deleted_at IS NULL AND m.kind IN ('text','image') AND m.id > cm.hidden_before_id AND m.body ILIKE %s ORDER BY m.id DESC LIMIT 30""", (user['id'], term)).fetchall()
+               WHERE m.deleted_at IS NULL AND m.kind IN ('text','image') AND m.id > cm.hidden_before_id AND NOT (cm.user_id = ANY(m.hidden_for)) AND m.body ILIKE %s ORDER BY m.id DESC LIMIT 30""", (user['id'], term)).fetchall()
         names = {}
         for h in hits:
             if h['conversation_id'] not in names:
@@ -560,12 +567,16 @@ def _offer_numbers(data, product):
 
 
 def _create_offer(con, conv, user, amount, quantity, previous=None):
-    """Insert the offer + its chat message; older pending offers in this chat are closed."""
+    """Insert the offer + its chat message; older pending offers on the same product are closed.
+
+    `previous` is the offer being countered: the new one is about the same product and the same two sides.
+    """
+    about = previous or conv
     if previous:
-        con.execute("UPDATE chat_offers SET status='countered', responded_at=NOW() WHERE id=%s", (previous,))
-    con.execute("UPDATE chat_offers SET status='withdrawn', responded_at=NOW() WHERE conversation_id=%s AND status='pending'", (conv['id'],))
+        con.execute("UPDATE chat_offers SET status='countered', responded_at=NOW() WHERE id=%s", (previous['id'],))
+    con.execute("UPDATE chat_offers SET status='withdrawn', responded_at=NOW() WHERE conversation_id=%s AND product_id=%s AND status='pending'", (conv['id'], about['product_id']))
     offer = con.execute("INSERT INTO chat_offers(conversation_id,product_id,buyer_id,trader_id,made_by,amount,quantity,expires_at) VALUES(%s,%s,%s,%s,%s,%s,%s,NOW() + %s * INTERVAL '1 hour') RETURNING id",
-                        (conv['id'], conv['product_id'], conv['buyer_id'], conv['trader_id'], user['id'], amount, quantity, cs.OFFER_HOURS)).fetchone()
+                        (conv['id'], about['product_id'], about['buyer_id'], about['trader_id'], user['id'], amount, quantity, cs.OFFER_HOURS)).fetchone()
     mid = cs.post_message(con, conv['id'], user['id'], 'offer', f'Offer: {_naira(amount)} × {quantity}', offer_id=offer['id'])
     cs.audit(con, user, 'offer_made', conversation_id=conv['id'], message_id=mid, detail={'offer_id': offer['id'], 'amount': float(amount), 'quantity': quantity})
     escrow_service.notify(con, _other_id(conv, user['id']), 'New offer', f'{_naira(amount)} × {quantity}', 'messages')
@@ -640,7 +651,7 @@ def respond_offer(offer_id):
             amount, quantity, problem = _offer_numbers(data, product)
             if problem:
                 return _err(problem)
-            _create_offer(con, conv, user, amount, quantity, previous=offer_id)
+            _create_offer(con, conv, user, amount, quantity, previous=offer)
         if offer_message:
             cs.add_event(con, conv['id'], 'message', {'message_id': offer_message['id']})
         mid = offer_message['id'] if offer_message else None
@@ -669,10 +680,10 @@ def withdraw_offer(offer_id):
 def my_usable_offers():
     """Accepted offers the buyer can still check out with (used by the cart)."""
     with db() as con:
-        rows = con.execute("""SELECT o.id, o.product_id, o.amount, o.quantity, o.expires_at, p.name, p.image, p.price FROM chat_offers o JOIN products p ON p.id=o.product_id
+        rows = con.execute("""SELECT o.id, o.product_id, o.amount, o.quantity, o.expires_at, p.name, p.image, p.price, p.trader_id, p.delivery_fee FROM chat_offers o JOIN products p ON p.id=o.product_id
                               WHERE o.buyer_id=%s AND o.status='accepted' AND o.expires_at > NOW() AND o.order_id IS NULL ORDER BY o.id DESC""", (g.user['id'],)).fetchall()
     return jsonify(offers=[{'id': r['id'], 'product_id': r['product_id'], 'name': r['name'], 'image': r['image'], 'amount': float(r['amount']), 'list_price': float(r['price']),
-                            'quantity': r['quantity'], 'expires_at': iso(r['expires_at'])} for r in rows])
+                            'quantity': r['quantity'], 'expires_at': iso(r['expires_at']), 'trader_id': r['trader_id'], 'delivery_fee': float(r['delivery_fee'])} for r in rows])
 
 
 # ----------------------------------------------------------------------------- block / report
@@ -779,7 +790,7 @@ def suggestions(conversation_id):
             return _err('Conversation not found.', 404)
         if not cs.get_settings(con, user['id'])['smart_replies'] or conv['kind'] != 'direct':
             return jsonify(suggestions=[], source='off')
-        rows = con.execute("SELECT sender_id, body FROM chat_messages WHERE conversation_id=%s AND kind='text' AND deleted_at IS NULL AND id > %s ORDER BY id DESC LIMIT 8", (conversation_id, member['hidden_before_id'])).fetchall()
+        rows = con.execute("SELECT sender_id, body FROM chat_messages WHERE conversation_id=%s AND kind='text' AND deleted_at IS NULL AND id > %s AND NOT (%s::bigint = ANY(hidden_for)) ORDER BY id DESC LIMIT 8", (conversation_id, member['hidden_before_id'], user['id'])).fetchall()
     rows = list(reversed(rows))
     if not rows or rows[-1]['sender_id'] == user['id']:
         return jsonify(suggestions=[], source='none')

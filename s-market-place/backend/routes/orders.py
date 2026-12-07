@@ -37,7 +37,7 @@ def _order_dict(order, items):
     for key in ('created_at', 'paid_at', 'expires_at'):
         data[key] = iso(data.get(key))
     data.pop('buyer_id', None)
-    data['items'] = [{**dict(item), 'unit_price': float(item['unit_price'])} for item in items]
+    data['items'] = [{**dict(item), 'unit_price': float(item['unit_price']), 'delivery_fee': float(item.get('delivery_fee') or 0)} for item in items]
     return data
 
 
@@ -112,7 +112,7 @@ def checkout():
             for product_id in sorted(set(product_quantities) | set(offered)):
                 quantity = product_quantities.get(product_id, 0)
                 needed = quantity + offered.get(product_id, 0)
-                row = con.execute('SELECT id,trader_id,name,price,stock,show_quantity FROM products WHERE id=%s AND is_active FOR UPDATE',
+                row = con.execute('SELECT id,trader_id,name,price,stock,show_quantity,delivery_fee FROM products WHERE id=%s AND is_active FOR UPDATE',
                                   (product_id,)).fetchone()
                 if not row:
                     raise CheckoutError('A product in your cart is no longer available.')
@@ -144,6 +144,15 @@ def checkout():
                 total += row['price'] * quantity                      # the DEAL price, never the original price
                 deal_lines.append((row, quantity))
 
+            # Delivery: each shop charges its highest item fee once, however many of its items are bought.
+            # The fee is kept on that shop's first line and is never part of the marketplace commission.
+            shop_fee = {}
+            for product_id in product_rows:
+                row = product_rows[product_id]
+                shop_fee[row['trader_id']] = max(shop_fee.get(row['trader_id'], Decimal('0')), row['delivery_fee'])
+            fee_to_charge = dict(shop_fee)
+            total += sum(shop_fee.values(), Decimal('0.00'))
+
             order = con.execute(
                 "INSERT INTO orders(buyer_id,total,status,shipping_name,shipping_phone,shipping_address,shipping_city,"
                 "shipping_state,expires_at) VALUES(%s,%s,'Awaiting payment',%s,%s,%s,%s,%s, NOW() + %s::int * INTERVAL '1 minute') "
@@ -154,14 +163,14 @@ def checkout():
             con.execute('UPDATE orders SET payment_reference=%s WHERE id=%s', (reference, order['id']))
 
             for row, quantity in product_lines:                       # reserve the stock for this order
-                con.execute('INSERT INTO order_items(order_id,product_id,trader_id,product_name,quantity,unit_price) VALUES(%s,%s,%s,%s,%s,%s)',
-                            (order['id'], row['id'], row['trader_id'], row['name'], quantity, row['price']))
+                con.execute('INSERT INTO order_items(order_id,product_id,trader_id,product_name,quantity,unit_price,delivery_fee) VALUES(%s,%s,%s,%s,%s,%s,%s)',
+                            (order['id'], row['id'], row['trader_id'], row['name'], quantity, row['price'], fee_to_charge.pop(row['trader_id'], Decimal('0'))))
                 con.execute('UPDATE products SET stock = stock - %s WHERE id=%s', (quantity, row['id']))
             for offer, quantity in offer_lines:                       # the negotiated price, recorded per line, then the offer is used up
                 row = product_rows[offer['product_id']]
                 price = min(offer['amount'], row['price'])
-                con.execute('INSERT INTO order_items(order_id,product_id,trader_id,product_name,quantity,unit_price) VALUES(%s,%s,%s,%s,%s,%s)',
-                            (order['id'], row['id'], row['trader_id'], row['name'], quantity, price))
+                con.execute('INSERT INTO order_items(order_id,product_id,trader_id,product_name,quantity,unit_price,delivery_fee) VALUES(%s,%s,%s,%s,%s,%s,%s)',
+                            (order['id'], row['id'], row['trader_id'], row['name'], quantity, price, fee_to_charge.pop(row['trader_id'], Decimal('0'))))
                 con.execute('UPDATE products SET stock = stock - %s WHERE id=%s', (quantity, row['id']))
                 con.execute("UPDATE chat_offers SET status='used', order_id=%s WHERE id=%s", (order['id'], offer['id']))
             for row, quantity in deal_lines:                          # reserve the deal quantity; a deal with none left shows "Sold"
@@ -196,7 +205,7 @@ def my_orders():
     with db() as con:
         orders = con.execute('SELECT * FROM orders WHERE buyer_id=%s ORDER BY id DESC LIMIT 50', (g.user['id'],)).fetchall()
         items = con.execute("""SELECT oi.id, oi.order_id, oi.product_id, oi.deal_id, oi.product_name AS name, oi.quantity,
-                  oi.unit_price, oi.fulfilment_status, COALESCE(p.image, d.image, '') AS image, COALESCE(u.store_name, '') AS store_name, u.username AS trader_username, r.stars AS my_rating,
+                  oi.unit_price, oi.delivery_fee, oi.fulfilment_status, COALESCE(p.image, d.image, '') AS image, COALESCE(u.store_name, '') AS store_name, u.username AS trader_username, r.stars AS my_rating,
                   oi.escrow_status, (oi.delivery_code IS NOT NULL) AS has_code, (oi.code_scanned_at IS NOT NULL) AS scanned,
                   (SELECT status FROM disputes WHERE order_item_id = oi.id ORDER BY id DESC LIMIT 1) AS dispute_status,
                   COALESCE((SELECT json_agg(json_build_object('text', m.body, 'created_at', m.created_at) ORDER BY m.id)

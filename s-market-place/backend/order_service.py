@@ -92,7 +92,7 @@ def _tell_chats(con, order_id, buyer_id):
             for line in con.execute('SELECT id, trader_id, product_id, product_name, quantity FROM order_items WHERE order_id=%s ORDER BY id', (order_id,)).fetchall():
                 if line['product_id']:
                     con.execute("""UPDATE chat_conversations SET order_item_id=%s
-                                   WHERE id = (SELECT id FROM chat_conversations WHERE kind='direct' AND buyer_id=%s AND trader_id=%s AND product_id=%s AND order_item_id IS NULL ORDER BY id LIMIT 1)
+                                   WHERE kind='direct' AND buyer_id=%s AND trader_id=%s AND product_id=%s
                                      AND NOT EXISTS (SELECT 1 FROM chat_conversations WHERE order_item_id=%s)""", (line['id'], buyer_id, line['trader_id'], line['product_id'], line['id']))
                 chat_service.order_item_event(con, line['id'], f"Payment received for order #{order_id}: {line['product_name']} × {line['quantity']}. The money is held safely in escrow until delivery is confirmed.")
             for offer in con.execute('SELECT conversation_id, amount FROM chat_offers WHERE order_id=%s', (order_id,)).fetchall():

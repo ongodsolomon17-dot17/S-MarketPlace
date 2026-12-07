@@ -13,7 +13,7 @@ import config
 from database import db
 
 # Columns of the users table that are safe to send to the browser (never the password hash).
-USER_COLUMNS = 'id,role,first_name,last_name,username,email,phone,store_name,store_description,profile_image,bio,banner_image,is_verified,created_at'
+USER_COLUMNS = 'id,role,first_name,last_name,username,email,phone,store_name,store_description,profile_image,bio,banner_image,is_verified,created_at,email_verified_at'
 
 serializer = URLSafeTimedSerializer(config.SECRET_KEY, salt='smp-auth-v1')
 admin_mfa_challenge_serializer = URLSafeTimedSerializer(
@@ -27,7 +27,8 @@ def public_user(row):
     """A user row without the password hash, with dates/decimals turned into text."""
     if not row:
         return None
-    user = {k: (str(v) if isinstance(v, (datetime, Decimal)) else v) for k, v in dict(row).items() if k != 'password_hash'}
+    user = {k: (str(v) if isinstance(v, (datetime, Decimal)) else v) for k, v in dict(row).items()
+            if k not in ('password_hash', 'token_version', 'failed_logins', 'locked_until')}
     user['is_admin'] = user['id'] in config.ADMIN_USER_IDS      # set in the ADMIN_USER_IDS environment variable
     return user
 
@@ -37,11 +38,17 @@ def _fingerprint(password_hash):
 
 
 def make_token(user_id, password_hash, admin_mfa_verified=False):
-    """Create a signed login token; optionally mark admin MFA as verified."""
+    """Create a signed login token; optionally mark admin MFA as verified.
+
+    The token carries the account's "token version". "Log out of all devices" raises that number,
+    which makes every token issued before it stop working."""
+    with db() as con:
+        row = con.execute('SELECT token_version FROM users WHERE id=%s', (user_id,)).fetchone()
     return serializer.dumps([
         user_id,
         _fingerprint(password_hash),
-        bool(admin_mfa_verified)
+        bool(admin_mfa_verified),
+        int(row['token_version']) if row else 0
     ])
 
 def make_admin_mfa_challenge(user_id, password_hash):
@@ -71,19 +78,20 @@ def current_user():
                 max_age=config.TOKEN_MAX_AGE
             )
 
-            if not isinstance(payload, list) or len(payload) not in (2, 3):
+            if not isinstance(payload, list) or len(payload) not in (2, 3, 4):
                 return g._user
 
             user_id, fingerprint = payload[:2]
-            admin_mfa_verified = bool(payload[2]) if len(payload) == 3 else False
+            admin_mfa_verified = bool(payload[2]) if len(payload) >= 3 else False
+            version = payload[3] if len(payload) == 4 else 0           # older tokens count as version 0
 
             with db() as con:
                 row = con.execute(
-                    f'SELECT {USER_COLUMNS},password_hash FROM users WHERE id=%s',
+                    f'SELECT {USER_COLUMNS},password_hash,token_version FROM users WHERE id=%s',
                     (user_id,)
                 ).fetchone()
 
-            if row and hmac.compare_digest(
+            if row and row['token_version'] == version and hmac.compare_digest(
                 _fingerprint(row['password_hash']),
                 str(fingerprint)
             ):
@@ -114,8 +122,12 @@ def require_login(fn):
     return wrapped
 
 
-def require_admin(fn):
-    """Allow only listed admins, requiring MFA after it has been enabled."""
+def require_admin(fn=None, *, allow_setup=False):
+    """Allow only listed admins. Two-step login is compulsory: an admin who has not set up an authenticator yet can
+    reach ONLY the set-up routes (allow_setup=True) until they have. Afterwards every admin call needs the code."""
+    if fn is None:
+        return lambda f: require_admin(f, allow_setup=allow_setup)
+
     @wraps(fn)
     def wrapped(*args, **kwargs):
         user = current_user()
@@ -133,7 +145,10 @@ def require_admin(fn):
                 (user['id'],)
             ).fetchone()
 
-        if mfa and not user.get('_admin_mfa_verified', False):
+        if not mfa:
+            if not allow_setup:
+                return jsonify(error='Set up your authenticator app first. Admin tools unlock after that.', mfa_setup_required=True), 403
+        elif not user.get('_admin_mfa_verified', False):
             return jsonify(
                 error='Sign in again and enter your authenticator code to access admin tools.',
                 mfa_required=True

@@ -111,6 +111,7 @@
       <div class="chat-shell" id="chat-shell">
         <aside class="chat-side" aria-label="Conversations">
           <header class="chat-side-head">
+            <button type="button" class="management-back-button page-back-button chat-leave" data-page-link="home" aria-label="Back">←</button>
             <h1>Messages</h1>
             <div class="chat-side-actions">
               <button type="button" class="cm-icon-btn" id="chat-assistant-btn" aria-label="AI assistant" title="AI assistant">✨</button>
@@ -286,18 +287,18 @@
     let actions = "";
     if (o.status === "pending" && !mineOffer) actions = `<div class="cm-offer-actions"><button type="button" class="primary-button" data-offer-respond="${o.id}" data-action="accept">Accept</button><button type="button" class="outline-button" data-offer-counter="${o.id}">Counter</button><button type="button" class="outline-button" data-offer-respond="${o.id}" data-action="decline">Decline</button></div>`;
     else if (o.status === "pending" && mineOffer) actions = `<div class="cm-offer-actions"><button type="button" class="outline-button" data-offer-withdraw="${o.id}">Withdraw</button></div>`;
-    else if (o.status === "accepted" && c && c.my_role === "buyer") actions = `<div class="cm-offer-actions"><button type="button" class="primary-button" data-offer-buy="${o.id}" data-qty="${o.quantity}">Buy at ${money(o.amount)}</button></div>`;
+    else if (o.status === "accepted" && o.buyer_id === S.meId) actions = `<div class="cm-offer-actions"><button type="button" class="primary-button" data-offer-buy="${o.id}" data-qty="${o.quantity}">Buy at ${money(o.amount)}</button></div>`;
     return `<div class="cm-offer cm-offer-${o.status}"><span class="cm-offer-title">💰 ${mineOffer ? "Your offer" : "Offer"}</span>
       <strong class="cm-offer-price">${money(o.amount)} <small>× ${o.quantity}</small></strong>
-      ${c && c.product ? `<span class="cm-offer-list">List price ${money(c.product.price)}</span>` : ""}
+      ${o.product_name ? `<span class="cm-offer-list">${escapeHTML(o.product_name)} · list price ${money(o.list_price)}</span>` : ""}
       <span class="cm-offer-status">${escapeHTML(label)}${o.status === "accepted" ? " · valid 48 hours" : ""}</span>${actions}</div>`;
   }
 
   /** A product someone sent into the chat: tap it to open the product. */
   function sharedProductHTML(p) {
     const image = p.image ? imageURL(String(p.image)) : "";
-    return `<button type="button" class="cm-product" data-open-product="${Number(p.id)}">
-      ${image ? `<img src="${escapeHTML(image)}" alt="" loading="lazy">` : '<span class="cm-product-blank" aria-hidden="true">▧</span>'}
+    return `<button type="button" class="cm-shared" data-open-product="${Number(p.id)}">
+      ${image ? `<img src="${escapeHTML(image)}" alt="" loading="lazy">` : '<span class="cm-shared-blank" aria-hidden="true">▧</span>'}
       <span><strong>${escapeHTML(p.name)}</strong><b>${money(p.price)}</b><small>${escapeHTML(p.store_name || "")} · View product</small></span></button>`;
   }
 
@@ -466,7 +467,10 @@
 
   /* ---------------------------------------------------------------- offers */
   async function offerDialog(existingOfferId) {
-    const c = S.active, p = c && c.product; if (!p) return;
+    const c = S.active;
+    // A counter-offer is about the product of the offer being answered, which may not be the pinned one.
+    const countered = existingOfferId && S.messages.map((m) => m.offer).find((o) => o && o.id === Number(existingOfferId));
+    const p = countered ? { name: countered.product_name, price: countered.list_price } : c && c.product; if (!p) return;
     const html = `<div class="ui-icon" aria-hidden="true">💰</div><h2 id="ui-modal-title">${existingOfferId ? "Counter-offer" : "Make an offer"}</h2>
       <p class="ui-message">${escapeHTML(p.name)} · list price <strong>${money(p.price)}</strong></p>
       <label class="payout-label" for="offer-amount">Price for each (₦)</label><input id="offer-amount" class="payout-amount" type="number" inputmode="decimal" min="1" max="${p.price}" step="0.01" data-autofocus placeholder="${Math.round(p.price * 0.85)}">

@@ -458,7 +458,7 @@ function ownedProductHTML(product) {
     <article class="owned-product-card">
       <div class="owned-product-media" data-view-owned-product="${product.id}" role="button" tabindex="0" aria-label="View ${escapeHTML(product.name)}">
         ${image
-          ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" loading="lazy" onerror="this.style.display='none'">`
+          ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" loading="lazy" data-hide-broken>`
           : '<span class="owned-product-placeholder" aria-hidden="true">＋</span>'}
         ${product.is_paused ? '<span class="paused-badge">Paused</span>' : ""}
         <span class="owned-product-stock">${escapeHTML(quantity)}</span>
@@ -480,7 +480,7 @@ function listedProductRowHTML(product) {
   return `
     <article class="listed-product">
       <button type="button" class="listed-thumb" data-view-owned-product="${product.id}" aria-label="View ${escapeHTML(product.name)}">${image
-        ? `<img src="${escapeHTML(image)}" alt="" loading="lazy" onerror="this.style.display='none'">` : "▧"}</button>
+        ? `<img src="${escapeHTML(image)}" alt="" loading="lazy" data-hide-broken>` : "▧"}</button>
       <div class="listed-info" data-view-owned-product="${product.id}" role="button" tabindex="0">
         <strong>${escapeHTML(product.name)}</strong>
         <small>${productCode(product)} · ${formatPrice(product.price)} · ${escapeHTML(stock)}${product.is_paused ? " · Paused" : ""}</small>
@@ -512,7 +512,7 @@ function openOwnedProductDetail(id) {
   if (!product) return;
   const image = product.image ? imageURL(product.image) : "";
   document.getElementById("owned-detail-body").innerHTML = `
-    <div class="owned-detail-media">${image ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" onerror="this.style.display='none'">` : '<span aria-hidden="true">▧</span>'}</div>
+    <div class="owned-detail-media">${image ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" data-hide-broken>` : '<span aria-hidden="true">▧</span>'}</div>
     ${productImages(product).length > 1 ? `<div class="photo-row">${productImages(product).map((url, i) =>
       `<button type="button" class="photo-preview" data-owned-photo="${i}" data-owned-id="${Number(product.id)}" aria-label="Enlarge photo ${i + 1}"><img src="${escapeHTML(url)}" alt="" width="40" height="40"></button>`).join("")}</div>` : ""}
     <p class="eyebrow">${escapeHTML(product.category || "Product")} · ${productCode(product)}</p>
@@ -520,6 +520,7 @@ function openOwnedProductDetail(id) {
     <div class="detail-price">${priceHTML(product)}</div>
     <dl class="owned-facts">
       <div><dt>Stock</dt><dd>${product.stock}</dd></div>
+      <div><dt>Delivery</dt><dd>${Number(product.delivery_fee) > 0 ? formatPrice(product.delivery_fee) + " fee" : "Free"}</dd></div>
       <div><dt>Buyers see</dt><dd>${product.show_quantity ? "Exact quantity" : "“In stock”"}</dd></div>
       <div class="wide"><dt>Status</dt><dd>${escapeHTML(productStatusText(product))}</dd></div>
     </dl>
@@ -614,6 +615,7 @@ async function openProductEditor(product = null) {
   const byId = id => document.getElementById(id);
 
   byId("product-form").reset();
+  syncDeliveryField();
   byId("pe-feedback").textContent = "";
   byId("product-editor-title").textContent = product ? "Edit product" : "Add a product";
   byId("pe-save").textContent = product ? "Save changes" : "Add to my shop";
@@ -630,6 +632,9 @@ async function openProductEditor(product = null) {
     byId("pe-category").value = product.category;
     byId("pe-stock").value = product.stock;
     byId("pe-show-quantity").value = String(product.show_quantity);
+    byId("pe-delivery").value = Number(product.delivery_fee) > 0 ? "fee" : "free";
+    byId("pe-delivery-fee").value = Number(product.delivery_fee) > 0 ? product.delivery_fee : "";
+    syncDeliveryField();
     byId("pe-description").value = product.description || "";
     if (product.original_price) {
       byId("pe-slash-toggle").checked = true;
@@ -678,6 +683,7 @@ async function saveProduct(event) {
     category,
     stock: Number(byId("pe-stock").value),
     show_quantity: byId("pe-show-quantity").value === "true",
+    delivery_fee: byId("pe-delivery").value === "fee" ? byId("pe-delivery-fee").value : 0,
     description: byId("pe-description").value.trim()
   };
 
@@ -1145,3 +1151,12 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape" && openOrderItemId) closeOrderSheet();
   if ((event.key === "Enter" || event.key === " ") && event.target.matches?.("article[data-order-details]")) { event.preventDefault(); openOrderSheet(Number(event.target.dataset.orderDetails)); }
 });
+
+
+/** Show the fee box only when the trader chooses "Delivery fee". */
+function syncDeliveryField() {
+  const select = document.getElementById("pe-delivery");
+  const field = document.getElementById("pe-delivery-fee-field");
+  if (select && field) field.hidden = select.value !== "fee";
+}
+document.addEventListener("change", event => { if (event.target.id === "pe-delivery") syncDeliveryField(); });

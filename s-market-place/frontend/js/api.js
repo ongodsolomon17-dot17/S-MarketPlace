@@ -59,5 +59,5 @@ async function apiRequest(url, options = {}) {
  * "For you" feed can adapt. Fire-and-forget: a failure must never disturb the shopper.
  */
 function trackInteraction(kind, details = {}) {
-  apiRequest("/api/interactions", { method: "POST", body: JSON.stringify({ kind, ...details }) }).catch(() => {});
+  return apiRequest("/api/interactions", { method: "POST", body: JSON.stringify({ kind, ...details }) }).catch(() => {});
 }
