@@ -8,16 +8,15 @@ const NOTICE_TARGET = { orders: "orders", messages: "chat", "trader-dashboard": 
 const NOTICE_ICON = { orders: "📦", messages: "💬", "trader-dashboard": "🏪" };
 
 function showUnreadCount(count) {
-  const badge = document.getElementById("nav-notif-count");
-  badge.textContent = count > 99 ? "99+" : String(count);
-  badge.hidden = !count;
+  const badge = document.getElementById("nav-notif-count");      // (no bell in the bottom bar any more; the Account screen shows the count)
+  if (badge) { badge.textContent = count > 99 ? "99+" : String(count); badge.hidden = !count; }
+  const account = document.querySelector('.bottom-nav [data-page-link="account"]');
+  if (account) account.classList.toggle("has-unread", count > 0);
 }
 
 /** The bell is for buyers (traders have notifications in their account centre). */
 async function refreshNotificationBadge() {
   const buyer = Boolean(currentUser && currentUser.role === "buyer");
-  document.getElementById("nav-notifications").hidden = !buyer;
-  document.querySelector(".bottom-nav").classList.toggle("has-bell", buyer);
   if (!buyer) { showUnreadCount(0); return; }
   try {
     const { unread } = await apiRequest("/api/notifications");

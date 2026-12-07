@@ -260,7 +260,7 @@
         ${c.blocked ? `<div class="chat-blocked">You blocked this person. <button type="button" class="link-button" data-unblock="${c.other.id}">Unblock</button></div>` : c.status === "closed" && c.kind === "support" ? '<div class="chat-blocked">This conversation was closed. Send a message to reopen it.</div>' : ""}
         <form class="chat-composer" id="chat-composer" autocomplete="off">
           <label class="cm-icon-btn cm-attach" title="Send a picture" aria-label="Send a picture"><span aria-hidden="true">📷</span><input type="file" id="chat-file" accept="image/jpeg,image/png,image/webp" hidden></label>
-          ${c.can_offer ? '<button type="button" class="cm-icon-btn" id="chat-offer-btn" aria-label="Make an offer" title="Make an offer">💰</button>' : ""}
+          ${c.can_offer ? `<button type="button" class="cm-icon-btn" id="chat-offer-btn" aria-label="${c.my_role === "trader" ? "Make a special offer" : "Make an offer"}" title="${c.my_role === "trader" ? "Make a special offer for this buyer" : "Make an offer"}">💰</button>` : ""}
           <textarea id="chat-input" rows="1" maxlength="2000" placeholder="Type a message" aria-label="Message" ${c.blocked ? "disabled" : ""}></textarea>
           <button type="button" class="cm-icon-btn" id="chat-mic" aria-label="Record a voice message" title="Voice message">🎤</button>
           <button type="submit" class="cm-send" id="chat-send" aria-label="Send" hidden>➤</button>
@@ -283,15 +283,22 @@
     const o = m.offer, c = S.active;
     if (!o) return `<p class="cm-text">${escapeHTML(m.body)}</p>`;
     const mineOffer = o.made_by === S.meId;
-    const label = { pending: "Waiting for a reply", accepted: "Accepted", declined: "Declined", countered: "Counter-offer made", withdrawn: "Withdrawn", expired: "Expired", used: "Bought" }[o.status] || o.status;
+    const special = o.made_by === o.trader_id && o.status !== "countered";           // the trader priced this for one buyer
+    const iAmBuyer = o.buyer_id === S.meId;
+    const canCounter = iAmBuyer && !o.buyer_countered;                                // a buyer may counter only once
+    const label = { pending: "Waiting for a reply", accepted: special ? "Ready to buy" : "Accepted", declined: "Declined", countered: "Counter-offer made", withdrawn: "Withdrawn", expired: "Expired", used: "Bought" }[o.status] || o.status;
+    const until = o.expires_at ? new Date(o.expires_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
     let actions = "";
-    if (o.status === "pending" && !mineOffer) actions = `<div class="cm-offer-actions"><button type="button" class="primary-button" data-offer-respond="${o.id}" data-action="accept">Accept</button><button type="button" class="outline-button" data-offer-counter="${o.id}">Counter</button><button type="button" class="outline-button" data-offer-respond="${o.id}" data-action="decline">Decline</button></div>`;
+    if (o.status === "pending" && !mineOffer) actions = `<div class="cm-offer-actions"><button type="button" class="primary-button" data-offer-respond="${o.id}" data-action="accept">Accept</button>${!iAmBuyer || canCounter ? `<button type="button" class="outline-button" data-offer-counter="${o.id}">Counter${iAmBuyer ? " (once)" : ""}</button>` : ""}<button type="button" class="outline-button" data-offer-respond="${o.id}" data-action="decline">Decline</button></div>`;
+    else if ((o.status === "pending" || o.status === "accepted") && mineOffer && !iAmBuyer) actions = `<div class="cm-offer-actions"><button type="button" class="outline-button" data-offer-withdraw="${o.id}">Withdraw</button></div>`;
     else if (o.status === "pending" && mineOffer) actions = `<div class="cm-offer-actions"><button type="button" class="outline-button" data-offer-withdraw="${o.id}">Withdraw</button></div>`;
-    else if (o.status === "accepted" && o.buyer_id === S.meId) actions = `<div class="cm-offer-actions"><button type="button" class="primary-button" data-offer-buy="${o.id}" data-qty="${o.quantity}">Buy at ${money(o.amount)}</button></div>`;
-    return `<div class="cm-offer cm-offer-${o.status}"><span class="cm-offer-title">💰 ${mineOffer ? "Your offer" : "Offer"}</span>
+    else if (o.status === "accepted" && iAmBuyer) actions = `<div class="cm-offer-actions"><button type="button" class="primary-button" data-offer-buy="${o.id}" data-qty="${o.quantity}">Buy at ${money(o.amount)}</button>${special && canCounter ? `<button type="button" class="outline-button" data-offer-counter="${o.id}">Counter (once)</button>` : ""}${special ? `<button type="button" class="outline-button" data-offer-respond="${o.id}" data-action="decline">Decline</button>` : ""}</div>`;
+    const title = special ? (iAmBuyer ? "🎁 Special offer · only for you" : "🎁 Your special offer") : `💰 ${mineOffer ? "Your offer" : "Offer"}`;
+    return `<div class="cm-offer cm-offer-${o.status}${special ? " cm-offer-special" : ""}"><span class="cm-offer-title">${title}</span>
       <strong class="cm-offer-price">${money(o.amount)} <small>× ${o.quantity}</small></strong>
-      ${o.product_name ? `<span class="cm-offer-list">${escapeHTML(o.product_name)} · list price ${money(o.list_price)}</span>` : ""}
-      <span class="cm-offer-status">${escapeHTML(label)}${o.status === "accepted" ? " · valid 48 hours" : ""}</span>${actions}</div>`;
+      ${o.product_name ? `<span class="cm-offer-list">${escapeHTML(o.product_name)} · list price <s>${money(o.list_price)}</s></span>` : ""}
+      <span class="cm-offer-list">🚚 ${Number(o.delivery_fee) > 0 ? "Delivery " + money(o.delivery_fee) : "Free delivery"}</span>
+      <span class="cm-offer-status">${escapeHTML(label)}${o.status === "accepted" && until ? ` · valid until ${escapeHTML(until)}` : ""}</span>${actions}</div>`;
   }
 
   /** A product someone sent into the chat: tap it to open the product. */
@@ -490,6 +497,31 @@
       await syncNow();
     } catch (error) { toast(error.message); }
   }
+  /* The TRADER prices the pinned product for this one buyer: price, quantity, delivery and how long it lasts. */
+  async function traderOfferDialog() {
+    const c = S.active, p = c && c.product; if (!p) { toast("Open a product in this chat first."); return; }
+    const html = `<div class="ui-icon" aria-hidden="true">🎁</div><h2 id="ui-modal-title">Special offer for ${escapeHTML(c.other.name)}</h2>
+      <p class="ui-message">${escapeHTML(p.name)} · list price <strong>${money(p.price)}</strong>. Only this buyer can use it.</p>
+      <label class="payout-label" for="so-amount">Price for each (₦)</label><input id="so-amount" class="payout-amount" type="number" inputmode="decimal" min="1" max="${p.price}" step="0.01" data-autofocus placeholder="${Math.round(p.price * 0.85)}">
+      <label class="payout-label" for="so-qty">Quantity allowed</label><input id="so-qty" class="payout-amount" type="number" inputmode="numeric" min="1" max="100" value="1">
+      <label class="payout-label" for="so-delivery">Delivery</label><select id="so-delivery" class="payout-amount"><option value="default">Same as the product</option><option value="free">Free delivery</option><option value="fee">Delivery fee…</option></select>
+      <div id="so-fee-wrap" hidden><label class="payout-label" for="so-fee">Delivery fee (₦)</label><input id="so-fee" class="payout-amount" type="number" inputmode="numeric" min="1" max="1000000" step="1"></div>
+      <label class="payout-label" for="so-hours">The offer lasts</label><select id="so-hours" class="payout-amount"><option value="6">6 hours</option><option value="24">24 hours</option><option value="48" selected>2 days</option><option value="72">3 days</option><option value="168">7 days</option><option value="336">14 days</option></select>
+      <p class="ui-error" role="alert"></p><div class="ui-actions"><button type="button" class="outline-button" data-ui-cancel>Cancel</button><button type="button" class="primary-button" data-ui-ok>Send offer</button></div>`;
+    const values = await uiDialog(html, () => {
+      const amount = Number($("so-amount").value), quantity = Math.round(Number($("so-qty").value)), delivery = $("so-delivery").value;
+      if (!(amount > 0)) { setDialogError("Enter the special price for each."); return undefined; }
+      if (amount > p.price) { setDialogError("The special price cannot be higher than the list price."); return undefined; }
+      if (!(quantity >= 1)) { setDialogError("Enter how many this buyer may buy."); return undefined; }
+      const out = { amount, quantity, delivery, hours: Number($("so-hours").value), product_id: p.id };
+      if (delivery === "fee") { out.delivery_fee = Number($("so-fee").value); if (!(out.delivery_fee > 0)) { setDialogError("Enter the delivery fee."); return undefined; } }
+      return out;
+    });
+    if (!values) return;
+    try { await post(`/api/chat/conversations/${S.activeId}/trader-offer`, values); await syncNow(); toast("Special offer sent."); } catch (error) { toast(error.message); }
+  }
+  document.addEventListener("change", (event) => { if (event.target.id === "so-delivery") $("so-fee-wrap").hidden = event.target.value !== "fee"; });
+
   async function respondOffer(id, action) {
     if (action === "decline" && !(await confirmDanger({ title: "Decline this offer?", message: "The other person will be told.", tone: "warn" }))) return;
     try { await post(`/api/chat/offers/${id}/respond`, { action }); await syncNow(); } catch (error) { toast(error.message); }
@@ -660,7 +692,7 @@
     if ((el = t.closest("[data-suggest]"))) { const i = $("chat-input"); i.value = el.dataset.suggest; autosize(); i.focus(); return; }
     if ((el = t.closest("[data-translate]"))) { translateOne(Number(el.dataset.translate), (S.settings && S.settings.translate_to) || "en"); return; }
     if (t.closest("[data-cancel-reply]")) { const wasEditing = !!S.editing; S.replyTo = null; S.editing = null; if (wasEditing && $("chat-input")) { $("chat-input").value = ""; autosize(); } renderReplyBar(); return; }
-    if (t.closest("#chat-offer-btn")) { offerDialog(null); return; }
+    if (t.closest("#chat-offer-btn")) { (S.active && S.active.my_role === "trader" ? traderOfferDialog() : offerDialog(null)); return; }
     if ((el = t.closest("[data-offer-respond]"))) { respondOffer(Number(el.dataset.offerRespond), el.dataset.action); return; }
     if ((el = t.closest("[data-offer-counter]"))) { offerDialog(Number(el.dataset.offerCounter)); return; }
     if ((el = t.closest("[data-offer-withdraw]"))) { post(`/api/chat/offers/${el.dataset.offerWithdraw}/withdraw`).then(syncNow).catch((e) => toast(e.message)); return; }

@@ -12,7 +12,10 @@
 
 
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#111111">
+  <meta name="theme-color" content="#02122e">
+  <meta property="og:title" content="STECH MART">
+  <meta property="og:description" content="Buy and sell from trusted traders, with secure escrow payments.">
+  <meta property="og:image" content="images/og-image.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="STECH MART">
@@ -51,6 +54,7 @@
   <script src="js/trader-tools.js" defer></script>
   <script src="js/security.js" defer></script>
   <script src="js/pwa.js" defer></script>
+  <script src="js/payment-success.js" defer></script>
   <script src="js/schat-bridge.js" defer></script>
   <script src="js/chat.js" defer></script>
   <script src="js/chat-calls.js" defer></script>
@@ -65,7 +69,7 @@
   <!-- ============================== HEADER ============================== -->
   <header class="site-header">
     <a class="brand" href="#home" data-page-link="home">
-      <span class="brand-mark"><img src="images/Stechlogo.png" alt="S" height="40" width="40" style="border-radius: 50%;"></span>
+      <span class="brand-mark"><img src="images/Stechlogo.png" alt="S" height="40" width="40" style="border-radius: 22%;"></span>
       <span><strong style="color: var(--gold);">STECH MART</strong><small>MULTI TRADER MARKETPLACE</small></span>
     </a>
     <div class="header-actions">
@@ -529,7 +533,6 @@
     <button type="button" class="nav-item is-current" data-page-link="home"><span class="nav-symbol"><img src="/icons/home-icon-circle.png" alt="🏠" height="30" width="30"></span><span>Marketplace</span></button>
     <button type="button" class="nav-item" data-page-link="deals"><span class="nav-symbol"><img src="/icons/fast-finger-icon.png" alt="" height="30" width="30"></span><span>Fast Finger</span></button>
     <button type="button" class="nav-item" data-page-link="cart"><span class="nav-symbol"><img src="/icons/trolley.png" alt="🛒" height="30" width="30"></span><span>Cart</span></button>
-    <button type="button" class="nav-item" data-page-link="notifications" id="nav-notifications" hidden><span class="nav-symbol"><span class="nav-bell" aria-hidden="true">🔔</span><span class="nav-badge" id="nav-notif-count" hidden>0</span></span><span>Alerts</span></button>
     <button type="button" class="nav-item" data-page-link="about"><span class="nav-symbol"><img src="/icons/about-us-icon-circle.png" alt="" height="30" width="30"></span><span>About</span></button>
     <!-- Traders land on the add-item screen from here; the label becomes "My shop" for them -->
     <button type="button" class="nav-item" data-page-link="account"><span class="nav-symbol"><img src="/icons/user.png" alt="👤" height="30" width="30"></span><span id="nav-account-label">Account</span></button>
@@ -541,7 +544,7 @@
     <section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
       <button class="auth-close" type="button" data-close-auth aria-label="Close account window">×</button>
       <div class="auth-brand">
-        <span class="brand-mark"><img src="/images/Stechlogo.png" alt="S" height="40" width="40" style="border-radius: 50%;"></span>
+        <span class="brand-mark"><img src="/images/Stechlogo.png" alt="S" height="40" width="40" style="border-radius: 22%;"></span>
         <span><strong>STECH MART</strong><small>MULTI TRADER MARKETPLACE</small></span>
       </div>
       <p class="eyebrow">WELCOME TO THE MARKETPLACE</p>

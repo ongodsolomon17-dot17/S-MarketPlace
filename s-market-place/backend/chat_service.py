@@ -222,7 +222,8 @@ _MESSAGE_SQL = """
            m.reply_to_id, m.offer_id, m.meta, m.edited_at, m.deleted_at, m.created_at, m.flagged,
            r.body AS r_body, r.kind AS r_kind, r.sender_id AS r_sender, r.deleted_at AS r_deleted,
            o.amount AS o_amount, o.quantity AS o_quantity, o.status AS o_status, o.made_by AS o_made_by, o.expires_at AS o_expires, o.product_id AS o_product,
-           o.created_at AS o_created, (o.expires_at < NOW()) AS o_lapsed, o.buyer_id AS o_buyer, op.name AS o_name, op.price AS o_list
+           o.created_at AS o_created, (o.expires_at < NOW()) AS o_lapsed, o.buyer_id AS o_buyer, op.name AS o_name, op.price AS o_list,
+           COALESCE(o.delivery_fee, op.delivery_fee) AS o_dfee, o.buyer_countered AS o_bc, o.trader_id AS o_trader
     FROM chat_messages m
     LEFT JOIN chat_messages r ON r.id = m.reply_to_id
     LEFT JOIN chat_offers o ON o.id = m.offer_id
@@ -258,7 +259,8 @@ def public_message(row, viewer_id, staff_view=False, show_flags=False):
             status = 'expired'
         out['offer'] = {'id': row['offer_id'], 'amount': float(row['o_amount']), 'quantity': row['o_quantity'], 'status': status,
                         'made_by': row['o_made_by'], 'product_id': row['o_product'], 'expires_at': iso(row['o_expires']),
-                        'buyer_id': row['o_buyer'], 'product_name': row['o_name'], 'list_price': float(row['o_list']) if row['o_list'] is not None else None}
+                        'buyer_id': row['o_buyer'], 'product_name': row['o_name'], 'list_price': float(row['o_list']) if row['o_list'] is not None else None,
+                        'delivery_fee': float(row['o_dfee'] or 0), 'buyer_countered': bool(row['o_bc']), 'trader_id': row['o_trader']}
     if show_flags:
         out['flagged'] = bool(row['flagged'])
     return out

@@ -76,7 +76,7 @@ def settle_trader_subscription_payment(
         (str(transaction_id) if transaction_id is not None else None, payment['id'])
     )
 
-    con.execute(
+    paid_row = con.execute(
         """UPDATE trader_subscriptions
            SET status='active',
                plan=%s,
@@ -93,11 +93,23 @@ def settle_trader_subscription_payment(
                        ELSE INTERVAL '1 year'
                    END,
                updated_at=NOW()
-           WHERE trader_id=%s""",
+           WHERE trader_id=%s
+           RETURNING current_period_ends_at""",
         (payment['plan'], payment['auto_renew'], payment['plan'], payment['trader_id'])
-    )
+    ).fetchone()
+    _tell_payment_received(con, payment['trader_id'], payment['plan'], payment['amount_ngn'], paid_row)
 
     return 'paid'
+
+
+def _tell_payment_received(con, trader_id, plan, amount, row):
+    """Put "payment received" in the trader's notification bar (the app also plays the success animation)."""
+    until = row['current_period_ends_at'].strftime('%B %d, %Y') if row and row['current_period_ends_at'] else ''
+    escrow_service.notify(
+        con, trader_id, 'Subscription payment received',
+        f'We received your {plan} plan payment of NGN {int(amount):,}.' + (f' Your Pro features are active until {until}.' if until else ''),
+        'trader-dashboard'
+    )
 
 def attach_paystack_subscription(con, data):
     """Link Paystack's recurring subscription details to the matching trader."""
@@ -181,6 +193,9 @@ def apply_paystack_invoice_update(con, data):
            RETURNING trader_id""",
         (period_start, period_end, subscription_code)
     ).fetchone()
+    if updated:
+        escrow_service.notify(con, updated['trader_id'], 'Subscription renewed',
+                              'Your subscription renewed automatically and your Pro features stay active.', 'trader-dashboard')
 
     return bool(updated)
 

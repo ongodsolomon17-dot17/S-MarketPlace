@@ -146,7 +146,7 @@ def require_admin(fn=None, *, allow_setup=False):
             ).fetchone()
 
         if not mfa:
-            if not allow_setup:
+            if not allow_setup and not config.local_dev_active():
                 return jsonify(error='Set up your authenticator app first. Admin tools unlock after that.', mfa_setup_required=True), 403
         elif not user.get('_admin_mfa_verified', False):
             return jsonify(

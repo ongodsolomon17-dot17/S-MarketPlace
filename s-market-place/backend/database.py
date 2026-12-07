@@ -406,6 +406,15 @@ SCHEMA = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         responded_at TIMESTAMPTZ)""",
     "CREATE INDEX IF NOT EXISTS idx_chat_offers_conv ON chat_offers(conversation_id, id DESC)",
+    # Offers made by the trader for one buyer: own delivery terms (NULL = use the product's own), and "the buyer may counter only once".
+    "ALTER TABLE chat_offers ADD COLUMN IF NOT EXISTS delivery_fee NUMERIC(12,2) CHECK (delivery_fee IS NULL OR delivery_fee >= 0)",
+    "ALTER TABLE chat_offers ADD COLUMN IF NOT EXISTS buyer_countered BOOLEAN NOT NULL DEFAULT FALSE",
+    # Never two live offers for the same buyer and product: keep the newest, then let the database enforce it.
+    """UPDATE chat_offers o SET status='withdrawn', responded_at=NOW()
+       WHERE o.status IN ('pending','accepted') AND o.order_id IS NULL
+         AND o.id < (SELECT MAX(x.id) FROM chat_offers x WHERE x.buyer_id=o.buyer_id AND x.product_id=o.product_id
+                     AND x.status IN ('pending','accepted') AND x.order_id IS NULL)""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_live_offer ON chat_offers(buyer_id, product_id) WHERE status IN ('pending','accepted') AND order_id IS NULL",
     """CREATE TABLE IF NOT EXISTS chat_messages (
         id BIGSERIAL PRIMARY KEY,
         conversation_id BIGINT NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE,

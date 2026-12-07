@@ -791,13 +791,14 @@ function orderThumbHTML(line) {
 /** The main button for a line: pack it, ship it, or show the delivery QR. */
 function orderPrimaryHTML(line, inSheet) {
   const close = inSheet ? " data-order-sheet-close" : "";
-  if (line.fulfilment_status === "Delivered") return "";
-  if (line.fulfilment_status === "Shipped") {
-    if (line.escrow_status === "held" && !line.scanned) return `<button type="button" class="primary-button" data-delivery-qr="${line.item_id}"${close}>Delivery QR</button>`;
-    return line.scanned && line.escrow_status === "held" ? '<span class="badge badge-paid">Package confirmed</span>' : "";
-  }
+  // The delivery QR is available from "Packed" until the buyer has confirmed the package, even after "Delivered" is set.
+  const waitingForBuyer = line.escrow_status === "held" && !line.scanned;
+  const qr = outline => waitingForBuyer ? `<button type="button" class="${outline ? "outline-button" : "primary-button"}" data-delivery-qr="${line.item_id}"${close}>Delivery QR</button>` : "";
+  if (line.fulfilment_status === "Delivered") return waitingForBuyer ? qr(false) : (line.scanned && line.escrow_status === "held" ? '<span class="badge badge-paid">Package confirmed</span>' : "");
+  if (line.fulfilment_status === "Shipped") return waitingForBuyer ? qr(false) : (line.scanned && line.escrow_status === "held" ? '<span class="badge badge-paid">Package confirmed</span>' : "");
   const packing = line.fulfilment_status !== "Processing";
-  return `<button type="button" class="primary-button${packing ? "" : " is-ship"}" data-order-advance="${line.item_id}" data-next-status="${packing ? "Processing" : "Shipped"}">${packing ? "Mark as packed" : "Mark as shipped"}</button>`;
+  const advance = `<button type="button" class="primary-button${packing ? "" : " is-ship"}" data-order-advance="${line.item_id}" data-next-status="${packing ? "Processing" : "Shipped"}">${packing ? "Mark as packed" : "Mark as shipped"}</button>`;
+  return advance + (packing ? "" : qr(true));
 }
 
 function orderLineHTML(line, fulfilled) {
@@ -820,7 +821,7 @@ function orderLineHTML(line, fulfilled) {
           </div>
         </div>
         <p class="ticket-meta">${place ? `<span>📍 ${escapeHTML(place)}</span>` : ""}<span class="${late ? "late" : ""}">${escapeHTML(paidAgoText(line.paid_at))}</span></p>
-        <div class="ticket-actions">${fulfilled ? "" : orderPrimaryHTML(line, false)}<button type="button" class="icon-action" data-order-message="${line.item_id}" aria-label="Message the buyer" title="Message the buyer">💬</button><button type="button" class="outline-button" data-order-details="${line.item_id}">Details</button></div>
+        <div class="ticket-actions">${orderPrimaryHTML(line, false)}<button type="button" class="icon-action" data-order-message="${line.item_id}" aria-label="Message the buyer" title="Message the buyer">💬</button><button type="button" class="outline-button" data-order-details="${line.item_id}">Details</button></div>
       </article>`;
 }
 

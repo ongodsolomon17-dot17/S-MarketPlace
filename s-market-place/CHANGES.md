@@ -1,3 +1,18 @@
+# Update v9.2
+- **New brand**: your STECH Mart logo is now the favicon, header logo, phone/app icons (including the install icon) and the share image (`images/og-image.png`). Transparent rounded-corner versions were cut from your picture.
+- **Special offers (trader to one buyer)**: in a chat the trader taps the 💰 button and sets price, quantity, delivery (same as product / free / fee) and how long it lasts (6 hours to 14 days). The buyer sees a "Special offer · only for you" card with Buy, Counter (once) and Decline. Checkout uses the offer's price, quantity and delivery; other buyers still see the normal price.
+- **Counter only once**: a buyer can counter an offer once; after that only accept, decline or buy. The trader's delivery terms travel with the negotiation.
+- **No duplicate offers**: only one live offer per buyer and product (a new one replaces the old one, and the database enforces it). Existing duplicates are tidied automatically at start-up.
+
+# Update v9.1 (fixes after your first deploy)
+- Subscription payments (first payment and automatic renewals) now appear in the trader's notification bar.
+- After Paystack returns to the app, a "Payment successful" / "Subscription active" pop-up plays your check-mark animation (transparent background, plays once; plain picture if the phone asks for reduced motion).
+- **Delivery QR**: the trader can generate it from "Packed" through "Shipped" and even after "Delivered", until the buyer has confirmed the package. Nothing else changed.
+- Removed "Chat · make an offer" from the product page (people message the trader from the shop page). "Share in chat" stays.
+- Removed the Alerts button from the bottom bar. Buyers still reach Notifications from the Account screen, and Account shows a small red dot when something is unread.
+- **Local hand-coding without security hurdles**: set `LOCAL_DEV=1` in your local backend environment. It skips the compulsory admin two-step login and prints email codes in the terminal instead of emailing them. It is ignored on Render and for any request that is not from localhost, so it cannot weaken the live site. `preview-mock.js` stays deleted.
+- Email errors from Resend now show the reason in the Render logs.
+
 # Update v9: STECH MART
 
 ## What is new

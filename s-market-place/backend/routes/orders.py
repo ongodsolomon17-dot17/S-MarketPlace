@@ -96,7 +96,7 @@ def checkout():
 
             # Negotiated prices first (locked in id order): each must belong to THIS buyer, be accepted, unexpired and unused.
             for offer_id in sorted(offer_quantities):
-                offer = con.execute("SELECT id, product_id, amount, quantity, (status='accepted' AND expires_at > NOW() AND order_id IS NULL) AS usable "
+                offer = con.execute("SELECT id, product_id, amount, quantity, delivery_fee, (status='accepted' AND expires_at > NOW() AND order_id IS NULL) AS usable "
                                     'FROM chat_offers WHERE id=%s AND buyer_id=%s FOR UPDATE', (offer_id, g.user['id'])).fetchone()
                 if not offer or not offer['usable']:
                     raise CheckoutError('A negotiated price in your cart has expired or was already used. Please remove it or ask the trader again.')
@@ -147,9 +147,13 @@ def checkout():
             # Delivery: each shop charges its highest item fee once, however many of its items are bought.
             # The fee is kept on that shop's first line and is never part of the marketplace commission.
             shop_fee = {}
-            for product_id in product_rows:
+            for product_id in product_quantities:                     # plain lines use the product's own fee
                 row = product_rows[product_id]
                 shop_fee[row['trader_id']] = max(shop_fee.get(row['trader_id'], Decimal('0')), row['delivery_fee'])
+            for offer, _quantity in offer_lines:                       # an offer may carry its own delivery terms (free, or another fee)
+                row = product_rows[offer['product_id']]
+                fee = row['delivery_fee'] if offer['delivery_fee'] is None else offer['delivery_fee']
+                shop_fee[row['trader_id']] = max(shop_fee.get(row['trader_id'], Decimal('0')), fee)
             fee_to_charge = dict(shop_fee)
             total += sum(shop_fee.values(), Decimal('0.00'))
 

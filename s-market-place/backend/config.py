@@ -20,6 +20,18 @@ PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY', '')
 ORDER_HOLD_MINUTES = int(os.environ.get('ORDER_HOLD_MINUTES', '30'))   # how long an unpaid order keeps its stock
 
 #----------------------------------------------------------------- email (Resend)-----------------
+# LOCAL_DEV=1 relaxes two rules for hand-coding on YOUR computer only: the compulsory admin two-step login, and email
+# (codes are printed in the terminal instead of being emailed). It is ignored on Render (Render always sets RENDER) and
+# ignored for any request that does not come from localhost, so it cannot weaken the live site even if set by mistake.
+LOCAL_DEV = os.environ.get('LOCAL_DEV') == '1' and not os.environ.get('RENDER')
+
+
+def local_dev_active():
+    from flask import has_request_context, request
+    return bool(LOCAL_DEV and has_request_context() and request.remote_addr in ('127.0.0.1', '::1')
+                and request.host.split(':')[0] in ('localhost', '127.0.0.1'))
+
+
 RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '')
 RESEND_FROM_EMAIL = os.environ.get('RESEND_FROM_EMAIL', '')
 # ----------------------------------------------------------------- escrow and payouts

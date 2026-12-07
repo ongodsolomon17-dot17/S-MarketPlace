@@ -566,7 +566,7 @@ def _offer_numbers(data, product):
     return amount, quantity, None
 
 
-def _create_offer(con, conv, user, amount, quantity, previous=None):
+def _create_offer(con, conv, user, amount, quantity, previous=None, delivery_fee=None):
     """Insert the offer + its chat message; older pending offers on the same product are closed.
 
     `previous` is the offer being countered: the new one is about the same product and the same two sides.
@@ -574,9 +574,14 @@ def _create_offer(con, conv, user, amount, quantity, previous=None):
     about = previous or conv
     if previous:
         con.execute("UPDATE chat_offers SET status='countered', responded_at=NOW() WHERE id=%s", (previous['id'],))
-    con.execute("UPDATE chat_offers SET status='withdrawn', responded_at=NOW() WHERE conversation_id=%s AND product_id=%s AND status='pending'", (conv['id'], about['product_id']))
-    offer = con.execute("INSERT INTO chat_offers(conversation_id,product_id,buyer_id,trader_id,made_by,amount,quantity,expires_at) VALUES(%s,%s,%s,%s,%s,%s,%s,NOW() + %s * INTERVAL '1 hour') RETURNING id",
-                        (conv['id'], about['product_id'], about['buyer_id'], about['trader_id'], user['id'], amount, quantity, cs.OFFER_HOURS)).fetchone()
+        delivery_fee = previous['delivery_fee']                      # the delivery terms the trader set travel with the negotiation
+    # One live offer per buyer and product: any older pending or unused accepted offer is closed (the database enforces this too).
+    con.execute("UPDATE chat_offers SET status='withdrawn', responded_at=NOW() WHERE buyer_id=%s AND product_id=%s AND status IN ('pending','accepted') AND order_id IS NULL",
+                (about['buyer_id'], about['product_id']))
+    countered_by_buyer = bool(previous and (previous['buyer_countered'] or user['id'] == about['buyer_id']))   # a buyer's answer to an offer is his one counter
+    offer = con.execute("INSERT INTO chat_offers(conversation_id,product_id,buyer_id,trader_id,made_by,amount,quantity,expires_at,delivery_fee,buyer_countered) "
+                        "VALUES(%s,%s,%s,%s,%s,%s,%s,NOW() + %s * INTERVAL '1 hour',%s,%s) RETURNING id",
+                        (conv['id'], about['product_id'], about['buyer_id'], about['trader_id'], user['id'], amount, quantity, cs.OFFER_HOURS, delivery_fee, countered_by_buyer)).fetchone()
     mid = cs.post_message(con, conv['id'], user['id'], 'offer', f'Offer: {_naira(amount)} × {quantity}', offer_id=offer['id'])
     cs.audit(con, user, 'offer_made', conversation_id=conv['id'], message_id=mid, detail={'offer_id': offer['id'], 'amount': float(amount), 'quantity': quantity})
     escrow_service.notify(con, _other_id(conv, user['id']), 'New offer', f'{_naira(amount)} × {quantity}', 'messages')
@@ -628,8 +633,13 @@ def respond_offer(offer_id):
             return guard
         if offer['made_by'] == user['id']:
             return _err('You made this offer. Wait for the other person, or withdraw it.')
-        if offer['status'] != 'pending' or con.execute('SELECT (%s < NOW()) AS lapsed', (offer['expires_at'],)).fetchone()['lapsed']:
+        # A trader's own offer to a buyer is already "accepted" (the buyer can simply buy); the buyer may still decline or counter it.
+        firm_offer = offer['status'] == 'accepted' and offer['made_by'] == offer['trader_id'] and user['id'] == offer['buyer_id'] and offer['order_id'] is None
+        if not (offer['status'] == 'pending' or (firm_offer and action in ('decline', 'counter'))) \
+                or con.execute('SELECT (%s < NOW()) AS lapsed', (offer['expires_at'],)).fetchone()['lapsed']:
             return _err('This offer is no longer open.')
+        if action == 'counter' and user['id'] == offer['buyer_id'] and offer['buyer_countered']:
+            return _err('You can counter only once. You can still accept, decline or buy at the last price.')
         product = con.execute('SELECT id, price, stock, is_active FROM products WHERE id=%s FOR UPDATE', (offer['product_id'],)).fetchone()
         offer_message = con.execute('SELECT id FROM chat_messages WHERE offer_id=%s ORDER BY id LIMIT 1', (offer_id,)).fetchone()
         if action == 'decline':
@@ -658,6 +668,65 @@ def respond_offer(offer_id):
         return jsonify(ok=True, message=cs.fetch_messages(con, conv['id'], user['id'], ids=[mid])[0] if mid else None)
 
 
+@bp.post('/api/chat/conversations/<int:conversation_id>/trader-offer')
+@require_login
+def make_trader_offer(conversation_id):
+    """The TRADER prices a product for this one buyer: price, quantity, delivery and how long it lasts. It is firm: the buyer can buy straight away."""
+    user, data = g.user, _body()
+    if too_many_requests('chat-trader-offer', 40, 3600):
+        return _err(TOO_MANY_MESSAGE, 429)
+    with db() as con:
+        conv, _m = _load(con, conversation_id, user['id'])
+        if not conv:
+            return _err('Conversation not found.', 404)
+        if conv['kind'] != 'direct' or conv['trader_id'] != user['id']:
+            return _err('Only the trader can make this kind of offer, in a chat with a buyer.', 403)
+        guard = _sending_guard(con, user, conv)
+        if guard:
+            return guard
+        try:
+            product_id = int(data.get('product_id') or conv['product_id'] or 0)
+            hours = int(data.get('hours') or 48)
+        except (TypeError, ValueError):
+            return _err('Choose a product and a time frame.')
+        if not 1 <= hours <= 24 * 14:
+            return _err('Choose a time frame from 1 hour to 14 days.')
+        product = con.execute('SELECT id, trader_id, price, stock, is_active, delivery_fee FROM products WHERE id=%s FOR UPDATE', (product_id,)).fetchone()
+        if not product or product['trader_id'] != user['id'] or not product['is_active'] or product['stock'] < 1:
+            return _err('Pick one of your own products that is in stock.')
+        try:
+            amount = Decimal(str(data.get('amount'))).quantize(Decimal('0.01'))
+            quantity = int(data.get('quantity') or 1)
+        except (InvalidOperation, TypeError, ValueError):
+            return _err('Enter a valid price and quantity.')
+        if quantity < 1 or quantity > min(100, product['stock']):
+            return _err(f"Quantity can be 1 to {min(100, product['stock'])}.")
+        if amount <= 0 or amount > product['price']:
+            return _err('The special price cannot be higher than the listed price.')
+        mode = str(data.get('delivery', 'default'))
+        if mode == 'free':
+            fee = Decimal('0.00')
+        elif mode == 'fee':
+            try:
+                fee = Decimal(str(data.get('delivery_fee'))).quantize(Decimal('0.01'))
+            except (InvalidOperation, TypeError, ValueError):
+                return _err('Enter the delivery fee.')
+            if fee <= 0 or fee > 1000000:
+                return _err('The delivery fee must be more than 0 and at most 1,000,000.')
+        else:
+            fee = None                                                   # keep the product's own delivery setting
+        con.execute("UPDATE chat_offers SET status='withdrawn', responded_at=NOW() WHERE buyer_id=%s AND product_id=%s AND status IN ('pending','accepted') AND order_id IS NULL",
+                    (conv['buyer_id'], product['id']))
+        offer = con.execute("INSERT INTO chat_offers(conversation_id,product_id,buyer_id,trader_id,made_by,amount,quantity,status,expires_at,delivery_fee) "
+                            "VALUES(%s,%s,%s,%s,%s,%s,%s,'accepted',NOW() + %s * INTERVAL '1 hour',%s) RETURNING id",
+                            (conv['id'], product['id'], conv['buyer_id'], user['id'], user['id'], amount, quantity, hours, fee)).fetchone()
+        mid = cs.post_message(con, conv['id'], user['id'], 'offer', f'Special offer: {_naira(amount)} × {quantity}', offer_id=offer['id'])
+        cs.audit(con, user, 'trader_offer_made', conversation_id=conv['id'], message_id=mid,
+                 detail={'offer_id': offer['id'], 'amount': float(amount), 'quantity': quantity, 'hours': hours})
+        escrow_service.notify(con, conv['buyer_id'], 'A special offer for you', f'{_naira(amount)} × {quantity}. Open the chat to buy it.', 'messages')
+        return jsonify(message=cs.fetch_messages(con, conversation_id, user['id'], ids=[mid])[0])
+
+
 @bp.post('/api/chat/offers/<int:offer_id>/withdraw')
 @require_login
 def withdraw_offer(offer_id):
@@ -680,10 +749,10 @@ def withdraw_offer(offer_id):
 def my_usable_offers():
     """Accepted offers the buyer can still check out with (used by the cart)."""
     with db() as con:
-        rows = con.execute("""SELECT o.id, o.product_id, o.amount, o.quantity, o.expires_at, p.name, p.image, p.price, p.trader_id, p.delivery_fee FROM chat_offers o JOIN products p ON p.id=o.product_id
+        rows = con.execute("""SELECT o.id, o.product_id, o.amount, o.quantity, o.expires_at, p.name, p.image, p.price, p.trader_id, COALESCE(o.delivery_fee, p.delivery_fee) AS delivery_fee, o.made_by FROM chat_offers o JOIN products p ON p.id=o.product_id
                               WHERE o.buyer_id=%s AND o.status='accepted' AND o.expires_at > NOW() AND o.order_id IS NULL ORDER BY o.id DESC""", (g.user['id'],)).fetchall()
     return jsonify(offers=[{'id': r['id'], 'product_id': r['product_id'], 'name': r['name'], 'image': r['image'], 'amount': float(r['amount']), 'list_price': float(r['price']),
-                            'quantity': r['quantity'], 'expires_at': iso(r['expires_at']), 'trader_id': r['trader_id'], 'delivery_fee': float(r['delivery_fee'])} for r in rows])
+                            'quantity': r['quantity'], 'expires_at': iso(r['expires_at']), 'trader_id': r['trader_id'], 'delivery_fee': float(r['delivery_fee']), 'only_for_you': r['made_by'] == r['trader_id']} for r in rows])
 
 
 # ----------------------------------------------------------------------------- block / report

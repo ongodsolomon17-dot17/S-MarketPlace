@@ -109,6 +109,7 @@ async function confirmPayment(reference) {
       body: JSON.stringify({ reference })
     });
     showToast(result.message);
+    if (result.paid) showPaymentSuccess("Payment successful", "Thank you! Your payment is received and the trader has been told to prepare your order.");
   } catch (error) {
     showToast(error.message);
   }
@@ -139,6 +140,7 @@ async function confirmTraderSubscriptionPayment(reference) {
     if (result.paid) {
       try { sessionStorage.removeItem("smpPendingSubscriptionReference"); } catch (_) { /* ignore */ }
       closeTraderSubscriptionModal();
+      showPaymentSuccess("Subscription active", "Your payment is received and your Pro features are active. A receipt is in your notifications.");
     }
 
     showToast(result.message);

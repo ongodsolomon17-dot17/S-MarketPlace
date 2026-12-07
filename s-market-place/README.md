@@ -112,3 +112,13 @@ python -m http.server 8000                              # site on http://localho
 - Automatic bank payouts and automatic refunds (today you send payouts and refund buyers yourself; Paystack Transfers/Refunds could automate both), password reset / email verification, order emails, reviews, admin moderation, real URL routing (the browser Back button leaves the site; use the in-page Back button).
 - The login token is kept in browser local storage; rate limits and the feed cache live in memory per server process.
 - Render's free plan sleeps when idle, so the first request after a quiet period can take up to a minute.
+
+
+## Email (Resend) settings
+- `RESEND_API_KEY`: your Resend key.
+- `RESEND_FROM_EMAIL`: the sender. While testing without your own domain use `STECH MART <onboarding@resend.dev>`; Resend then only delivers to the email address you signed up to Resend with.
+  When your domain is verified in Resend (DNS records) use `STECH MART <no-reply@yourdomain.com>`. Only this variable changes; no code change is needed.
+
+## Working on your own computer
+Run the backend locally with `LOCAL_DEV=1` (plus your usual variables and `FRONTEND_ORIGIN=http://127.0.0.1:5500`, or the address your local server uses),
+and open the frontend from `localhost` or `127.0.0.1`: `config.js` then talks to `http://127.0.0.1:5000` automatically.
