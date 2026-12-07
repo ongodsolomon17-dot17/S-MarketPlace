@@ -200,3 +200,72 @@ body .account-tile:hover { transform: translateY(-2px); }
 /* special offer card in chat */
 .cm-offer-special{border-left:3px solid #d4a437;padding-left:.55rem}
 .cm-offer-list s{opacity:.7}
+
+/* ---- v9.3: paging, search, grouping ---- */
+.load-more { display: block; width: 100%; margin: 14px 0; }
+.orders-search { display: flex; gap: 8px; margin: 0 0 12px; }
+.orders-search input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--tl-line, #ddd); border-radius: 10px; font: inherit; }
+.order-group { border: 1px dashed var(--tl-line, #d8d8d8); border-radius: 14px; padding: 8px; margin: 0 0 12px; display: grid; gap: 8px; }
+.order-group-head { margin: 2px 4px 0; font-size: .85rem; font-weight: 600; opacity: .75; }
+.cart-group { margin: 0 0 14px; }
+.cart-group-head { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 6px; padding: 0 2px; font-size: .9rem; }
+.cart-group-head span { opacity: .7; }
+.chat-row-pic { position: relative; flex: none; display: block; }
+.chat-row-thumb { position: absolute; right: -6px; bottom: -6px; width: 22px; height: 22px; border-radius: 6px; object-fit: cover; border: 2px solid var(--surface, #fff); }
+.chat-tabs { overflow-x: auto; scrollbar-width: none; }
+.chat-tabs button { white-space: nowrap; }
+.review-reply { margin: 8px 0 0; padding: 8px 10px; border-left: 3px solid var(--tl-line,#ccc); background: rgba(127,127,127,.08); border-radius: 6px; font-size: .9rem; } .review-reply p { margin: 2px 0 0; }
+
+/* ---- v9.3: exports, bulk tools, statistics, saved addresses ---- */
+.export-row { margin: 8px 0 12px; display: flex; justify-content: flex-end; }
+.bulk-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; margin: 0 0 10px; border: 1px solid var(--tl-line, #ddd); border-radius: 12px; background: var(--surface, #fff); }
+.bulk-bar[hidden] { display: none; }
+.bulk-bar .outline-button, .bulk-bar .text-button { padding: 6px 10px; }
+.bulk-all { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: .9rem; }
+.bulk-check { flex: none; width: 20px; height: 20px; margin-right: 4px; }
+.stats-range { display: flex; gap: 8px; margin: 0 0 10px; }
+.stats-total { margin: 0 0 8px; }
+.stat-bars { display: flex; align-items: flex-end; gap: 2px; height: 90px; padding: 4px 0; border-bottom: 1px solid var(--tl-line, #ddd); }
+.stat-bar { flex: 1; min-width: 2px; background: var(--accent, #2f6fed); border-radius: 2px 2px 0 0; }
+.stats-top { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.stats-top li { display: flex; justify-content: space-between; gap: 10px; font-size: .9rem; }
+.saved-address { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--tl-line, #e5e5e5); font-size: .9rem; flex-wrap: wrap; }
+.check-row { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; font-size: .92rem; }
+.check-row input { margin-top: 3px; }
+.assign-row { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: .9rem; }
+.report-link { margin: 8px 0 0; }
+
+/* ---- v9.3: skeletons, empty states, tabs on phones ---- */
+.skeleton-list { display: grid; gap: 12px; }
+.skeleton-card { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--tl-line, #e3e3e3); border-radius: 14px; }
+.skeleton-line { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, rgba(127,127,127,.15) 25%, rgba(127,127,127,.28) 37%, rgba(127,127,127,.15) 63%); background-size: 400% 100%; animation: skeleton-shimmer 1.4s ease infinite; }
+.skeleton-line.w60 { width: 60%; } .skeleton-line.w90 { width: 90%; } .skeleton-line.w40 { width: 40%; }
+@keyframes skeleton-shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-line { animation: none; } }
+.empty-state.compact { padding: 20px 12px; text-align: center; }
+.empty-state.compact h3 { margin: 0 0 6px; }
+.empty-state.compact p { margin: 0 0 12px; opacity: .8; }
+
+@media (max-width: 640px) {
+  /* My orders and trader order tabs: one scrolling row, count under the label so four tabs never squeeze together */
+  .order-tabs { display: flex !important; flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding-bottom: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .order-tabs::-webkit-scrollbar { display: none; }
+  .order-tab { flex: 0 0 auto; display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 84px; padding: 8px 12px; line-height: 1.2; white-space: nowrap; }
+  .order-tab .order-tab-count { margin: 0; }
+  /* admin tabs: a soft fade on the right edge tells people there is more to scroll to */
+  .admin-tabs { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); padding-right: 24px; }
+  .admin-tabs::-webkit-scrollbar { display: none; }
+  .admin-tabs button { flex: 0 0 auto; white-space: nowrap; }
+}
+.orders-toolbar { width: 100%; min-width: 0; } .orders-toolbar .order-tabs { margin-top: 4px; }
+#orders-tabs .orders-toolbar .order-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; scrollbar-width: none; }
+#orders-tabs .orders-toolbar .order-tabs::-webkit-scrollbar { display: none; }
+#orders-tabs .orders-toolbar .order-tab { flex: 0 0 auto; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 84px; padding: 8px 14px; font-size: .85rem; line-height: 1.2; white-space: nowrap; }
+#orders-tabs .orders-toolbar .orders-search button { flex: 0 0 auto; padding: 10px 14px; font-size: .9rem; }
+#orders-tabs .orders-toolbar .orders-search input { min-width: 0; }
+body.trader-layout .listed-product:has(.bulk-check) { grid-template-columns: 22px 54px minmax(0, 1fr) auto; }
+.listed-product .bulk-check { margin: 0; }
+.bulk-bar { background: var(--ui-surface, var(--tl-surface, #101a33)); border-color: var(--ui-border, var(--tl-line, #2a3558)); color: inherit; }
+.bulk-bar strong { color: inherit; }
+.stats-range .order-tab { padding: 8px 16px; min-height: 36px; display: inline-flex; align-items: center; }
+.stats-range .order-tab[aria-pressed="true"] { background: var(--accent, #2f6fed); color: #fff; }

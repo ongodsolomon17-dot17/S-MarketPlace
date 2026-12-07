@@ -111,7 +111,8 @@ python -m http.server 8000                              # site on http://localho
 - Paying traders out automatically (all money lands in your one Paystack account; Paystack split payments could automate it).
 - Automatic bank payouts and automatic refunds (today you send payouts and refund buyers yourself; Paystack Transfers/Refunds could automate both), password reset / email verification, order emails, reviews, admin moderation, real URL routing (the browser Back button leaves the site; use the in-page Back button).
 - The login token is kept in browser local storage; rate limits and the feed cache live in memory per server process.
-- Render's free plan sleeps when idle, so the first request after a quiet period can take up to a minute.
+- Render's free plan sleeps when idle, so the first request after a quiet period can take up to a minute. To keep it awake, add a free monitor (UptimeRobot or cron-job.org) that opens `https://YOUR-API.onrender.com/api/health` every 10 minutes (use any cheap public API URL if you have no health route).
+- Money is released automatically `AUTO_RELEASE_DAYS` (default 7) days after an item is marked Delivered; buyer and trader get a reminder 2 days before. Set it to 0 to switch this off.
 
 
 ## Email (Resend) settings

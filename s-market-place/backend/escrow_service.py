@@ -87,21 +87,55 @@ def refund_item(con, item_id):
     """The admin sided with the buyer: the trader is NOT paid for this line. Returns True if it changed."""
     line = con.execute(
         "UPDATE order_items SET escrow_status='refunded' WHERE id=%s AND escrow_status='disputed' "
-        "RETURNING trader_id, product_name, order_id", (item_id,)).fetchone()
+        "RETURNING trader_id, product_name, order_id, delivery_fee", (item_id,)).fetchone()
     if not line:
         return False
+    # Delivery-fee rule: the fee belongs to the shop for as long as the shop still has another line in this order
+    # that is not refunded. It then moves to that line. Only when every line of the shop is refunded does the
+    # buyer get the delivery fee back too (it stays on the last refunded line, see refund_due()).
+    if line['delivery_fee'] and line['delivery_fee'] > 0:
+        other = con.execute(
+            """SELECT id FROM order_items WHERE order_id=%s AND trader_id=%s AND id<>%s AND escrow_status<>'refunded'
+               ORDER BY id LIMIT 1 FOR UPDATE""", (line['order_id'], line['trader_id'], item_id)).fetchone()
+        if other:
+            con.execute('UPDATE order_items SET delivery_fee=0, seller_amount=GREATEST(seller_amount - %s, 0) WHERE id=%s', (line['delivery_fee'], item_id))
+            con.execute('UPDATE order_items SET delivery_fee=delivery_fee + %s, seller_amount=seller_amount + %s WHERE id=%s',
+                        (line['delivery_fee'], line['delivery_fee'], other['id']))
     notify(con, line['trader_id'], 'Dispute resolved: buyer refunded',
            f"The dispute for {line['product_name']} (order #{line['order_id']}) was decided in the buyer's favour.", 'trader-dashboard')
     chat_service.safe_order_event(con, item_id, 'The dispute was decided in the buyer\'s favour. The buyer is refunded.')
     return True
 
 
+def refund_due(con, item_id):
+    """What the buyer should be refunded for a refunded line: the goods, plus the delivery fee only when
+    no other line of that shop in the order is still being paid."""
+    row = con.execute('SELECT unit_price * quantity + delivery_fee AS due FROM order_items WHERE id=%s', (item_id,)).fetchone()
+    return row['due'] if row else Decimal('0')
+
+
 def auto_release(con):
-    """Optional safety net (AUTO_RELEASE_DAYS): pay traders for items marked Delivered long ago and never disputed."""
+    """Safety net (AUTO_RELEASE_DAYS): pay traders for items marked Delivered long ago and never disputed.
+    A few days before that, buyer and trader both get a reminder so nobody is surprised."""
     if config.AUTO_RELEASE_DAYS <= 0:
         return 0
+    days = int(config.AUTO_RELEASE_DAYS)
+    warn = max(1, min(int(config.AUTO_RELEASE_WARN_DAYS), days - 1)) if days > 1 else 0
+    if warn:
+        soon = con.execute(
+            f"""SELECT oi.id, oi.trader_id, o.buyer_id, oi.product_name FROM order_items oi JOIN orders o ON o.id = oi.order_id
+                WHERE oi.escrow_status='held' AND oi.release_warned_at IS NULL
+                  AND oi.delivered_at < NOW() - INTERVAL '{warn} days' AND oi.delivered_at >= NOW() - INTERVAL '{days} days'
+                ORDER BY oi.id LIMIT 100 FOR UPDATE OF oi SKIP LOCKED""").fetchall()
+        for line in soon:
+            left = days - warn
+            notify(con, line['buyer_id'], 'Confirm your delivery',
+                   f"{line['product_name']}: payment goes to the seller in {left} day(s) unless you confirm it or raise a dispute.", 'orders')
+            notify(con, line['trader_id'], 'Payment release coming up',
+                   f"{line['product_name']} will be released to you automatically in {left} day(s) if there is no dispute.", 'orders')
+            con.execute('UPDATE order_items SET release_warned_at = NOW() WHERE id = %s', (line['id'],))
     due = con.execute(
-        f"""SELECT id FROM order_items WHERE escrow_status='held' AND delivered_at < NOW() - INTERVAL '{int(config.AUTO_RELEASE_DAYS)} days'
+        f"""SELECT id FROM order_items WHERE escrow_status='held' AND delivered_at < NOW() - INTERVAL '{days} days'
             ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED""").fetchall()
     return sum(1 for line in due if release_item(con, line['id']))
 

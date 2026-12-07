@@ -16,6 +16,7 @@ import subscription_service
 
 _last_run = 0.0
 _last_purge = 0.0
+_last_prune = 0.0
 _cleanup_lock = threading.Lock()      # makes sure only one Cloudinary clean-up runs at a time
 
 
@@ -28,7 +29,7 @@ def run_periodically(force=False, background=True):
 
     background=False runs the Cloudinary clean-up right here (used by the tests).
     """
-    global _last_run, _last_purge
+    global _last_run, _last_purge, _last_prune
     now = time.monotonic()
     if not force and now - _last_run < 60:
         return
@@ -43,6 +44,9 @@ def run_periodically(force=False, background=True):
             if now - _last_purge > 3600:
                 _last_purge = now
                 feed.purge_old_interactions(con)
+            if now - _last_prune > 86400 or _last_prune == 0.0:
+                _last_prune = now
+                prune_old_records(con)
             pictures_waiting = con.execute('SELECT 1 FROM image_cleanup LIMIT 1').fetchone() is not None
         
         subscription_service.send_pending_subscription_notice_emails(
@@ -52,6 +56,19 @@ def run_periodically(force=False, background=True):
             run_image_cleanup(current_app._get_current_object(), background)
     except Exception:    # noqa: BLE001 - housekeeping must never break a customer's request
         current_app.logger.exception('Maintenance failed')
+
+
+def prune_old_records(con):
+    """Once a day: drop records nobody needs any more so tables stay small as the shop grows."""
+    stale = con.execute("""SELECT d.id, oi.product_name, oi.order_id FROM disputes d JOIN order_items oi ON oi.id = d.order_item_id
+                           WHERE d.status='open' AND d.reminded_at IS NULL AND d.created_at < NOW() - INTERVAL '2 days' LIMIT 50""").fetchall()
+    for d in stale:        # nudge the admins once about a dispute that has waited 2 days
+        escrow_service.notify_admins(con, 'Dispute waiting 2 days', f"{d['product_name']} (order #{d['order_id']}) still needs a decision.", 'admin')
+        con.execute('UPDATE disputes SET reminded_at = NOW() WHERE id = %s', (d['id'],))
+    con.execute("DELETE FROM notifications WHERE created_at < NOW() - INTERVAL '90 days'")
+    con.execute("DELETE FROM security_log WHERE created_at < NOW() - INTERVAL '180 days'")
+    con.execute("DELETE FROM security_codes WHERE expires_at < NOW() - INTERVAL '1 day' OR used_at < NOW() - INTERVAL '1 day'")
+    con.execute("DELETE FROM rate_limits WHERE window_start < NOW() - INTERVAL '1 day'")
 
 
 def run_image_cleanup(app, background=True):

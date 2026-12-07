@@ -53,6 +53,7 @@
   <script src="js/settings-fold.js" defer></script>
   <script src="js/trader-tools.js" defer></script>
   <script src="js/security.js" defer></script>
+  <script src="js/extras.js" defer></script>
   <script src="js/pwa.js" defer></script>
   <script src="js/payment-success.js" defer></script>
   <script src="js/schat-bridge.js" defer></script>
@@ -274,6 +275,7 @@
 
         <section class="finance-payouts-card" aria-labelledby="payout-history-title">
           <div class="finance-section-heading"><div><p class="eyebrow">PAYOUTS</p><h2 id="payout-history-title">Payout activity</h2><p>Follow recent requests and transfers to your bank.</p></div></div>
+          <div class="export-row"><button type="button" class="outline-button" data-export="payouts">⬇ Export payouts (CSV)</button></div>
           <div id="payout-history"></div>
         </section>
       </section>
@@ -286,6 +288,11 @@
         <h3 class="tl-surface-head" id="management-notifications-title">Latest notifications <span class="notif-badge" hidden></span></h3>
         <div data-notification-list></div>
         <div class="tl-link-row"><button class="text-button" type="button" data-page-link="trader-notifications">View all notifications</button></div>
+      </section>
+      <section class="panel-list tl-surface" id="shop-stats-panel" aria-labelledby="shop-stats-title">
+        <h3 class="tl-surface-head" id="shop-stats-title">Shop statistics</h3>
+        <div class="stats-range" role="group" aria-label="Period"><button type="button" class="order-tab" data-stats-days="7" aria-pressed="false">7 days</button><button type="button" class="order-tab" data-stats-days="30" aria-pressed="true">30 days</button><button type="button" class="order-tab" data-stats-days="90" aria-pressed="false">90 days</button></div>
+        <div id="shop-stats-body"><p class="muted">Loading…</p></div>
       </section>
       <h3 class="more-group-title">Products</h3>
       <button type="button" class="more-category products-link" data-page-link="trader-products">
@@ -358,6 +365,16 @@
             <div class="sort-menu" role="menu" hidden><button type="button" role="menuitem" data-list-sort-value="newest" class="is-active">Newest first</button><button type="button" role="menuitem" data-list-sort-value="oldest">Oldest first</button><button type="button" role="menuitem" data-list-sort-value="name">Name A–Z</button><button type="button" role="menuitem" data-list-sort-value="price-high">Price: high to low</button><button type="button" role="menuitem" data-list-sort-value="price-low">Price: low to high</button><button type="button" role="menuitem" data-list-sort-value="stock-low">Lowest stock first</button></div></div>
         </div>
         <p class="list-count muted" data-list-count aria-live="polite"></p>
+        <div class="bulk-bar" id="bulk-bar" hidden>
+          <strong><span id="bulk-count">0</span> selected</strong>
+          <button type="button" class="outline-button" data-bulk="hide">Hide</button>
+          <button type="button" class="outline-button" data-bulk="show">Show</button>
+          <button type="button" class="outline-button" data-bulk="restock">Set stock</button>
+          <button type="button" class="outline-button" data-bulk="price">Set price</button>
+          <button type="button" class="outline-button" data-bulk="duplicate">Duplicate</button>
+          <button type="button" class="text-button" data-bulk="clear">Clear</button>
+        </div>
+        <label class="bulk-all"><input type="checkbox" id="bulk-select-all"> Select all shown</label>
         <div id="trader-management-products"><p class="muted">Loading your products…</p></div>
       </section>
       <section class="panel-list management-panel" id="deleted-panel" hidden aria-labelledby="deleted-title">
@@ -378,6 +395,7 @@
             <div class="sort-menu" role="menu" hidden><button type="button" role="menuitem" data-list-sort-value="newest" class="is-active">Newest first</button><button type="button" role="menuitem" data-list-sort-value="oldest">Oldest first</button><button type="button" role="menuitem" data-list-sort-value="product">Product A–Z</button><button type="button" role="menuitem" data-list-sort-value="amount-high">Amount: high to low</button><button type="button" role="menuitem" data-list-sort-value="amount-low">Amount: low to high</button></div></div>
         </div>
         <p class="list-count muted" data-list-count aria-live="polite"></p>
+        <div class="export-row"><button type="button" class="outline-button" data-export="trader-orders">⬇ Export orders (CSV)</button></div>
         <div id="trader-orders"><p class="muted">Loading orders…</p></div>
       </section>
     </section>
@@ -405,6 +423,7 @@
         <p>Track payment and delivery for everything you have ordered.</p>
       </section>
       <div id="orders-tabs"></div>
+      <div class="export-row"><button type="button" class="outline-button" data-export="buyer-orders">⬇ Export my orders (CSV)</button></div>
       <div id="orders-content" class="orders-content"></div>
     </section>
 

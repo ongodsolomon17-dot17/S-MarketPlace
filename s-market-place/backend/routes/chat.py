@@ -245,15 +245,34 @@ def open_support():
 @bp.get('/api/chat/conversations')
 @require_login
 def list_conversations():
-    user, only_unread = g.user, request.args.get('filter') == 'unread'
+    """The signed-in person's chats, newest first. ?filter=unread | reply (waiting for my answer),
+    ?before=<last_message_id of the last row> for the next page, ?limit=N (default 40)."""
+    user = g.user
+    mode = request.args.get('filter', 'all')
+    limit = int_arg('limit', 40, 1, 100)
+    before = int_arg('before', 0, 0, 2**62)
     with db() as con:
         cs.touch_presence(con, user['id'])
-        rows = con.execute(
-            """SELECT c.* FROM chat_conversations c JOIN chat_members cm ON cm.conversation_id=c.id AND cm.user_id=%s
-               WHERE c.last_message_id IS NOT NULL AND c.last_message_id > cm.hidden_before_id ORDER BY c.last_message_at DESC LIMIT 100""", (user['id'],)).fetchall()
         unread = cs.unread_by_conversation(con, user['id'])
-        items = [_summary(con, r, user, unread.get(r['id'], 0)) for r in rows if not only_unread or unread.get(r['id'])]
-    return jsonify(conversations=items, unread_total=sum(unread.values()))
+        sql = """SELECT c.*, lm.sender_id AS last_sender_id, lm.kind AS last_kind, lm.is_staff AS last_is_staff
+                 FROM chat_conversations c JOIN chat_members cm ON cm.conversation_id=c.id AND cm.user_id=%s
+                 LEFT JOIN chat_messages lm ON lm.id = c.last_message_id
+                 WHERE c.last_message_id IS NOT NULL AND c.last_message_id > cm.hidden_before_id"""
+        args = [user['id']]
+        if before:
+            sql += ' AND c.last_message_id < %s'; args.append(before)
+        if mode == 'unread':
+            ids = [k for k, v in unread.items() if v]
+            sql += ' AND c.id = ANY(%s)'; args.append(ids)
+        elif mode == 'reply':       # the other person spoke last and I have not answered yet
+            sql += " AND c.kind <> 'support' AND lm.kind IN ('text','image','voice','offer') AND lm.sender_id IS NOT NULL AND lm.sender_id <> %s"
+            args.append(user['id'])
+        rows = con.execute(sql + ' ORDER BY c.last_message_id DESC LIMIT %s', args + [limit]).fetchall()
+        items = [_summary(con, r, user, unread.get(r['id'], 0)) for r in rows]
+        for item, row in zip(items, rows):
+            item['needs_reply'] = bool(row['last_sender_id'] and row['last_sender_id'] != user['id'] and row['last_kind'] in ('text', 'image', 'voice', 'offer') and row['kind'] != 'support')
+            item['last_message_id'] = row['last_message_id']
+    return jsonify(conversations=items, unread_total=sum(unread.values()), has_more=len(rows) == limit)
 
 
 @bp.get('/api/chat/conversations/<int:conversation_id>')

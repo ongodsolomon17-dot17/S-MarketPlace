@@ -299,7 +299,9 @@ function productDetailHTML(product) {
         <button class="primary-button" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : "Sold out"}</button>
         <button class="outline-button" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">Visit shop →</button>
         <button class="outline-button" type="button" data-share-product="${Number(product.id)}">💬 Share in chat</button>
+        ${available ? "" : `<button class="outline-button" type="button" data-notify-me="${Number(product.id)}">🔔 Tell me when it is back</button>`}
       </div>
+      <p class="report-link"><button class="text-button" type="button" data-report-product="${Number(product.id)}">⚑ Report this product</button></p>
       <div class="product-social is-detail">${likeButtonHTML(product)}${shareButtonHTML(product)}</div>
     </div>`;
 }

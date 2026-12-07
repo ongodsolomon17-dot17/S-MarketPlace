@@ -61,7 +61,7 @@ async function fetchDealsByIds(ids) {
 async function getCartSummary() {
   const cart = getGuestCart();
   const keys = Object.keys(cart);
-  if (!keys.length) return { items: [], count: 0, subtotal: 0, delivery: 0, total: 0, endedDeals: 0 };
+  if (!keys.length) return { items: [], count: 0, subtotal: 0, delivery: 0, total: 0, endedDeals: 0, endedOffers: 0, shopFee: {} };
 
   const productIds = keys.filter(key => !isDealKey(key) && !isOfferKey(key));
   const dealIds = keys.filter(isDealKey).map(key => key.slice(DEAL_PREFIX.length));
@@ -72,6 +72,7 @@ async function getCartSummary() {
   let subtotal = 0;
   let changed = false;
   let endedDeals = 0;
+  let endedOffers = 0;
 
   // --- products
   for (const product of products) {
@@ -123,7 +124,7 @@ async function getCartSummary() {
     for (const key of offerKeys) {
       if (offers === null) { found.add(key); continue; }
       const offer = offers.find(o => OFFER_PREFIX + o.id === key);
-      if (!offer) continue;                                           // expired, used or not yours: removed below
+      if (!offer) { endedOffers += 1; continue; }                     // expired, used or not yours: removed below
       found.add(key);
       const quantity = Math.min(Number(cart[key]), offer.quantity);
       if (quantity !== Number(cart[key])) { cart[key] = quantity; changed = true; }
@@ -148,7 +149,7 @@ async function getCartSummary() {
   const shopFee = {};
   for (const item of items) if (item.shop && item.fee > 0) shopFee[item.shop] = Math.max(shopFee[item.shop] || 0, item.fee);
   const delivery = Object.values(shopFee).reduce((a, b) => a + b, 0);
-  return { items, count: items.reduce((total, item) => total + item.quantity, 0), subtotal, delivery, total: subtotal + delivery, endedDeals };
+  return { items, count: items.reduce((total, item) => total + item.quantity, 0), subtotal, delivery, total: subtotal + delivery, endedDeals, endedOffers, shopFee };
 }
 
 /** Update the little number on the cart icon in the header. */
@@ -234,18 +235,19 @@ async function removeCartItem(key) {
 /** Draw the cart screen: each line, the subtotal and the checkout button. */
 async function renderCart() {
   const target = document.getElementById("cart-content");
-  target.innerHTML = '<p class="muted">Loading your cart…</p>';
+  target.innerHTML = skeletonHTML(2);
   try {
     const cart = await getCartSummary();
     updateCartCount(cart.count);
     if (cart.endedDeals) showToast("A Fast Finger deal in your cart ended or sold out, so it was removed.");
+    else if (cart.endedOffers) showToast("A special price in your cart expired or was already used, so it was removed.");
     if (!cart.items.length) {
       target.innerHTML = `<div class="empty-state"><h2>Your cart is empty.</h2>
         <p>Browse the marketplace and add the items you love. No account is needed yet.</p>
         <button class="primary-button" type="button" data-page-link="home">Browse products</button></div>`;
       return;
     }
-    const rows = cart.items.map(item => `
+    const rowHTML = item => `
       <article class="cart-row">
         ${item.image
           ? `<img src="${escapeHTML(imageURL(item.image))}" alt="${escapeHTML(item.name)}" loading="lazy" data-hide-broken>`
@@ -263,7 +265,22 @@ async function renderCart() {
           </div>
         </div>
         <strong class="cart-line-total">${formatPrice(item.line_total)}</strong>
-      </article>`).join("");
+      </article>`;
+    // group by shop: each shop shows its own delivery fee (charged once per shop)
+    const groups = new Map();
+    const shopNames = {};
+    cart.items.forEach(item => { if (item.shop && item.kind === "product") shopNames[item.shop] = item.store_name; });
+    cart.items.forEach(item => {
+      const id = item.kind === "deal" ? "deals" : item.shop || "other";
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(item);
+    });
+    const rows = [...groups.entries()].map(([id, list]) => {
+      const name = id === "deals" ? "⚡ Fast Finger deals" : shopNames[id] || list[0].store_name || "Trader";
+      const fee = id === "deals" || !cart.shopFee ? 0 : cart.shopFee[id] || 0;
+      const head = id === "deals" ? "" : `<p class="cart-group-head"><strong>${escapeHTML(name)}</strong><span>${fee > 0 ? "Delivery " + formatPrice(fee) : "Free delivery"}</span></p>`;
+      return `<section class="cart-group">${head || `<p class="cart-group-head"><strong>${name}</strong></p>`}${list.map(rowHTML).join("")}</section>`;
+    }).join("");
     target.innerHTML = `<div class="cart-list">${rows}</div>
       <div class="cart-summary"><span>Subtotal <strong>${formatPrice(cart.subtotal)}</strong>
           <small class="cart-delivery-line">Delivery <strong>${cart.delivery > 0 ? formatPrice(cart.delivery) : "Free"}</strong> · Total <strong>${formatPrice(cart.total)}</strong></small></span>

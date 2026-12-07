@@ -510,9 +510,55 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS category_tab_resets (
         owner VARCHAR(80) PRIMARY KEY, cleared_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
     "CREATE INDEX IF NOT EXISTS idx_interactions_category ON interactions(created_at, category)",
+    # ---- scale safety: shared rate-limit counters and clean-up indexes ------------------------------
+    """CREATE TABLE IF NOT EXISTS rate_limits (
+        key VARCHAR(160) PRIMARY KEY, window_start TIMESTAMPTZ NOT NULL DEFAULT NOW(), hits INTEGER NOT NULL DEFAULT 1)""",
+    "CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_security_log_created ON security_log(created_at)",
+    "ALTER TABLE order_items ADD COLUMN IF NOT EXISTS release_warned_at TIMESTAMPTZ",
+    "ALTER TABLE disputes ADD COLUMN IF NOT EXISTS reminded_at TIMESTAMPTZ",
+    # ---- v9.3 features: saved addresses, stock alerts, product reports, dispute assignment, notification settings
+    """CREATE TABLE IF NOT EXISTS saved_addresses (
+        id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        label VARCHAR(40) NOT NULL DEFAULT '', name VARCHAR(120) NOT NULL, phone VARCHAR(30) NOT NULL,
+        address VARCHAR(300) NOT NULL, city VARCHAR(80) NOT NULL, state VARCHAR(80) NOT NULL,
+        is_default BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_saved_addresses_user ON saved_addresses(user_id)",
+    """CREATE TABLE IF NOT EXISTS stock_alerts (
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (user_id, product_id))""",
+    """CREATE TABLE IF NOT EXISTS product_reports (
+        id BIGSERIAL PRIMARY KEY, product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        reporter_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reason VARCHAR(20) NOT NULL, details VARCHAR(500) NOT NULL DEFAULT '',
+        status VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved','dismissed')),
+        assigned_to BIGINT REFERENCES users(id) ON DELETE SET NULL, resolution VARCHAR(30) NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), resolved_at TIMESTAMPTZ,
+        UNIQUE (product_id, reporter_id))""",
+    "CREATE INDEX IF NOT EXISTS idx_product_reports_status ON product_reports(status, id DESC)",
+    "ALTER TABLE disputes ADD COLUMN IF NOT EXISTS assigned_to BIGINT REFERENCES users(id) ON DELETE SET NULL",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS email_updates BOOLEAN NOT NULL DEFAULT TRUE",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS stock_alerts BOOLEAN NOT NULL DEFAULT TRUE",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS low_stock_notified BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE trader_ratings ADD COLUMN IF NOT EXISTS reply TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE trader_ratings ADD COLUMN IF NOT EXISTS replied_at TIMESTAMPTZ",
 ]
 
 _schema_ready = False
+
+
+def _ensure_search_indexes(con):
+    """Trigram indexes make product search (ILIKE '%word%') fast on a big catalogue. Skipped quietly if the
+    database does not allow the pg_trgm extension - search still works, just without the speed-up."""
+    try:
+        with con.transaction():
+            con.execute('CREATE EXTENSION IF NOT EXISTS pg_trgm')
+            con.execute('CREATE INDEX IF NOT EXISTS idx_products_name_trgm ON products USING gin (name gin_trgm_ops)')
+            con.execute('CREATE INDEX IF NOT EXISTS idx_products_category_trgm ON products USING gin (category gin_trgm_ops)')
+            con.execute('CREATE INDEX IF NOT EXISTS idx_products_desc_trgm ON products USING gin (description gin_trgm_ops)')
+    except Exception:    # noqa: BLE001
+        pass
 
 
 def initialize_database():
@@ -521,6 +567,7 @@ def initialize_database():
         con.execute('SELECT pg_advisory_xact_lock(727274)')      # stops two workers building tables at the same time
         for statement in SCHEMA:
             con.execute(statement)
+        _ensure_search_indexes(con)
         merge_duplicate_chats(con)
         for name in config.DEFAULT_CATEGORIES:
             con.execute('INSERT INTO categories(name, match_key) VALUES(%s,%s) ON CONFLICT (match_key) DO NOTHING',

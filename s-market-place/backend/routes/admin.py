@@ -174,23 +174,42 @@ def create_admin_mfa_recovery_codes():
 @bp.get('/api/admin/overview')
 @require_admin
 def overview():
-    """Where all the money is, so it can be matched against the Paystack balance."""
+    """Where all the money is, so it can be matched against the Paystack balance.
+    The heavy totals are cached for 60 seconds (add ?fresh=1 to recalculate); the counters are always live."""
+    import time
     with db() as con:
+        cached = _overview_cache.get('sales')
+        if cached and time.monotonic() - cached[0] < 60 and not request.args.get('fresh'):
+            sales, paid = cached[1], cached[2]
+        else:
+            sales, paid = _overview_totals(con)
+            _overview_cache['sales'] = (time.monotonic(), sales, paid)
+        waiting = con.execute("SELECT COUNT(*) AS n FROM payouts WHERE status='requested'").fetchone()['n']
+        open_disputes = con.execute("SELECT COUNT(*) AS n FROM disputes WHERE status='open'").fetchone()['n']
+        con2_reports = con.execute("SELECT COUNT(*) AS n FROM product_reports WHERE status='open'").fetchone()['n']
+    return jsonify(
+        held_in_escrow=float(sales['held']), disputed=float(sales['disputed']),
+        owed_to_traders=float(sales['released'] - paid),          # released to traders but not yet paid out
+        paid_out=float(paid), commission_earned=float(sales['commission_earned']),
+        payouts_waiting=waiting, open_disputes=open_disputes,
+        open_reports=con2_reports)
+
+
+_overview_cache = {}
+
+
+def _overview_totals(con):
+    if True:
         sales = con.execute(
             """SELECT COALESCE(SUM(seller_amount + commission) FILTER (WHERE escrow_status = 'held'), 0)     AS held,
                       COALESCE(SUM(seller_amount + commission) FILTER (WHERE escrow_status = 'disputed'), 0) AS disputed,
                       COALESCE(SUM(commission) FILTER (WHERE escrow_status = 'released'), 0)                 AS commission_earned,
                       COALESCE(SUM(seller_amount) FILTER (WHERE escrow_status = 'released'), 0)              AS released
                FROM order_items""").fetchone()
-        payouts = con.execute(
-            """SELECT COALESCE(SUM(amount) FILTER (WHERE status = 'paid'), 0) AS paid,
-                      COUNT(*) FILTER (WHERE status = 'requested') AS waiting FROM payouts""").fetchone()
-        open_disputes = con.execute("SELECT COUNT(*) AS n FROM disputes WHERE status='open'").fetchone()['n']
-    return jsonify(
-        held_in_escrow=float(sales['held']), disputed=float(sales['disputed']),
-        owed_to_traders=float(sales['released'] - payouts['paid']),          # released to traders but not yet paid out
-        paid_out=float(payouts['paid']), commission_earned=float(sales['commission_earned']),
-        payouts_waiting=payouts['waiting'], open_disputes=open_disputes)
+        paid = con.execute("SELECT COALESCE(SUM(amount), 0) AS paid FROM payouts WHERE status = 'paid'").fetchone()['paid']
+    return sales, paid
+
+
 @bp.get('/api/admin/subscription-plans')
 @require_admin
 def subscription_plans():
@@ -298,17 +317,80 @@ def list_disputes():
         args += [term, term, term, term, q.lstrip('#')]
     with db() as con:
         rows = con.execute(
-            """SELECT d.id, d.order_item_id, d.reason_type, d.details, d.photo1, d.photo2, d.status, d.admin_note, d.created_at,
+            """SELECT d.id, d.order_item_id, d.reason_type, d.details, d.photo1, d.photo2, d.status, d.admin_note, d.created_at, d.assigned_to, au.first_name AS assigned_name,
                       oi.product_name, oi.quantity, oi.unit_price, oi.order_id, oi.seller_amount, oi.commission,
                       o.shipping_name AS buyer_name, o.shipping_phone AS buyer_phone, t.store_name
                FROM disputes d JOIN order_items oi ON oi.id = d.order_item_id JOIN orders o ON o.id = oi.order_id
-               LEFT JOIN users t ON t.id = oi.trader_id
+               LEFT JOIN users t ON t.id = oi.trader_id LEFT JOIN users au ON au.id = d.assigned_to
                """ + ('WHERE ' + ' AND '.join(where) if where else '') + """
                ORDER BY (d.status = 'open') DESC, d.id DESC LIMIT %s OFFSET %s""", (*args, per + 1, (page - 1) * per)).fetchall()
-    return jsonify(has_more=len(rows) > per, page=page, disputes=[{**dict(r), 'reason': DISPUTE_REASONS.get(r['reason_type'], r['reason_type']),
+    return jsonify(has_more=len(rows) > per, page=page, staff=_staff_list(), disputes=[{**dict(r), 'reason': DISPUTE_REASONS.get(r['reason_type'], r['reason_type']),
                               'unit_price': float(r['unit_price']), 'amount': float(r['seller_amount'] + r['commission']),
                               'seller_amount': float(r['seller_amount']), 'commission': float(r['commission']),
                               'created_at': iso(r['created_at'])} for r in rows[:per]])
+
+
+def _staff_list():
+    """The people who can be given a dispute: every account listed in ADMIN_USER_IDS."""
+    with db() as con:
+        rows = con.execute('SELECT id, first_name, username FROM users WHERE id = ANY(%s) ORDER BY id', (sorted(config.ADMIN_USER_IDS),)).fetchall()
+    return [{'id': r['id'], 'name': r['first_name'] or r['username']} for r in rows]
+
+
+@bp.post('/api/admin/disputes/<int:dispute_id>/assign')
+@require_admin
+def assign_dispute(dispute_id):
+    """Give an open dispute to one staff member (or null to un-assign) so two people never work on the same case."""
+    raw = json_body().get('admin_id')
+    admin_id = None if raw in (None, '', 0) else raw
+    if admin_id is not None and (not isinstance(admin_id, int) or admin_id not in config.ADMIN_USER_IDS):
+        return jsonify(error='Choose one of the admin team.'), 400
+    with db() as con:
+        row = con.execute("UPDATE disputes SET assigned_to=%s WHERE id=%s AND status='open' RETURNING id", (admin_id, dispute_id)).fetchone()
+        if not row:
+            return jsonify(error='This dispute is not open.'), 404
+        if admin_id and admin_id != g.user['id']:
+            escrow_service.notify(con, admin_id, 'A dispute was assigned to you', f'Dispute #{dispute_id} needs your decision.', 'admin')
+    return jsonify(message='Assigned.' if admin_id else 'Un-assigned.')
+
+
+@bp.get('/api/admin/product-reports')
+@require_admin
+def list_product_reports():
+    """Moderation queue: products that shoppers reported."""
+    from routes.growth import REPORT_REASONS
+    page, per = _page_args()
+    status = request.args.get('status', 'open')
+    where, args = '', []
+    if status in ('open', 'resolved', 'dismissed'):
+        where, args = 'WHERE r.status = %s', [status]
+    with db() as con:
+        rows = con.execute(
+            f"""SELECT r.id, r.status, r.reason, r.details, r.created_at, r.resolution, p.id AS product_id, p.name AS product_name, p.is_active,
+                       t.store_name, t.username AS trader_username,
+                       (SELECT COUNT(*) FROM product_reports x WHERE x.product_id = r.product_id)::int AS report_count
+                FROM product_reports r JOIN products p ON p.id = r.product_id JOIN users t ON t.id = p.trader_id
+                {where} ORDER BY (r.status='open') DESC, r.id DESC LIMIT %s OFFSET %s""", (*args, per + 1, (page - 1) * per)).fetchall()
+    return jsonify(has_more=len(rows) > per, page=page, reports=[{**dict(r), 'reason_label': REPORT_REASONS.get(r['reason'], r['reason']),
+                                                                 'created_at': iso(r['created_at'])} for r in rows[:per]])
+
+
+@bp.post('/api/admin/product-reports/<int:report_id>/resolve')
+@require_admin
+def resolve_product_report(report_id):
+    action = str(json_body().get('action', ''))
+    if action not in ('dismiss', 'hide'):
+        return jsonify(error='Choose dismiss or hide the product.'), 400
+    with db() as con:
+        report = con.execute("UPDATE product_reports SET status=%s, resolution=%s, resolved_at=NOW() WHERE id=%s AND status='open' RETURNING product_id",
+                             ('dismissed' if action == 'dismiss' else 'resolved', action, report_id)).fetchone()
+        if not report:
+            return jsonify(error='This report is not open.'), 404
+        if action == 'hide':
+            product = con.execute('UPDATE products SET is_paused=TRUE, is_active=FALSE WHERE id=%s RETURNING name, trader_id', (report['product_id'],)).fetchone()
+            if product:
+                escrow_service.notify(con, product['trader_id'], 'A product was hidden', f"{product['name']} was hidden after a report. Contact support if you think this is a mistake.", 'trader-dashboard')
+    return jsonify(message='Report closed.' + (' The product was hidden.' if action == 'hide' else ''))
 
 
 @bp.post('/api/admin/disputes/<int:dispute_id>/resolve')
@@ -327,11 +409,13 @@ def resolve_dispute(dispute_id):
             escrow_service.release_item(con, dispute['order_item_id'])
         else:
             escrow_service.refund_item(con, dispute['order_item_id'])
+            refund_amount = escrow_service.refund_due(con, dispute['order_item_id'])
+        _overview_cache.clear()
         con.execute('UPDATE disputes SET status=%s, admin_note=%s, resolved_at=NOW() WHERE id=%s',
                     ('released' if decision == 'release' else 'refunded', note, dispute_id))
         outcome = ('the seller was paid.' if decision == 'release' else 'you will be refunded.')
         escrow_service.notify(con, dispute['buyer_id'], 'Your report was reviewed', f'Decision: {outcome} {note}'.strip(), 'orders')
-    return jsonify(message='Dispute resolved.' + (' Remember to refund the buyer in your Paystack dashboard.' if decision == 'refund' else ''))
+    return jsonify(message='Dispute resolved.' + (f' Remember to refund the buyer {float(refund_amount):,.2f} naira in your Paystack dashboard (delivery fee is included only when none of the shop\'s other items in that order are being paid).' if decision == 'refund' else ''))
 
 
 # ----------------------------------------------------------------------------- payouts
@@ -363,6 +447,7 @@ def list_payouts():
 
 def _finish_payout(payout_id, status, reference, note, title, body):
     with db() as con:
+        _overview_cache.clear()
         payout = con.execute("UPDATE payouts SET status=%s, reference=%s, note=%s, resolved_at=NOW() "
                              "WHERE id=%s AND status='requested' RETURNING trader_id, amount", (status, reference, note, payout_id)).fetchone()
         if not payout:

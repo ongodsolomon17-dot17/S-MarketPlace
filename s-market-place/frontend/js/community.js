@@ -169,9 +169,24 @@ async function loadShopReviews(username, limit = 50) {
         <div class="review-top"><span class="stars" aria-label="${review.stars} out of 5">${starsText(review.stars)}</span><small>${escapeHTML(review.buyer)} · ${escapeHTML(formatDate(review.created_at))}</small></div>
         ${review.comment ? `<p>${escapeHTML(review.comment)}</p>` : ""}
         <small class="muted">${escapeHTML(review.product_name)}</small>
+        ${review.reply ? `<div class="review-reply"><strong>Shop reply</strong><p>${escapeHTML(review.reply)}</p></div>` : ""}
+        ${currentUser && currentUser.role === "trader" && currentUser.username === username ? `<button type="button" class="outline-button" data-reply-review="${review.id}">${review.reply ? "Edit reply" : "Reply"}</button>` : ""}
       </article>`).join("") : '<p class="muted">No reviews yet.</p>';
   } catch (_) { list.innerHTML = '<p class="muted">Reviews could not be loaded. Please try again.</p>'; }
 }
+
+document.addEventListener("click", async event => {
+  const button = event.target.closest?.("[data-reply-review]");
+  if (!button) return;
+  const reply = await askText({ title: "Reply to this review", message: "Your reply is public. Stay polite and helpful.", label: "Your reply", maxlength: 400, button: "Post reply" });
+  if (!reply) return;
+  try {
+    await apiRequest(`/api/trader/reviews/${button.dataset.replyReview}/reply`, { method: "POST", body: JSON.stringify({ reply }) });
+    showToast("Reply posted.");
+    const shop = document.querySelector("[data-open-reviews]");
+    loadShopReviews(currentUser.username);
+  } catch (error) { showToast(error.message); }
+});
 
 /** The "Reviews" button on a shop opens all of that shop's reviews in a pop-up. */
 function openShopReviews(username) {

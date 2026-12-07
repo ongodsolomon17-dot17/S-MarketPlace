@@ -166,3 +166,9 @@ function loadScript(src) {
   }
   return loadedScripts[src];
 }
+
+/** Grey placeholder cards shown while a list loads (calmer than a "Loading…" line, and the page does not jump). */
+function skeletonHTML(count = 3) {
+  return `<div class="skeleton-list" aria-busy="true" aria-label="Loading">${Array.from({ length: count }, () =>
+    '<div class="skeleton-card"><span class="skeleton-line w60"></span><span class="skeleton-line w90"></span><span class="skeleton-line w40"></span></div>').join("")}</div>`;
+}

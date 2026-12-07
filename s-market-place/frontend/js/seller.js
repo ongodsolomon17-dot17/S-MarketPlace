@@ -479,6 +479,7 @@ function listedProductRowHTML(product) {
   const stock = product.stock > 0 ? `${product.stock} left` : "Sold out";
   return `
     <article class="listed-product">
+      <input type="checkbox" class="bulk-check" data-bulk-select="${product.id}" aria-label="Select ${escapeHTML(product.name)}" ${window.bulkSelected && window.bulkSelected.has(product.id) ? "checked" : ""}>
       <button type="button" class="listed-thumb" data-view-owned-product="${product.id}" aria-label="View ${escapeHTML(product.name)}">${image
         ? `<img src="${escapeHTML(image)}" alt="" loading="lazy" data-hide-broken>` : "▧"}</button>
       <div class="listed-info" data-view-owned-product="${product.id}" role="button" tabindex="0">
@@ -505,6 +506,7 @@ function renderOwnedProducts() {
   const products = Object.values(ownedProducts);
   renderProductScope("products-account", document.getElementById("trader-own-products"), products, ownedProductHTML);
   renderProductScope("products-listed", document.getElementById("trader-management-products"), products, listedProductRowHTML);
+  if (window.refreshBulkBar) window.refreshBulkBar();
 }
 
 function openOwnedProductDetail(id) {
@@ -559,7 +561,15 @@ async function loadOwnedProducts() {
   const deletedPanel = document.getElementById("deleted-panel");
   productTargets.forEach(element => { element.innerHTML = '<p class="product-loading muted">Loading your products…</p>'; });
   try {
-    const [products, deleted] = await Promise.all([apiRequest("/api/trader/products"), apiRequest("/api/trader/products/deleted")]);
+    const [firstPage, deleted] = await Promise.all([apiRequest("/api/trader/products"), apiRequest("/api/trader/products/deleted")]);
+    let products = firstPage;
+    for (let page = 0; Array.isArray(products) && page < 20; page += 1) {          // the server sends 300 at a time
+      const last = products.length;
+      if (!Array.isArray(firstPage) || last % 300 !== 0 || last === 0) break;
+      const more = await apiRequest(`/api/trader/products?before=${products[last - 1].id}`);
+      if (!Array.isArray(more) || !more.length) break;
+      products = products.concat(more);
+    }
     if (!Array.isArray(products) || !Array.isArray(deleted)) throw new Error("The products response from the server was not in the expected format.");
     ownedProducts = Object.fromEntries(products.map(product => [product.id, product]));
     renderOwnedProducts();
@@ -746,6 +756,7 @@ async function deleteEditingProduct() {
    ---------------------------------------------------------------------------- */
 let traderOrderLines = [];
 let traderTotalSales = 0;
+let traderDoneHasMore = false;
 
 function orderLineCode(line) { return line.product_id ? `PRD-${line.product_id}` : line.deal_id ? `DEAL-${line.deal_id}` : ""; }
 
@@ -866,7 +877,9 @@ function renderOrderScope(scope, target, lines, fulfilled) {
   }
   if (!lines.length) {
     if (tabsBar) tabsBar.innerHTML = "";
-    target.innerHTML = `<p class="muted">${fulfilled ? "Delivered orders will appear here." : "No orders are waiting for fulfilment."}</p>`;
+    target.innerHTML = fulfilled
+      ? '<div class="empty-state compact"><h3>No delivered orders yet</h3><p>Once you mark an order as delivered it moves here, and you can follow when your money is credited.</p></div>'
+      : '<div class="empty-state compact"><h3>No orders waiting</h3><p>New paid orders show up here. Share your shop link or add a special offer in chat to get more sales.</p><button class="outline-button" type="button" data-page-link="trader-products">Check your products</button></div>';
     return;
   }
   let visible = shown;
@@ -879,7 +892,16 @@ function renderOrderScope(scope, target, lines, fulfilled) {
   }
   if (!shown.length) target.innerHTML = `<p class="muted list-empty">No orders match “${escapeHTML(state.query)}”.</p>`;
   else if (!visible.length) target.innerHTML = '<p class="muted list-empty">Nothing in this stage right now.</p>';
-  else target.innerHTML = `<div class="trader-order-list">${visible.map(line => orderLineHTML(line, fulfilled)).join("")}</div>`;
+  else target.innerHTML = `<div class="trader-order-list">${groupedOrderLinesHTML(visible, fulfilled)}</div>`
+    + (fulfilled && traderDoneHasMore ? '<button type="button" class="outline-button load-more" data-trader-done-more>Load older delivered orders</button>' : "");
+}
+
+/** Lines that belong to the same order sit together under one small heading. */
+function groupedOrderLinesHTML(lines, fulfilled) {
+  const groups = new Map();
+  lines.forEach(line => { if (!groups.has(line.order_id)) groups.set(line.order_id, []); groups.get(line.order_id).push(line); });
+  return [...groups.values()].map(group => group.length === 1 ? orderLineHTML(group[0], fulfilled)
+    : `<section class="order-group"><p class="order-group-head">Order #${group[0].order_id} · ${group.length} items for ${escapeHTML(shortPersonName(group[0].shipping_name))}</p>${group.map(line => orderLineHTML(line, fulfilled)).join("")}</section>`).join("");
 }
 
 function renderTraderOrderLists() {
@@ -889,11 +911,15 @@ function renderTraderOrderLists() {
 
 async function loadTraderOrders() {
   const targets = [document.getElementById("trader-orders"), document.getElementById("trader-fulfilled-orders")].filter(Boolean);
-  targets.forEach(target => { target.innerHTML = '<p class="muted">Loading orders…</p>'; });
+  targets.forEach(target => { target.innerHTML = skeletonHTML(3); });
   try {
-    const data = await apiRequest("/api/trader/orders");
-    traderOrderLines = data.orders;
-    traderTotalSales = data.total_sales;
+    const [active, done] = await Promise.all([
+      apiRequest("/api/trader/orders?scope=active"),
+      apiRequest("/api/trader/orders?scope=done&limit=30")
+    ]);
+    traderOrderLines = active.orders.concat(done.orders);
+    traderTotalSales = active.total_sales + done.total_sales;
+    traderDoneHasMore = done.has_more;
     renderTraderOrderLists();
   } catch (error) {
     targets.forEach(target => { target.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`; });
@@ -1161,3 +1187,16 @@ function syncDeliveryField() {
   if (select && field) field.hidden = select.value !== "fee";
 }
 document.addEventListener("change", event => { if (event.target.id === "pe-delivery") syncDeliveryField(); });
+
+document.addEventListener("click", event => {
+  const more = event.target.closest?.("[data-trader-done-more]");
+  if (!more) return;
+  const delivered = traderOrderLines.filter(line => line.fulfilment_status === "Delivered");
+  const last = delivered.length ? Math.min(...delivered.map(line => line.item_id)) : 0;
+  more.disabled = true;
+  apiRequest(`/api/trader/orders?scope=done&limit=30&before=${last}`).then(data => {
+    traderOrderLines = traderOrderLines.concat(data.orders);
+    traderDoneHasMore = data.has_more;
+    renderTraderOrderLists();
+  }).catch(error => { showToast(error.message); more.disabled = false; });
+});

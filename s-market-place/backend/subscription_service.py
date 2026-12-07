@@ -335,6 +335,7 @@ def send_pending_subscription_notice_emails(logger):
                JOIN trader_subscriptions s ON s.trader_id = l.trader_id
                WHERE l.email_sent_at IS NULL
                  AND l.in_app_sent_at IS NOT NULL
+                 AND u.email_updates
                ORDER BY l.id
                LIMIT 100"""
         ).fetchall()

@@ -86,11 +86,8 @@ _hits = defaultdict(deque)
 TOO_MANY_MESSAGE = 'Too many attempts. Please wait a few minutes and try again.'
 
 
-def too_many_requests(bucket, limit, window_seconds):
-    """True when this IP made more than `limit` calls to `bucket` in the last `window_seconds`.
-
-    The counters live in memory, so they reset when the server restarts.
-    """
+def _memory_limited(bucket, limit, window_seconds):
+    """Fallback counter (used only if the database is unreachable)."""
     now = time.monotonic()
     if len(_hits) > 5000:   # forget old visitors so memory cannot grow forever
         for key in [k for k, q in _hits.items() if not q or now - q[-1] > 3600]:
@@ -102,3 +99,32 @@ def too_many_requests(bucket, limit, window_seconds):
         return True
     queue.append(now)
     return False
+
+
+def too_many_requests(bucket, limit, window_seconds):
+    """True when this IP made more than `limit` calls to `bucket` in the current `window_seconds` window.
+
+    Counters live in the database (table rate_limits), so they are shared by every server process and
+    survive restarts. If the database cannot be reached the in-memory fallback is used instead.
+    """
+    from database import db
+    key = f'{bucket}|{request.remote_addr}'[:160]
+    try:
+        with db() as con:
+            row = con.execute(
+                """INSERT INTO rate_limits(key, window_start, hits) VALUES(%s, NOW(), 1)
+                   ON CONFLICT (key) DO UPDATE SET
+                     hits = CASE WHEN rate_limits.window_start < NOW() - make_interval(secs => %s) THEN 1 ELSE rate_limits.hits + 1 END,
+                     window_start = CASE WHEN rate_limits.window_start < NOW() - make_interval(secs => %s) THEN NOW() ELSE rate_limits.window_start END
+                   RETURNING hits""", (key, window_seconds, window_seconds)).fetchone()
+        return row['hits'] > limit
+    except Exception:    # noqa: BLE001 - never lock people out because the counter failed
+        return _memory_limited(bucket, limit, window_seconds)
+
+
+def reset_rate_limits():
+    """Forget every counter (used by the tests)."""
+    _hits.clear()
+    from database import db
+    with db() as con:
+        con.execute('DELETE FROM rate_limits')

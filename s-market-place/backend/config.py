@@ -17,6 +17,8 @@ DB_SSLMODE = os.environ.get('DB_SSLMODE', 'require')   # Neon requires SSL; loca
 
 # ----------------------------------------------------------------- payments (Paystack)
 PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY', '')
+LOW_STOCK_HOLD_MINUTES = int(os.environ.get('LOW_STOCK_HOLD_MINUTES', '15'))   # shorter hold when an item is nearly sold out
+LOW_STOCK_LIMIT = int(os.environ.get('LOW_STOCK_LIMIT', '5'))
 ORDER_HOLD_MINUTES = int(os.environ.get('ORDER_HOLD_MINUTES', '30'))   # how long an unpaid order keeps its stock
 
 #----------------------------------------------------------------- email (Resend)-----------------
@@ -41,7 +43,9 @@ if not Decimal('0') <= COMMISSION_PERCENT <= Decimal('50'):
     raise RuntimeError('COMMISSION_PERCENT must be between 0 and 50.')
 # If a buyer never confirms delivery, release the money N days after the trader marks the item Delivered.
 # 0 (the default) switches this off: money is then released only by the buyer's confirmation or by the admin.
-AUTO_RELEASE_DAYS = int(os.environ.get('AUTO_RELEASE_DAYS', '0'))
+AUTO_RELEASE_DAYS = int(os.environ.get('AUTO_RELEASE_DAYS', '7'))   # days after Delivered before the money is released (0 = never)
+DISPUTE_WINDOW_DAYS = int(os.environ.get('DISPUTE_WINDOW_DAYS', '5'))   # buyer can report a problem this many days after Delivered (0 = no limit)
+AUTO_RELEASE_WARN_DAYS = int(os.environ.get('AUTO_RELEASE_WARN_DAYS', '5'))
 MIN_PAYOUT = Decimal(os.environ.get('MIN_PAYOUT', '1000'))       # the smallest payout a trader can request (naira)
 # The admin (you) is identified by account id, NOT by email, because anyone can type any email at sign-up.
 ADMIN_USER_IDS = {int(x) for x in os.environ.get('ADMIN_USER_IDS', '').split(',') if x.strip().isdigit()}

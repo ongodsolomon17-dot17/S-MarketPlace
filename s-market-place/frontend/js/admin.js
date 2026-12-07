@@ -138,6 +138,7 @@ function adminMfaHTML() {
   </section>`;
 }
 
+let adminStaff = [];
 function disputeCardHTML(dispute) {
   const photos = [dispute.photo1, dispute.photo2].filter(Boolean)
     .map(url => `<a href="${escapeHTML(url)}" target="_blank" rel="noopener"><img class="evidence" src="${escapeHTML(url)}" alt="Evidence photo"></a>`).join("");
@@ -151,6 +152,7 @@ function disputeCardHTML(dispute) {
     <p>${escapeHTML(dispute.details)}</p>
     ${photos ? `<div class="evidence-row">${photos}</div>` : ""}
     ${dispute.admin_note ? `<p class="muted">Your note: ${escapeHTML(dispute.admin_note)}</p>` : ""}
+    ${open && adminStaff.length > 1 ? `<label class="assign-row">Handled by <select data-assign-dispute="${dispute.id}"><option value="">Nobody yet</option>${adminStaff.map(a => `<option value="${a.id}" ${dispute.assigned_to === a.id ? "selected" : ""}>${escapeHTML(a.name)}${a.id === currentUser.id ? " (me)" : ""}</option>`).join("")}</select></label>` : (dispute.assigned_name ? `<p class="muted">Handled by ${escapeHTML(dispute.assigned_name)}</p>` : "")}
     ${open ? `<div class="order-actions">
       <button class="primary-button" type="button" data-admin-resolve="${dispute.id}" data-decision="release">Pay the seller</button>
       <button class="outline-button" type="button" data-admin-resolve="${dispute.id}" data-decision="refund">Refund the buyer</button></div>` : ""}
@@ -171,11 +173,12 @@ function payoutRowHTML(payout) {
 }
 
 /* ---- Admin tabs: every kind of data lives in its own tab, searched and paged, so a big marketplace stays manageable ---- */
-const ADMIN_TABS = [["overview", "Overview"], ["traders", "Traders"], ["disputes", "Disputes"], ["payouts", "Payouts"], ["subs", "Subscriptions"], ["chat", "Chat & support"], ["security", "Security"]];
+const ADMIN_TABS = [["overview", "Overview"], ["traders", "Traders"], ["disputes", "Disputes"], ["payouts", "Payouts"], ["subs", "Subscriptions"], ["reports", "Reports"], ["chat", "Chat & support"], ["security", "Security"]];
 let adminTab = "overview";
 const adminState = {
   traders: { page: 1, lastQuery: "" },
   disputes: { q: "", status: "open", page: 1 },
+  reports: { q: "", status: "open", page: 1 },
   payouts: { q: "", status: "requested", page: 1 },
   subs: { q: "", status: "", page: 1 },
   security: { kind: "", page: 1 }
@@ -215,7 +218,7 @@ async function renderAdmin() {
   }
   adminOverviewData = overview;
   target.innerHTML = `<nav class="admin-tabs" role="tablist" aria-label="Admin sections">${ADMIN_TABS.map(([key, label]) => {
-      const pill = key === "disputes" ? overview.open_disputes : key === "payouts" ? overview.payouts_waiting : 0;
+      const pill = key === "disputes" ? overview.open_disputes : key === "payouts" ? overview.payouts_waiting : key === "reports" ? overview.open_reports : 0;
       return `<button type="button" role="tab" data-admin-tab="${key}" aria-selected="${adminTab === key}">${label}${pill ? ` <span class="cm-pill">${pill}</span>` : ""}</button>`;
     }).join("")}</nav>
     ${ADMIN_TABS.map(([key]) => `<div id="admin-pane-${key}" class="admin-pane" data-admin-pane="${key}" ${adminTab === key ? "" : "hidden"}></div>`).join("")}`;
@@ -230,7 +233,7 @@ function showAdminTab(name) {
   const pane = document.getElementById(`admin-pane-${name}`);
   if (!pane) return;
   ({ overview: loadAdminOverviewTab, traders: loadAdminTradersTab, disputes: loadAdminDisputes, payouts: loadAdminPayouts,
-     subs: loadAdminSubs, security: loadAdminSecurity, chat: () => {} })[name]();
+     subs: loadAdminSubs, security: loadAdminSecurity, reports: loadAdminReports, chat: () => {} })[name]();
 }
 
 function loadAdminOverviewTab() {
@@ -258,9 +261,49 @@ async function loadAdminDisputes() {
   const list = document.getElementById("admin-list-disputes");
   try {
     const d = await apiRequest(`/api/admin/disputes?status=${st.status}&q=${encodeURIComponent(st.q)}&page=${st.page}`);
+    adminStaff = d.staff || [];
     list.innerHTML = (d.disputes.length ? d.disputes.map(disputeCardHTML).join("") : '<p class="muted">No disputes match.</p>') + adminPagerHTML("disputes", st.page, d.has_more);
   } catch (error) { list.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`; }
 }
+
+function reportCardHTML(r) {
+  const open = r.status === "open";
+  return `<article class="order-card">
+    <div class="order-head"><h3>${escapeHTML(r.product_name)}</h3><span class="badge ${open ? "badge-pending" : "badge-paid"}">${open ? "Open" : r.resolution === "hide" ? "Hidden" : "Dismissed"}</span></div>
+    <p class="order-meta"><strong>${escapeHTML(r.reason_label)}</strong> · ${r.report_count} report(s) in total<br>Shop: ${escapeHTML(r.store_name || r.trader_username)} · Reported ${escapeHTML(formatDate(r.created_at))}</p>
+    ${r.details ? `<p>${escapeHTML(r.details)}</p>` : ""}
+    ${open ? `<div class="order-actions"><button class="primary-button" type="button" data-report-action="hide" data-report-id="${r.id}">Hide the product</button>
+      <button class="outline-button" type="button" data-report-action="dismiss" data-report-id="${r.id}">Dismiss</button></div>` : ""}
+  </article>`;
+}
+
+async function loadAdminReports() {
+  const pane = document.getElementById("admin-pane-reports"), st = adminState.reports;
+  if (!pane.dataset.ready) {
+    pane.innerHTML = `<section class="panel-list"><h2>Reported products</h2><div class="list-tools admin-filters"><select data-admin-filter="reports" aria-label="Filter"><option value="open">Open</option><option value="">All</option><option value="resolved">Hidden</option><option value="dismissed">Dismissed</option></select></div><div id="admin-list-reports"></div></section>`;
+    pane.dataset.ready = "1";
+  }
+  const list = document.getElementById("admin-list-reports");
+  try {
+    const d = await apiRequest(`/api/admin/product-reports?status=${st.status}&page=${st.page}`);
+    list.innerHTML = (d.reports.length ? d.reports.map(reportCardHTML).join("") : '<p class="muted">No reported products. 🎉</p>') + adminPagerHTML("reports", st.page, d.has_more);
+  } catch (error) { list.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`; }
+}
+
+document.addEventListener("click", async event => {
+  const b = event.target.closest && event.target.closest("[data-report-action]");
+  if (!b) return;
+  b.disabled = true;
+  try { showToast((await apiRequest(`/api/admin/product-reports/${b.dataset.reportId}/resolve`, { method: "POST", body: JSON.stringify({ action: b.dataset.reportAction }) })).message); }
+  catch (e) { showToast(e.message); }
+  loadAdminReports();
+});
+document.addEventListener("change", async event => {
+  const sel = event.target.dataset && event.target.dataset.assignDispute;
+  if (!sel) return;
+  try { showToast((await apiRequest(`/api/admin/disputes/${sel}/assign`, { method: "POST", body: JSON.stringify({ admin_id: event.target.value ? Number(event.target.value) : null }) })).message); }
+  catch (e) { showToast(e.message); }
+});
 
 async function loadAdminPayouts() {
   const pane = document.getElementById("admin-pane-payouts"), st = adminState.payouts;
@@ -308,7 +351,7 @@ async function loadAdminSecurity() {
   } catch (error) { list.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`; }
 }
 
-const ADMIN_RELOAD = { disputes: () => loadAdminDisputes(), payouts: () => loadAdminPayouts(), subs: () => loadAdminSubs(), security: () => loadAdminSecurity() };
+const ADMIN_RELOAD = { reports: () => loadAdminReports(), disputes: () => loadAdminDisputes(), payouts: () => loadAdminPayouts(), subs: () => loadAdminSubs(), security: () => loadAdminSecurity() };
 document.addEventListener("click", async event => {
   const t = event.target.closest && event.target.closest("[data-admin-tab],[data-admin-page],[data-admin-unlock]");
   if (!t) return;

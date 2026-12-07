@@ -1,3 +1,48 @@
+# Update v9.3: built to scale
+Everything from the audit you approved (except grouping the trader dashboard, which is untouched).
+
+## Scale safety
+- **Chat polling is gentler**: 2.5 s on an open chat, 10 s elsewhere, 45 s in a hidden tab, and it backs off further when nothing is happening. Calls still poll fast.
+- **Automatic payment release is ON**: `AUTO_RELEASE_DAYS` now defaults to **7** days after "Delivered". Buyer and trader both get a reminder on day 5 (`AUTO_RELEASE_WARN_DAYS`). Set it to 0 to switch off.
+- **Dispute window**: a buyer can report a problem up to `DISPUTE_WINDOW_DAYS` (default 5) after delivery. Admins are reminded once about a dispute that waited 2 days.
+- **Search index**: trigram indexes (`pg_trgm`) make product search fast on a big catalogue (skipped quietly if the database does not allow the extension).
+- **Daily clean-up**: notifications older than 90 days, security log older than 180 days, used or expired security codes, and old rate-limit counters are deleted once a day.
+- **Rate limits now live in the database** (table `rate_limits`), so they are shared by every server process and survive restarts (in-memory fallback if the database is unreachable).
+- **Keep Render awake**: see README (free uptime monitor hitting `/api/health` every 10 minutes).
+
+## Lists that stay fast
+- Buyer **My orders**: 20 at a time with **Load more**, plus a search box (order number or product).
+- Trader **orders**: active orders load together, delivered ones load 30 at a time; lines of the same order are grouped under one heading.
+- Trader products load in pages of 300 (no unbounded query); chats list 40 at a time with **Load older chats**, **unread chats first**, a **Needs reply** filter and a small product thumbnail; liked products page with Load more.
+- **Cart is grouped by shop** and shows each shop's delivery fee.
+
+## Logic fixes
+- An expired or used special price is removed from the cart with a message.
+- **Shorter stock hold** (15 min, `LOW_STOCK_HOLD_MINUTES`) when an item is nearly sold out (`LOW_STOCK_LIMIT`, default 5); normal hold stays 30 min.
+- Admin overview totals are cached for 60 seconds (counters stay live; `?fresh=1` recalculates).
+- **Delivery fee on partial refund**: the fee stays with the shop while it still has another paid line in that order (it moves to that line). It is refunded to the buyer only when every line from that shop is refunded. The admin message now tells you the exact amount to refund in Paystack.
+- Reviews: one per order line (already enforced) and now the **trader can reply** (shown under the review).
+- Adding a product with the exact name of an existing one shows a heads-up.
+
+## New features
+- **CSV export** of orders (trader and buyer) and payouts, with optional date filters (`?from=&to=`).
+- **Bulk product tools**: tick products, then Hide, Show, Set stock, Set price or Duplicate (copies start paused).
+- **Low-stock alerts** for traders and **back-in-stock alerts** for shoppers ("Tell me when it is back" on a sold-out product).
+- **Saved addresses** (pick or save at checkout; manage in Settings).
+- **Notification settings** (Settings): email reminders and stock alerts on/off. Security emails are always sent.
+- **Shop statistics** on Trade management: sales per day for 7/30/90 days and best sellers.
+- **Admin**: assign a dispute to a team member; new **Reports** tab (moderation queue for reported products, hide or dismiss). Shoppers use "Report this product" on a product page. Chat reports were already in Chat & support.
+
+## Layout
+- My orders tabs scroll sideways on phones with the count under each label; admin tabs fade at the edge to show there is more.
+- Loading placeholders (skeletons) instead of "Loading…" lines; friendlier empty states with a next step.
+- Pictures are resized to 1000 px and saved as WebP before upload.
+
+## Notes for deploy
+- New optional variables (all have defaults): `AUTO_RELEASE_DAYS`, `AUTO_RELEASE_WARN_DAYS`, `DISPUTE_WINDOW_DAYS`, `LOW_STOCK_HOLD_MINUTES`, `LOW_STOCK_LIMIT`.
+- The database upgrades itself on start-up (new tables: rate_limits, saved_addresses, stock_alerts, product_reports).
+- Not done: a "mute chat" switch (chats can be blocked, but not muted). Say if you want it.
+
 # Update v9.2
 - **New brand**: your STECH Mart logo is now the favicon, header logo, phone/app icons (including the install icon) and the share image (`images/og-image.png`). Transparent rounded-corner versions were cut from your picture.
 - **Special offers (trader to one buyer)**: in a chat the trader taps the 💰 button and sets price, quantity, delivery (same as product / free / fee) and how long it lasts (6 hours to 14 days). The buyer sees a "Special offer · only for you" card with Buy, Counter (once) and Decline. Checkout uses the offer's price, quantity and delivery; other buyers still see the normal price.

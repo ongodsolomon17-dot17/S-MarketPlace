@@ -13,9 +13,10 @@ import config
 import maintenance
 import order_service
 import payment_service
+import stock_alerts
 from auth import require_login
 from database import db
-from helpers import (iso, json_body)
+from helpers import (int_arg, iso, json_body)
 import subscription_service
 
 bp = Blueprint('orders', __name__)
@@ -157,12 +158,15 @@ def checkout():
             fee_to_charge = dict(shop_fee)
             total += sum(shop_fee.values(), Decimal('0.00'))
 
+            hold_minutes = config.ORDER_HOLD_MINUTES
+            if any(row['stock'] <= config.LOW_STOCK_LIMIT for row in product_rows.values()):
+                hold_minutes = min(hold_minutes, config.LOW_STOCK_HOLD_MINUTES)    # nearly sold out: do not lock the stock for long
             order = con.execute(
                 "INSERT INTO orders(buyer_id,total,status,shipping_name,shipping_phone,shipping_address,shipping_city,"
                 "shipping_state,expires_at) VALUES(%s,%s,'Awaiting payment',%s,%s,%s,%s,%s, NOW() + %s::int * INTERVAL '1 minute') "
                 "RETURNING id",
                 (g.user['id'], total, ship['name'], ship['phone'], ship['address'], ship['city'], ship['state'],
-                 config.ORDER_HOLD_MINUTES)).fetchone()
+                 hold_minutes)).fetchone()
             reference = f"SMP-{order['id']}-{secrets.token_hex(6)}"
             con.execute('UPDATE orders SET payment_reference=%s WHERE id=%s', (reference, order['id']))
 
@@ -170,6 +174,7 @@ def checkout():
                 con.execute('INSERT INTO order_items(order_id,product_id,trader_id,product_name,quantity,unit_price,delivery_fee) VALUES(%s,%s,%s,%s,%s,%s,%s)',
                             (order['id'], row['id'], row['trader_id'], row['name'], quantity, row['price'], fee_to_charge.pop(row['trader_id'], Decimal('0'))))
                 con.execute('UPDATE products SET stock = stock - %s WHERE id=%s', (quantity, row['id']))
+                stock_alerts.after_sale(con, row['id'])
             for offer, quantity in offer_lines:                       # the negotiated price, recorded per line, then the offer is used up
                 row = product_rows[offer['product_id']]
                 price = min(offer['amount'], row['price'])
@@ -207,7 +212,17 @@ def my_orders():
     """The signed-in buyer's recent orders with their items and delivery progress."""
     maintenance.run_periodically()
     with db() as con:
-        orders = con.execute('SELECT * FROM orders WHERE buyer_id=%s ORDER BY id DESC LIMIT 50', (g.user['id'],)).fetchall()
+        # paging: ?before=<last order id seen>&limit=20, optional search ?q=<order number or product name>
+        limit = int_arg('limit', 20, 1, 50)
+        before = int_arg('before', 0, 0, 2**62)
+        term = str(request.args.get('q', '')).strip().lstrip('#')[:60]
+        sql, args = 'SELECT * FROM orders o WHERE o.buyer_id=%s', [g.user['id']]
+        if before:
+            sql += ' AND o.id < %s'; args.append(before)
+        if term:
+            sql += ' AND (o.id::text = %s OR EXISTS (SELECT 1 FROM order_items x WHERE x.order_id = o.id AND x.product_name ILIKE %s))'
+            args += [term, f'%{term}%']
+        orders = con.execute(sql + ' ORDER BY o.id DESC LIMIT %s', args + [limit]).fetchall()
         items = con.execute("""SELECT oi.id, oi.order_id, oi.product_id, oi.deal_id, oi.product_name AS name, oi.quantity,
                   oi.unit_price, oi.delivery_fee, oi.fulfilment_status, COALESCE(p.image, d.image, '') AS image, COALESCE(u.store_name, '') AS store_name, u.username AS trader_username, r.stars AS my_rating,
                   oi.escrow_status, (oi.delivery_code IS NOT NULL) AS has_code, (oi.code_scanned_at IS NOT NULL) AS scanned,

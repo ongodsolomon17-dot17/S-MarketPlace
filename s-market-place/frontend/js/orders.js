@@ -187,6 +187,18 @@ function orderCardHTML(order) {
 const BUYER_ORDER_TABS = [["all", "All"], ["way", "On the way"], ["delivered", "Delivered"], ["issues", "Issues"]];
 let buyerOrderTab = "all";
 let buyerOrders = [];
+let buyerOrderSearch = "";
+let buyerOrdersHasMore = false;
+const ORDERS_PAGE = 20;
+
+async function fetchBuyerOrders(append) {
+  const params = new URLSearchParams({ limit: ORDERS_PAGE });
+  if (buyerOrderSearch) params.set("q", buyerOrderSearch);
+  if (append && buyerOrders.length) params.set("before", buyerOrders[buyerOrders.length - 1].id);
+  const page = await apiRequest("/api/orders?" + params.toString());
+  buyerOrders = append ? buyerOrders.concat(page) : page;
+  buyerOrdersHasMore = page.length === ORDERS_PAGE;
+}
 
 /** Which tab (besides "All") an order belongs to; cancelled and expired orders are only under "All". */
 function buyerOrderStage(order) {
@@ -200,20 +212,33 @@ function buyerOrderStage(order) {
 function drawBuyerOrders() {
   const counts = { all: buyerOrders.length, way: 0, delivered: 0, issues: 0 };
   buyerOrders.forEach(order => { const stage = buyerOrderStage(order); if (stage !== "all") counts[stage] += 1; });
-  document.getElementById("orders-tabs").innerHTML = buyerOrders.length ? `<div class="order-tabs" role="tablist" aria-label="Order stage">${BUYER_ORDER_TABS.map(([key, label]) =>
-    `<button type="button" role="tab" class="order-tab" aria-selected="${key === buyerOrderTab}" data-buyer-order-tab="${key}">${label}<span class="order-tab-count">${counts[key]}</span></button>`).join("")}</div>` : "";
+  const searchBox = `<form class="orders-search" data-orders-search-form role="search"><input type="search" id="orders-search" value="${escapeHTML(buyerOrderSearch)}" placeholder="Search by order number or product" aria-label="Search your orders" maxlength="60"><button type="submit" class="outline-button">Search</button></form>`;
+  document.getElementById("orders-tabs").innerHTML = '<div class="orders-toolbar">' + searchBox + (buyerOrders.length ? `<div class="order-tabs" role="tablist" aria-label="Order stage">${BUYER_ORDER_TABS.map(([key, label]) =>
+    `<button type="button" role="tab" class="order-tab" aria-selected="${key === buyerOrderTab}" data-buyer-order-tab="${key}">${label}<span class="order-tab-count">${counts[key]}</span></button>`).join("")}</div>` : "") + "</div>";
   const shown = buyerOrderTab === "all" ? buyerOrders : buyerOrders.filter(order => buyerOrderStage(order) === buyerOrderTab);
   const empty = { way: "Nothing is on the way right now.", delivered: "Delivered orders will appear here.", issues: "No orders with problems." };
   document.getElementById("orders-content").innerHTML = shown.length
-    ? shown.map(orderCardHTML).join("")
+    ? shown.map(orderCardHTML).join("") + (buyerOrdersHasMore ? '<button type="button" class="outline-button load-more" data-orders-more>Load more orders</button>' : "")
     : buyerOrders.length
       ? `<p class="muted">${empty[buyerOrderTab]}</p>`
-      : '<div class="empty-state"><h2>No orders yet.</h2><p>When you check out, your orders and their delivery progress will appear here.</p><button class="primary-button" type="button" data-page-link="home">Browse products</button></div>';
+      : buyerOrderSearch ? `<p class="muted">No orders match “${escapeHTML(buyerOrderSearch)}”.</p>` : '<div class="empty-state"><h2>No orders yet.</h2><p>When you check out, your orders and their delivery progress will appear here.</p><button class="primary-button" type="button" data-page-link="home">Browse products</button></div>';
 }
 
 document.addEventListener("click", event => {
   const tab = event.target.closest?.("[data-buyer-order-tab]");
   if (tab) { buyerOrderTab = tab.dataset.buyerOrderTab; drawBuyerOrders(); }
+  const more = event.target.closest?.("[data-orders-more]");
+  if (more) {
+    more.disabled = true;
+    fetchBuyerOrders(true).then(drawBuyerOrders).catch(error => { showToast(error.message); more.disabled = false; });
+  }
+});
+document.addEventListener("submit", event => {
+  if (!event.target.matches?.("[data-orders-search-form]")) return;
+  event.preventDefault();
+  buyerOrderSearch = document.getElementById("orders-search").value.trim();
+  document.getElementById("orders-content").innerHTML = '<p class="muted">Searching…</p>';
+  fetchBuyerOrders(false).then(drawBuyerOrders).then(() => { const box = document.getElementById("orders-search"); if (box) box.focus(); }).catch(error => showToast(error.message));
 });
 
 /** Draw the buyer's order history. */
@@ -224,9 +249,10 @@ async function renderOrders() {
     target.innerHTML = '<div class="empty-state"><h2>Log in to see your orders.</h2><p>Your purchases are kept with your account.</p><button class="primary-button" type="button" data-open-auth="login">Log in</button></div>';
     return;
   }
-  target.innerHTML = '<p class="muted">Loading your orders…</p>';
+  target.innerHTML = skeletonHTML(3);
   try {
-    buyerOrders = await apiRequest("/api/orders");
+    buyerOrderSearch = "";
+    await fetchBuyerOrders(false);
     drawBuyerOrders();
   } catch (error) {
     document.getElementById("orders-tabs").innerHTML = "";

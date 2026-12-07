@@ -76,10 +76,10 @@ def shop_reviews(username):
         if not trader:
             return jsonify(error='This shop was not found.'), 404
         rows = con.execute(
-            """SELECT r.stars, r.comment, r.created_at, b.first_name, oi.product_name
+            """SELECT r.id, r.stars, r.comment, r.created_at, r.reply, r.replied_at, b.first_name, oi.product_name
                FROM trader_ratings r JOIN users b ON b.id = r.buyer_id JOIN order_items oi ON oi.id = r.order_item_id
                WHERE r.trader_id=%s ORDER BY r.id DESC LIMIT %s""", (trader['id'], limit)).fetchall()
-    return jsonify(reviews=[{'stars': r['stars'], 'comment': r['comment'], 'product_name': r['product_name'],
+    return jsonify(reviews=[{'id': r['id'], 'reply': r['reply'], 'replied_at': iso(r['replied_at']), 'stars': r['stars'], 'comment': r['comment'], 'product_name': r['product_name'],
                              'buyer': r['first_name'], 'created_at': iso(r['created_at'])} for r in rows])
 
 
@@ -149,6 +149,22 @@ def rate_trader(item_id):
         escrow_service.notify(con, item['trader_id'], f'New {stars}-star rating',
                               f"A buyer rated you for {item['product_name']}.", 'trader-dashboard')
     return jsonify(message='Thank you! Your rating was sent.', stars=stars)
+
+
+@bp.post('/api/trader/reviews/<int:rating_id>/reply')
+@require_role('trader')
+def reply_to_review(rating_id):
+    """The shop answers a review once (it can be edited later). Buyers see the answer under the review."""
+    reply = str(json_body().get('reply', '')).strip()
+    if not 2 <= len(reply) <= 400:
+        return jsonify(error='Write a reply of 2 to 400 characters.'), 400
+    with db() as con:
+        row = con.execute('UPDATE trader_ratings SET reply=%s, replied_at=NOW() WHERE id=%s AND trader_id=%s RETURNING buyer_id, order_item_id',
+                          (reply, rating_id, g.user['id'])).fetchone()
+        if not row:
+            return jsonify(error='Review not found.'), 404
+        escrow_service.notify(con, row['buyer_id'], 'The shop replied to your review', reply[:120], 'orders')
+    return jsonify(message='Reply posted.')
 
 
 # ----------------------------------------------------------------------------- the trader's own counts

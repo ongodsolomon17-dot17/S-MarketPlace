@@ -7,10 +7,11 @@ from psycopg.types.json import Jsonb
 
 import chat_service
 import image_service
+import stock_alerts
 from auth import require_role
 from categories import resolve_category
 from database import db
-from helpers import (iso, json_body, product_dict)
+from helpers import (int_arg, iso, json_body, product_dict)
 from product_service import RECOVERY_DAYS
 import subscription_service
 
@@ -113,8 +114,11 @@ def slash_error(price, original_price):
 @require_role('trader')
 def my_products():
     """The trader's own products: live ones and paused ones (deleted ones are listed separately)."""
+    limit = int_arg('limit', 300, 1, 300)          # one page at a time; ?before=<last id seen> gets the next page
+    before = int_arg('before', 0, 0, 2**62)
     with db() as con:
-        rows = con.execute('SELECT * FROM products WHERE trader_id=%s AND deleted_at IS NULL ORDER BY id DESC', (g.user['id'],)).fetchall()
+        rows = con.execute('SELECT * FROM products WHERE trader_id=%s AND deleted_at IS NULL AND (%s = 0 OR id < %s) ORDER BY id DESC LIMIT %s',
+                           (g.user['id'], before, before, limit)).fetchall()
     return jsonify([product_dict(row) for row in rows])
 
 
@@ -142,6 +146,8 @@ def create_product():
         if error:
             return jsonify(error=error), 400
 
+        twin = con.execute('SELECT id FROM products WHERE trader_id=%s AND deleted_at IS NULL AND lower(name)=lower(%s) LIMIT 1',
+                           (g.user['id'], fields['name'])).fetchone()
         row = con.execute(
             'INSERT INTO products(trader_id,name,price,original_price,category,description,image,stock,show_quantity,extra_images,delivery_fee) '
             'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *',
@@ -162,8 +168,9 @@ def create_product():
 
     row['store_name'], row['trader_username'] = g.user['store_name'], g.user['username']
     return jsonify(
-        message=f"Product added to {category} with {fields['stock']} item(s) in stock.",
-        product=product_dict(row)
+        message=f"Product added to {category} with {fields['stock']} item(s) in stock."
+                + (' Heads-up: you already have a product with this exact name. If it is the same item, edit that one and raise its stock instead.' if twin else ''),
+        product=product_dict(row), duplicate_of=twin['id'] if twin else None
     )
 
 
@@ -180,7 +187,7 @@ def update_product(product_id):
     if error:
         return jsonify(error=error), 400
     with db() as con:
-        current = con.execute('SELECT price, original_price, image, extra_images FROM products WHERE id=%s AND trader_id=%s AND deleted_at IS NULL FOR UPDATE',
+        current = con.execute('SELECT price, original_price, image, extra_images, stock FROM products WHERE id=%s AND trader_id=%s AND deleted_at IS NULL FOR UPDATE',
                               (product_id, g.user['id'])).fetchone()
         if not current:
             return jsonify(error='Product not found in your shop.'), 404
@@ -197,6 +204,8 @@ def update_product(product_id):
         row = con.execute('UPDATE products SET ' + ', '.join(f'{key}=%s' for key in fields)
                           + ' WHERE id=%s AND trader_id=%s AND deleted_at IS NULL RETURNING *',
                           (*fields.values(), product_id, g.user['id'])).fetchone()
+        if row and 'stock' in fields:
+            stock_alerts.after_restock(con, row['id'], current['stock'])
         if row:                                                          # pictures this product no longer shows
             before = [current['image'], *current['extra_images']]
             after = {row['image'], *row['extra_images']}
@@ -277,6 +286,20 @@ def restore_product(product_id):
 @require_role('trader')
 def my_sales():
     """Paid order lines for this trader's products, with the delivery details needed to ship them."""
+    # ?scope=active (not delivered yet) or done (delivered), ?before=<last item id seen>&limit=N for paging
+    scope = request.args.get('scope', '')
+    limit = int_arg('limit', 200, 1, 200)
+    before = int_arg('before', 0, 0, 2**62)
+    extra = ''
+    if scope == 'active':
+        extra += " AND oi.fulfilment_status <> 'Delivered'"
+    elif scope == 'done':
+        extra += " AND oi.fulfilment_status = 'Delivered'"
+    args = [g.user['id']]
+    if before:
+        extra += ' AND oi.id < %s'; args.append(before)
+    paged = scope == 'done'
+    order_by = 'oi.id DESC' if paged else 'o.paid_at DESC, oi.id DESC'
     with db() as con:
         rows = con.execute("""SELECT oi.id AS item_id, oi.order_id, oi.product_id, oi.deal_id, oi.product_name, oi.quantity, oi.unit_price, oi.fulfilment_status,
                   oi.escrow_status, oi.seller_amount, (oi.delivery_code IS NOT NULL) AS has_code,
@@ -286,12 +309,12 @@ def my_sales():
                             FROM order_item_messages m WHERE m.order_item_id = oi.id), '[]'::json) AS trader_messages,
                   o.paid_at, o.shipping_name, o.shipping_phone, o.shipping_address, o.shipping_city, o.shipping_state
                FROM order_items oi JOIN orders o ON o.id = oi.order_id
-               WHERE oi.trader_id = %s AND o.status = 'Paid' ORDER BY o.paid_at DESC, oi.id DESC LIMIT 200""",
-                           (g.user['id'],)).fetchall()
+               WHERE oi.trader_id = %s AND o.status = 'Paid'""" + extra + f' ORDER BY {order_by} LIMIT {limit}',
+                           args).fetchall()
     lines = [{**dict(row), 'unit_price': float(row['unit_price']), 'seller_amount': float(row['seller_amount']),
               'paid_at': iso(row['paid_at'])} for row in rows]
     total = sum(Decimal(str(line['unit_price'])) * line['quantity'] for line in lines)
-    return jsonify(orders=lines, total_sales=float(total))
+    return jsonify(orders=lines, total_sales=float(total), has_more=len(lines) == limit)
 
 
 @bp.patch('/api/trader/order-items/<int:item_id>')

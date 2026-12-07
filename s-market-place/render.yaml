@@ -37,5 +37,5 @@ services:
         value: "0"
       - key: MIN_PAYOUT            # the smallest payout a trader can request, in naira
         value: "1000"
-      - key: AUTO_RELEASE_DAYS     # 0 = money is released only when the buyer confirms (or you decide a dispute)
-        value: "0"
+      - key: AUTO_RELEASE_DAYS     # days after "Delivered" before the money is released automatically (0 = only when the buyer confirms)
+        value: "7"

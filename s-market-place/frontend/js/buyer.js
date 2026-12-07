@@ -42,13 +42,27 @@ async function loadNotificationsPage() {
   }
 }
 
+let likedLoaded = 0;
+document.addEventListener("click", async event => {
+  const more = event.target.closest?.("[data-liked-more]");
+  if (!more) return;
+  more.disabled = true;
+  try {
+    const { products, has_more } = await apiRequest(`/api/likes/products?offset=${likedLoaded}`);
+    likedLoaded += products.length;
+    more.insertAdjacentHTML("beforebegin", products.map(productCardHTML).join(""));
+    if (has_more) more.disabled = false; else more.remove();
+  } catch (error) { showToast(error.message); more.disabled = false; }
+});
+
 async function loadLikedPage() {
   const target = document.getElementById("liked-content");
   if (!currentUser) { target.innerHTML = guestPromptHTML(); return; }
-  target.innerHTML = '<p class="muted">Loading…</p>';
+  target.innerHTML = skeletonHTML(3);
   try {
-    const { products } = await apiRequest("/api/likes/products");
-    target.innerHTML = products.length ? products.map(productCardHTML).join("")
+    const { products, has_more } = await apiRequest("/api/likes/products");
+    likedLoaded = products.length;
+    target.innerHTML = products.length ? products.map(productCardHTML).join("") + (has_more ? '<button type="button" class="outline-button load-more" data-liked-more>Load more</button>' : "")
       : '<div class="empty-state"><h2>No likes yet.</h2><p>Tap the heart on a product to keep it here.</p><button class="primary-button" type="button" data-page-link="home">Browse products</button></div>';
   } catch (error) {
     target.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;

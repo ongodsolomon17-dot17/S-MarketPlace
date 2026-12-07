@@ -11,10 +11,28 @@ const MAX_EXTRA_PHOTOS = 4;
 const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
 const PICTURE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
+/** Shrink a picture to at most `maxSide` pixels and save it as WebP (about 30% smaller than JPEG), so pages load fast.
+    Returns the original if shrinking fails or would not make it smaller. */
+async function optimisePicture(blob, maxSide = 1000) {
+  try {
+    if (!blob || !/^image\/(jpeg|png)$/.test(blob.type) || typeof createImageBitmap !== "function") return blob;
+    const bitmap = await createImageBitmap(blob);
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    if (bitmap.close) bitmap.close();
+    const out = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", 0.85));
+    return out && out.type === "image/webp" && out.size < blob.size ? out : blob;
+  } catch (_) { return blob; }
+}
+
 /** Upload one picture and return its https address. */
 async function uploadPicture(blob, name = "photo.jpg") {
   const body = new FormData();
-  body.append("image", blob, blob.name || name);
+  const smaller = await optimisePicture(blob);
+  body.append("image", smaller, smaller === blob ? (blob.name || name) : name.replace(/\.\w+$/, "") + ".webp");
   return (await apiRequest("/api/upload-image", { method: "POST", body })).url;
 }
 

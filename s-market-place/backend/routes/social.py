@@ -52,11 +52,12 @@ def unlike_product(product_id):
 @require_login
 def liked_products():
     """The products I liked that are still on sale, newest like first."""
+    limit, offset = int_arg('limit', 40, 1, 100), int_arg('offset', 0, 0, 100000)
     with db() as con:
         rows = con.execute(PRODUCT_SELECT.replace(' WHERE p.is_active',
                            ' JOIN product_likes mine ON mine.product_id = p.id AND mine.user_id = %s WHERE p.is_active')
-                           + ' AND p.stock > 0 ORDER BY mine.created_at DESC LIMIT 100', (g.user['id'],)).fetchall()
-    return jsonify(products=[public_product_dict(row) for row in rows])
+                           + ' AND p.stock > 0 ORDER BY mine.created_at DESC LIMIT %s OFFSET %s', (g.user['id'], limit, offset)).fetchall()
+    return jsonify(products=[public_product_dict(row) for row in rows], has_more=len(rows) == limit)
 
 
 @bp.get('/api/following')

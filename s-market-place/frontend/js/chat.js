@@ -95,10 +95,21 @@
   /* ---------------------------------------------------------------- data loading */
   async function loadConfig() { if (!S.config) { try { S.config = await api("/api/chat/config"); } catch (_) { S.config = { ai: false, languages: {}, ice_servers: [] }; } } }
   async function loadSettings() { try { S.settings = (await api("/api/chat/settings")).settings; } catch (_) { S.settings = S.settings || { show_online: true, read_receipts: true, allow_new_chats: true, smart_replies: true, translate_to: "" }; } }
-  async function loadConversations() {
+  async function loadConversations(more) {
     try {
-      const data = await api("/api/chat/conversations" + (S.filter === "unread" ? "?filter=unread" : ""));
-      S.conversations = data.conversations; S.listLoaded = true; setBadge(data.unread_total);
+      const q = new URLSearchParams({ limit: 40 });
+      if (S.filter !== "all") q.set("filter", S.filter);
+      const older = (S.conversations || []).filter((c) => c.last_message_id);
+      if (more && older.length) q.set("before", Math.min(...older.map((c) => c.last_message_id)));
+      const data = await api("/api/chat/conversations?" + q.toString());
+      if (more) { const seen = new Set(S.conversations.map((c) => c.id)); S.conversations = S.conversations.concat(data.conversations.filter((c) => !seen.has(c.id))); S.listHasMore = data.has_more; }
+      else {
+        /* keep the older pages the person already opened, only refresh the newest ones */
+        const floor = data.conversations.length ? Math.min(...data.conversations.map((c) => c.last_message_id || 0)) : Infinity;
+        const keep = data.has_more ? (S.conversations || []).filter((c) => c.last_message_id && c.last_message_id < floor && !data.conversations.some((n) => n.id === c.id)) : [];
+        S.conversations = data.conversations.concat(keep); S.listHasMore = data.has_more || keep.length > 0 && S.listHasMore;
+      }
+      S.listLoaded = true; setBadge(data.unread_total);
     } catch (error) { S.conversations = S.conversations || []; }
   }
 
@@ -119,7 +130,7 @@
             </div>
           </header>
           <label class="list-search chat-search"><span aria-hidden="true">⌕</span><input id="chat-search" type="search" placeholder="Search chats and messages" autocomplete="off" aria-label="Search chats and messages"></label>
-          <div class="chat-tabs" role="tablist"><button type="button" role="tab" data-chat-filter="all" aria-selected="true">All</button><button type="button" role="tab" data-chat-filter="unread" aria-selected="false">Unread <span class="cm-pill" id="chat-unread-pill" hidden>0</span></button></div>
+          <div class="chat-tabs" role="tablist"><button type="button" role="tab" data-chat-filter="all" aria-selected="true">All</button><button type="button" role="tab" data-chat-filter="unread" aria-selected="false">Unread <span class="cm-pill" id="chat-unread-pill" hidden>0</span></button><button type="button" role="tab" data-chat-filter="reply" aria-selected="false">Needs reply</button></div>
           <div class="chat-list" id="chat-list" role="list"></div>
         </aside>
         <section class="chat-main" id="chat-main" aria-live="off"></section>
@@ -140,7 +151,7 @@
     const name = c.other ? c.other.name : "Chat";
     const sub = c.product ? `<span class="cm-tag">🛍 ${escapeHTML(c.product.name)}</span>` : c.order ? `<span class="cm-tag">📦 Order #${c.order.order_id}</span>` : "";
     return `<button type="button" role="listitem" class="chat-row${c.id === S.activeId ? " is-active" : ""}${c.unread ? " has-unread" : ""}" data-open-conversation="${c.id}">
-      ${avatarHTML(c.other)}
+      <span class="chat-row-pic">${avatarHTML(c.other)}${c.product && c.product.image ? `<img class="chat-row-thumb" src="${escapeHTML(c.product.image)}" alt="" loading="lazy" data-hide-broken>` : ""}</span>
       <span class="chat-row-copy"><span class="chat-row-top"><strong>${escapeHTML(name)}${c.other && c.other.is_verified && c.other.role !== "support" ? verifiedBadgeHTML(true, true) : ""}</strong><time>${escapeHTML(shortTime(c.last_message_at))}</time></span>
         <span class="chat-row-bottom"><span class="chat-row-preview">${escapeHTML(c.last_preview || "")}</span>${c.unread ? `<span class="cm-badge">${c.unread > 99 ? "99+" : c.unread}</span>` : ""}</span>${sub}</span></button>`;
   }
@@ -150,8 +161,9 @@
     const pill = $("chat-unread-pill");
     if (pill) { pill.textContent = S.unreadTotal; pill.hidden = S.unreadTotal <= 0; }
     if (S.search.length >= 2) return;                    // search results are showing
-    list.innerHTML = S.conversations.length ? S.conversations.map(convRowHTML).join("")
-      : `<div class="chat-list-empty"><p>${S.filter === "unread" ? "No unread messages." : "No conversations yet."}</p>${S.filter === "all" ? '<p class="muted">Open a shop or product and tap Message, or ask the STECH MART team for help.</p><button type="button" class="outline-button" data-open-support>Contact support</button>' : ""}</div>`;
+    const sorted = S.filter === "all" ? [...S.conversations].sort((a, b) => (b.unread > 0) - (a.unread > 0)) : S.conversations;   // unread chats float to the top
+    list.innerHTML = S.conversations.length ? sorted.map(convRowHTML).join("") + (S.listHasMore ? '<button type="button" class="outline-button load-more" data-chat-more>Load older chats</button>' : "")
+      : `<div class="chat-list-empty"><p>${S.filter === "unread" ? "No unread messages." : S.filter === "reply" ? "Nobody is waiting for your reply. 🎉" : "No conversations yet."}</p>${S.filter === "all" ? '<p class="muted">Open a shop or product and tap Message, or ask the STECH MART team for help.</p><button type="button" class="outline-button" data-open-support>Contact support</button>' : ""}</div>`;
   }
 
   let searchTimer = 0;
@@ -629,7 +641,7 @@
     try {
       const q = new URLSearchParams(); if (S.lastEvent != null) q.set("since", S.lastEvent); if (S.activeId) q.set("active", S.activeId);
       const d = await api("/api/chat/sync?" + q.toString());
-      const first = S.lastEvent == null; S.lastEvent = d.last_event_id;
+      const first = S.lastEvent == null; if (!first && (d.events.length || d.messages.length)) S.lastActivity = Date.now(); S.lastEvent = d.last_event_id;
       setBadge(d.unread_total);
       if (first) { await loadConversations(); renderList(); }
       let listDirty = false;
@@ -662,10 +674,14 @@
     if (now - S.lastWake > 60000 && !document.hidden) { S.lastWake = now; }
     S.lastWake = now;
     const onChat = activePage === "chat", calling = window.ChatCalls && window.ChatCalls.busy();
-    const wait = calling ? 800 : document.hidden ? 20000 : onChat ? 1500 : 5000;
+    /* Poll gently: fast only while a call or an open conversation is active, and back off when nothing changes. */
+    const idleFor = now - (S.lastActivity || now);
+    const base = calling ? 800 : document.hidden ? 45000 : onChat ? 2500 : 10000;
+    const wait = calling ? base : Math.min(base * (idleFor > 120000 ? 4 : idleFor > 30000 ? 2 : 1), 60000);
     if (!S.syncing && now - S.nextSync >= wait) { S.nextSync = now; doSync(); }
   }, 500);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { S.nextSync = 0; markRead(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { S.nextSync = 0; S.lastActivity = Date.now(); markRead(); } });
+  ["pointerdown", "keydown"].forEach((name) => document.addEventListener(name, () => { S.lastActivity = Date.now(); }, { passive: true }));
 
   /* ---------------------------------------------------------------- events */
   document.addEventListener("click", (event) => {
@@ -676,7 +692,8 @@
     if ((el = t.closest("[data-chat-product]"))) { event.preventDefault(); window.startChatAboutProduct(el.dataset.chatProduct); return; }
     if ((el = t.closest("[data-chat-order-item]"))) { event.preventDefault(); window.startChatAboutOrder(el.dataset.chatOrderItem); return; }
     if (!$("page-chat") || !$("page-chat").contains(t) && !t.closest("#ui-sheet")) return;
-    if ((el = t.closest("[data-chat-filter]"))) { S.filter = el.dataset.chatFilter; document.querySelectorAll("[data-chat-filter]").forEach((b) => b.setAttribute("aria-selected", String(b === el))); loadConversations().then(renderList); return; }
+    if (t.closest("[data-chat-more]")) { loadConversations(true).then(renderList); return; }
+    if ((el = t.closest("[data-chat-filter]"))) { S.filter = el.dataset.chatFilter; S.conversations = []; S.listHasMore = false; document.querySelectorAll("[data-chat-filter]").forEach((b) => b.setAttribute("aria-selected", String(b === el))); loadConversations().then(renderList); return; }
     if ((el = t.closest("[data-open-conversation]"))) { openConversation(Number(el.dataset.openConversation), { highlight: el.dataset.highlight ? Number(el.dataset.highlight) : null }); return; }
     if (t.closest("#chat-back")) { closeThread(); return; }
     if (t.closest("#chat-settings-btn")) { openSettings(); return; }

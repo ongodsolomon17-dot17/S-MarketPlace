@@ -13,6 +13,7 @@ import secrets
 from flask import Blueprint, g, jsonify, request
 
 import chat_service
+import config
 import escrow_service
 import image_service
 from auth import require_login, require_role
@@ -147,6 +148,10 @@ def report_problem(item_id):
         problem = _not_open_for_confirmation(item)
         if problem:
             return problem
+        if config.DISPUTE_WINDOW_DAYS > 0 and con.execute(
+                "SELECT 1 FROM order_items WHERE id=%s AND delivered_at IS NOT NULL AND delivered_at < NOW() - make_interval(days => %s)",
+                (item_id, config.DISPUTE_WINDOW_DAYS)).fetchone():
+            return jsonify(error=f'The {config.DISPUTE_WINDOW_DAYS}-day window to report a problem has passed. Please contact support through chat.'), 409
         con.execute('INSERT INTO disputes(order_item_id, buyer_id, reason_type, details, photo1, photo2) VALUES(%s,%s,%s,%s,%s,%s)',
                     (item_id, g.user['id'], reason, details, photos[0], photos[1]))
         con.execute("UPDATE order_items SET escrow_status='disputed' WHERE id=%s", (item_id,))
