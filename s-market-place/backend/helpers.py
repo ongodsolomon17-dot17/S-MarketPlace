@@ -34,6 +34,9 @@ def product_dict(row):
     product['delivery_fee'] = float(product.get('delivery_fee') or 0)
     if product.get('original_price') is not None:
         product['original_price'] = float(product['original_price'])
+    for key in ('ship_weight_kg', 'ship_length_cm', 'ship_width_cm', 'ship_height_cm'):
+        if product.get(key) is not None:
+            product[key] = float(product[key])
     product['available'] = int(product['stock']) > 0
     for key in ('created_at', 'deleted_at', 'purged_at'):
         product[key] = iso(product.get(key))
@@ -45,7 +48,7 @@ def public_product_dict(row):
     product = product_dict(row)
     if not product.get('show_quantity', True):
         product['stock'] = None
-    for private in ('is_paused', 'deleted_at', 'purged_at'):     # the trader's own bookkeeping, not for shoppers
+    for private in ('is_paused', 'deleted_at', 'purged_at', 'ship_weight_kg', 'ship_length_cm', 'ship_width_cm', 'ship_height_cm', 'units_per_package'):     # the trader's own bookkeeping, not for shoppers
         product.pop(private, None)
     return product
 

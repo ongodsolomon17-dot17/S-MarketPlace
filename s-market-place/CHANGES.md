@@ -379,3 +379,38 @@ Search for the function names in the "Where to look" column to find the exact sp
 - "24 hours" counts from the moment a deal ENDS (countdown reaches zero) or is marked SOLD, whichever is first.
 - The countdown uses the server's clock, so changing a phone's time can't cheat it.
 - Deals are a showcase for now: there is no checkout for them (trader/buyer chat comes next).
+
+## Delivery Phase 3: product shipping size, rates and the local pricing engine
+
+**New settings (Render env, all optional)**
+- `DELIVERY_PRICING_ENGINE=local|platform` (default `local`). Only the server decides; the page never chooses.
+- `DELIVERY_LOCAL_FALLBACK=1` lets the local engine step in if the platform engine is down (off by default: delivery pricing then fails safely).
+- `DELIVERY_ALLOW_STRAIGHT_LINE=1` allows a straight-line distance estimate (x `DELIVERY_STRAIGHT_LINE_FACTOR`, default 1.4) when road routing is down. Off by default and always marked on the quote.
+- `PLATFORM_PRICING_API_URL`, `PLATFORM_PRICING_API_KEY`: reserved for a future delivery platform (the platform engine is a "not connected" slot for now).
+
+**Database (added safely at startup)**: products `ship_weight_kg`, `ship_length_cm/width/height`, `units_per_package`; users `delivery_mode` (flat|dynamic); tables `delivery_rate_config` (versioned, one active) and `route_cache`.
+
+**What it does**
+- Traders add weight (kg), optional box size (cm) and units per box on each product; "Set weight" bulk tool; duplicates keep the profile. Public pages never show these fields.
+- Chargeable weight = larger of real weight and volumetric weight (box volume / divisor). Many units are split into boxes of "units per box" and stacked on the shortest side, never all three sides multiplied.
+- Local engine (integer kobo): base fee + banded distance (road distance, whole km rounded up) + weight surcharge + extra charges (fixed or percent), rounded up to the admin's step, never under the minimum fee. Refuses beyond the maximum distance or weight, and refuses when the admin has not set rates. No prices are built in.
+- Road distance from the active map provider (TomTom, Mapbox or Google), cached 30 days.
+- Admin: `GET/PUT /api/admin/delivery/rates` (each save is a new version, audit logged). The admin screen comes in Phase 6.
+- Traders choose flat or dynamic delivery in Settings (dynamic needs a collection address; the card warns about products without a weight). In dynamic mode a new product needs a weight.
+
+**Not yet connected**: checkout still uses flat fees. Dynamic quotes at checkout arrive in Phases 4 and 5.
+Tests: `p6.py` (packaging, kobo maths, bands, validation, engine selection, fail-safe, isolation of roles).
+
+## Delivery Phase 4: shipments per trader, sponsorship, combined route plan
+
+**Database (added at startup)**: `shipments` (one row per trader per order: pickup and drop-off snapshot, items, packages, weights, distance, full fee, trader share, platform share, buyer share, promo, breakdown, route position, actual courier cost, courier, tracking, status, times), `delivery_sponsorships`, `delivery_promos`, `delivery_plans`. The money must add up (checked by the database), and a trigger refuses any change to a shipment's pricing snapshot after it is created. Only fulfilment fields (status, courier, tracking, actual cost) can change.
+
+**How it works** (`backend/shipping/shipments.py`, used by checkout in Phase 5)
+- Checkout items are grouped by trader. A dynamic-mode trader's shipment is priced by the engine from that trader's collection address to the buyer's location; a flat-mode trader keeps the existing flat fee. Both can be in the same cart. The buyer gets one combined delivery total.
+- Sponsorship is worked out per shipment from that shipment's own fee only: first the trader's rule (none, fixed, percent, full, optional cap), then at most one admin promo on what is left (budget, dates, minimum order value, one trader or all). The total can never go above the fee, and one trader's sponsorship never touches another trader's shipment. A promo budget is never promised twice in one quote and is spent atomically when the order is saved.
+- Combined route plan: collect from the farthest trader first, then the nearest next, then deliver. Stored per order with leg distances.
+- Trader: `GET/PUT /api/trader/delivery-sponsorship`, `GET /api/trader/shipments[/id]` (own only; no courier cost, margin or buyer coordinates). Settings has a new "Cover part of delivery" card.
+- Admin: `GET/POST/PATCH /api/admin/delivery/promos`, `GET /api/admin/shipments`, `PATCH /api/admin/shipments/<id>` (status, courier, tracking, actual cost). Admin sees margin = buyer share + trader share - actual cost (a platform promo is a discount the platform absorbs, not income). All changes are audit logged.
+- Daily clean-up now also removes route-cache rows older than 30 days.
+
+Not connected yet: checkout still creates flat-fee orders. Quote IDs, expiry, Paystack checks and saving shipments with the order are Phase 5. Tests: `p7.py`.

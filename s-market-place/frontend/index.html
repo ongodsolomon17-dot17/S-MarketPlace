@@ -372,6 +372,7 @@
           <button type="button" class="outline-button" data-bulk="show">Show</button>
           <button type="button" class="outline-button" data-bulk="restock">Set stock</button>
           <button type="button" class="outline-button" data-bulk="price">Set price</button>
+          <button type="button" class="outline-button" data-bulk="weight">Set weight</button>
           <button type="button" class="outline-button" data-bulk="duplicate">Duplicate</button>
           <button type="button" class="text-button" data-bulk="clear">Clear</button>
         </div>
@@ -724,6 +725,26 @@
             <input id="pe-delivery-fee" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="e.g. 2500">
           </div>
         </div>
+
+        <fieldset class="ship-profile" id="pe-ship-profile">
+          <legend>Shipping size <small class="muted">(used when you switch on dynamic delivery)</small></legend>
+          <div class="form-two-columns">
+            <div>
+              <label for="pe-weight">Weight (kg)</label>
+              <input id="pe-weight" type="number" min="0.001" max="1000" step="0.001" inputmode="decimal" placeholder="e.g. 2.5">
+            </div>
+            <div>
+              <label for="pe-units">Units per box</label>
+              <input id="pe-units" type="number" min="1" max="1000" step="1" inputmode="numeric" value="1">
+            </div>
+          </div>
+          <label>Box size, packed (cm) <small class="muted">optional</small></label>
+          <div class="ship-dims">
+            <input id="pe-length" type="number" min="1" max="300" step="0.1" inputmode="decimal" placeholder="Length" aria-label="Length in cm">
+            <input id="pe-width" type="number" min="1" max="300" step="0.1" inputmode="decimal" placeholder="Width" aria-label="Width in cm">
+            <input id="pe-height" type="number" min="1" max="300" step="0.1" inputmode="decimal" placeholder="Height" aria-label="Height in cm">
+          </div>
+        </fieldset>
 
         <fieldset class="photo-field">
           <legend>Main photo</legend>

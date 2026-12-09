@@ -1,6 +1,6 @@
 """Mapbox provider (Geocoding v6; map tiles for the picker)."""
 import config
-from shipping.maps_common import blank_location, decode_point, encode_point, http_json, valid_coordinates
+from shipping.maps_common import MapsError, blank_location, decode_point, encode_point, http_json, valid_coordinates
 
 NAME = 'mapbox'
 BASE = 'https://api.mapbox.com'
@@ -64,3 +64,12 @@ def browser_map():
     if not token:
         return {}
     return {'tiles_url': f'{BASE}/styles/v1/mapbox/streets-v12/tiles/256/{{z}}/{{x}}/{{y}}?access_token={token}', 'attribution': '© Mapbox © OpenStreetMap', 'max_zoom': 18}
+
+
+def route_distance_m(origin, dest):
+    data = http_json('GET', f'{BASE}/directions/v5/mapbox/driving/{origin[1]:.6f},{origin[0]:.6f};{dest[1]:.6f},{dest[0]:.6f}',
+                     params={'overview': 'false', 'access_token': config.MAPBOX_SERVER_TOKEN})
+    try:
+        return int(round(data['routes'][0]['distance']))
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise MapsError('No driving route was found between these places.', 404)

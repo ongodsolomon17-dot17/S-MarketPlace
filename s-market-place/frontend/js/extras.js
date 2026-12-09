@@ -72,6 +72,10 @@ document.addEventListener("click", async event => {
   const action = b.dataset.bulk;
   if (action === "clear") { window.bulkSelected.clear(); document.querySelectorAll("[data-bulk-select]").forEach(x => { x.checked = false; }); const all = document.getElementById("bulk-select-all"); if (all) all.checked = false; window.refreshBulkBar(); return; }
   let value;
+  if (action === "weight") {
+    value = await askText({ title: "Set shipping weight for the selected products", message: "Weight of one unit, in kilograms (for example 2.5). Used for dynamic delivery pricing.", label: "Weight (kg)", inputmode: "decimal", maxlength: 8, button: "Apply" });
+    if (value === null || value === undefined) return;
+  }
   if (action === "restock" || action === "price") {
     value = await askText({ title: action === "restock" ? "Set stock for the selected products" : "Set a new price for the selected products", message: action === "restock" ? "Every selected product will get exactly this many items in stock." : "Products whose old crossed-out price would no longer be higher are skipped.", label: action === "restock" ? "Stock" : "Price (₦)", inputmode: "numeric", maxlength: 12, button: "Apply" });
     if (value === null || value === undefined) return;
@@ -143,10 +147,10 @@ window.renderSettings = function () {
   if (!currentUser || !target) return;
   const holder = document.createElement("div");
   holder.innerHTML = `<section class="panel-form" id="notify-settings"><h3>Notifications</h3><div class="fold-body"><p class="muted">Loading…</p></div></section>
-    ${currentUser.role === "trader" ? '<section class="panel-form" id="pickup-settings"><h3>Collection address</h3><div class="fold-body"><p class="muted">Loading…</p></div></section>' : ""}
+    ${currentUser.role === "trader" ? '<section class="panel-form" id="delivery-mode-settings"><h3>Delivery pricing</h3><div class="fold-body"><p class="muted">Loading…</p></div></section><section class="panel-form" id="sponsor-settings"><h3>Cover part of delivery</h3><div class="fold-body"><p class="muted">Loading…</p></div></section><section class="panel-form" id="pickup-settings"><h3>Collection address</h3><div class="fold-body"><p class="muted">Loading…</p></div></section>' : ""}
     <section class="panel-form" id="address-settings"><h3>Saved addresses</h3><div class="fold-body"><p class="muted">Loading…</p></div></section>`;
   target.append(...holder.children);
-  loadNotifySettings(); loadAddressSettings(); if (currentUser.role === "trader") loadPickupSettings();
+  loadNotifySettings(); loadAddressSettings(); if (currentUser.role === "trader") { loadPickupSettings(); loadDeliveryMode(); loadSponsorship(); }
 };
 async function loadNotifySettings() {
   const box = document.getElementById("notify-settings");
@@ -225,5 +229,72 @@ document.addEventListener("click", async event => {
       landmark: picked.landmark, country: picked.country, latitude: picked.latitude, longitude: picked.longitude, place_id: picked.place_id, geo_source: picked.geo_source, pickup_notes: picked.pickup_notes }) });
     showToast("Collection address saved.");
     loadPickupSettings();
+  } catch (error) { showToast(error.message); }
+});
+
+
+/* flat vs dynamic delivery (trader chooses) */
+async function loadDeliveryMode() {
+  const box = document.getElementById("delivery-mode-settings");
+  if (!box) return;
+  try {
+    const info = await apiRequest("/api/trader/delivery-mode");
+    const dynamic = info.mode === "dynamic";
+    const warn = dynamic && info.products_missing_weight ? `<p class="form-error">${info.products_missing_weight} product(s) have no shipping weight. Buyers cannot order them until you add it.</p>` : "";
+    box.querySelector(".fold-body").innerHTML = `<p class="muted">${dynamic
+      ? "Dynamic: the delivery fee is worked out from distance and parcel weight at checkout."
+      : "Flat: you set a delivery fee on each product (or free delivery)."}</p>${warn}
+      <button type="button" class="outline-button" data-delivery-mode="${dynamic ? "flat" : "dynamic"}">${dynamic ? "Go back to flat fees" : "Switch to dynamic delivery"}</button>
+      ${!dynamic && !info.has_pickup_address ? '<p class="muted">Set your collection address below first.</p>' : ""}`;
+  } catch (e) { box.querySelector(".fold-body").innerHTML = `<p class="muted">${escapeHTML(e.message)}</p>`; }
+}
+document.addEventListener("click", async event => {
+  const button = event.target.closest?.("[data-delivery-mode]");
+  if (!button) return;
+  button.disabled = true;
+  try {
+    const result = await apiRequest("/api/trader/delivery-mode", { method: "PUT", body: JSON.stringify({ mode: button.dataset.deliveryMode }) });
+    showToast(result.message);
+  } catch (error) { showToast(error.message); }
+  loadDeliveryMode();
+});
+
+
+/* a trader can pay part of their buyers' delivery (only matters in dynamic delivery) */
+async function loadSponsorship() {
+  const box = document.getElementById("sponsor-settings");
+  if (!box) return;
+  try {
+    const { rule } = await apiRequest("/api/trader/delivery-sponsorship");
+    const label = { none: "You do not cover any delivery.", full: "You cover the whole delivery fee.", fixed: `You cover ₦${rule.fixed} of each delivery.`, percent: `You cover ${rule.percent}% of each delivery.` }[rule.mode];
+    box.querySelector(".fold-body").innerHTML = `<p class="muted">With dynamic delivery you can pay some of the fee so buyers pay less. It only ever comes from your own deliveries.</p>
+      <p>${escapeHTML(label)}${rule.cap && rule.mode !== "none" ? ` (at most ₦${rule.cap} each)` : ""}</p>
+      <label class="loc-field" for="sp-mode">Choose<select id="sp-mode"><option value="none">None</option><option value="fixed">A fixed amount</option><option value="percent">A percentage</option><option value="full">The whole fee</option></select></label>
+      <label class="loc-field" for="sp-value" id="sp-value-label" hidden>Amount<input id="sp-value" type="number" min="1" step="any" inputmode="decimal"></label>
+      <label class="loc-field" for="sp-cap" id="sp-cap-label" hidden>Most you will cover per delivery (₦, optional)<input id="sp-cap" type="number" min="1" step="any" inputmode="decimal"></label>
+      <button type="button" class="outline-button" data-sponsor-save>Save</button>`;
+    const mode = box.querySelector("#sp-mode");
+    mode.value = rule.mode;
+    const sync = () => {
+      box.querySelector("#sp-value-label").hidden = !["fixed", "percent"].includes(mode.value);
+      box.querySelector("#sp-cap-label").hidden = mode.value === "none" || mode.value === "fixed";
+      box.querySelector("#sp-value-label").firstChild.textContent = mode.value === "percent" ? "Percent (1-100)" : "Amount (₦)";
+    };
+    mode.addEventListener("change", sync);
+    box.querySelector("#sp-value").value = rule.mode === "fixed" ? rule.fixed : rule.mode === "percent" ? rule.percent : "";
+    box.querySelector("#sp-cap").value = rule.cap ?? "";
+    sync();
+  } catch (e) { box.querySelector(".fold-body").innerHTML = `<p class="muted">${escapeHTML(e.message)}</p>`; }
+}
+document.addEventListener("click", async event => {
+  if (!event.target.closest?.("[data-sponsor-save]")) return;
+  const mode = document.getElementById("sp-mode").value, value = document.getElementById("sp-value").value, cap = document.getElementById("sp-cap").value;
+  const body = { mode, cap: cap || null };
+  if (mode === "fixed") body.fixed = value;
+  if (mode === "percent") body.percent = value;
+  try {
+    const result = await apiRequest("/api/trader/delivery-sponsorship", { method: "PUT", body: JSON.stringify(body) });
+    showToast(result.message);
+    loadSponsorship();
   } catch (error) { showToast(error.message); }
 });

@@ -272,15 +272,20 @@ body.trader-layout .listed-product:has(.bulk-check) { grid-template-columns: 22p
 
 /* ---- delivery phase 2: location picker ---- */
 .loc-picker { text-align: left; display: grid; gap: 8px; }
-.loc-search { position: relative; display: flex; gap: 8px; flex-wrap: wrap; }
+.loc-search { position: relative; z-index: 1200; display: flex; gap: 8px; flex-wrap: wrap; }
 .loc-search input { flex: 1 1 160px; min-width: 0; padding: 10px 12px; border: 1px solid var(--tl-line, #ccc); border-radius: 10px; font: inherit; background: transparent; color: inherit; }
-.loc-suggestions { position: absolute; top: 100%; left: 0; right: 0; z-index: 3; margin: 4px 0 0; padding: 4px; list-style: none; border: 1px solid var(--tl-line, #ccc); border-radius: 12px; background: var(--tl-surface, #fff); box-shadow: 0 12px 30px rgba(0,0,0,.3); max-height: 220px; overflow-y: auto; }
+.loc-suggestions { position: absolute; top: 100%; left: 0; right: 0; z-index: 1201; margin: 4px 0 0; padding: 4px; list-style: none; border: 1px solid var(--tl-line, #ccc); border-radius: 12px; background: var(--tl-surface, #fff); box-shadow: 0 12px 30px rgba(0,0,0,.3); max-height: 220px; overflow-y: auto; }
 .loc-suggestions[hidden] { display: none; }
 .loc-suggestions button { width: 100%; text-align: left; padding: 10px; border: 0; background: none; color: inherit; font: inherit; border-radius: 8px; cursor: pointer; }
 .loc-suggestions button:hover, .loc-suggestions button:focus-visible { background: rgba(127,127,127,.18); }
-.loc-map { height: 220px; border-radius: 14px; overflow: hidden; border: 1px solid var(--tl-line, #ccc); }
+.loc-map { position: relative; z-index: 0; isolation: isolate; height: 220px; border-radius: 14px; overflow: hidden; border: 1px solid var(--tl-line, #ccc); }
 .loc-hint, .loc-status { margin: 0; font-size: .85rem; }
 .loc-status { min-height: 1.2em; }
 .loc-field { display: grid; gap: 4px; font-size: .85rem; }
 .loc-field input { padding: 10px 12px; border: 1px solid var(--tl-line, #ccc); border-radius: 10px; font: inherit; background: transparent; color: inherit; }
 .ui-modal-card:has(.loc-picker) { width: min(100%, 520px); }
+
+/* shipping size fields in the product editor */
+.ship-profile { border: 1px solid var(--tl-line); border-radius: 12px; padding: 10px 12px; margin: 10px 0; min-width: 0; }
+.ship-profile legend { padding: 0 6px; font-weight: 700; }
+.ship-dims { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

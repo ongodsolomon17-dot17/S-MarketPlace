@@ -101,6 +101,14 @@ MAPBOX_SERVER_TOKEN = os.environ.get('MAPBOX_SERVER_TOKEN', '')       # a secret
 MAPBOX_BROWSER_TOKEN = os.environ.get('MAPBOX_BROWSER_TOKEN', '')     # a public token (pk.) restricted to your website URL
 GOOGLE_MAPS_SERVER_KEY = os.environ.get('GOOGLE_MAPS_SERVER_KEY', '')
 GOOGLE_MAPS_BROWSER_KEY = os.environ.get('GOOGLE_MAPS_BROWSER_KEY', '')
+# Which engine prices delivery. The page never chooses; only this server setting does.
+DELIVERY_PRICING_ENGINE = os.environ.get('DELIVERY_PRICING_ENGINE', 'local').strip().lower()      # local | platform
+DELIVERY_LOCAL_FALLBACK = os.environ.get('DELIVERY_LOCAL_FALLBACK', '0') == '1'                    # use local pricing if the platform engine is down (off by default)
+PLATFORM_PRICING_API_URL = os.environ.get('PLATFORM_PRICING_API_URL', '')
+PLATFORM_PRICING_API_KEY = os.environ.get('PLATFORM_PRICING_API_KEY', '')
+# Only when road routing is unavailable: estimate distance as straight line x factor. Off by default, and always marked on the quote.
+DELIVERY_ALLOW_STRAIGHT_LINE = os.environ.get('DELIVERY_ALLOW_STRAIGHT_LINE', '0') == '1'
+DELIVERY_STRAIGHT_LINE_FACTOR = float(os.environ.get('DELIVERY_STRAIGHT_LINE_FACTOR', '1.4'))
 DELIVERY_COUNTRY = os.environ.get('DELIVERY_COUNTRY', 'ng').lower()           # two-letter code that limits searches and pins to one country
 
 # ----------------------------------------------------------------- CORS (which website may call this API)

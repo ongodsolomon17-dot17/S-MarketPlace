@@ -88,3 +88,13 @@ def geocode_text(text):
 def browser_map():
     """What the page needs to draw the map (Google loads its own script)."""
     return {'google_browser_key': config.GOOGLE_MAPS_BROWSER_KEY} if config.GOOGLE_MAPS_BROWSER_KEY else {}
+
+
+def route_distance_m(origin, dest):
+    body = {'origin': {'location': {'latLng': {'latitude': origin[0], 'longitude': origin[1]}}},
+            'destination': {'location': {'latLng': {'latitude': dest[0], 'longitude': dest[1]}}}, 'travelMode': 'DRIVE'}
+    data = _call('POST', 'https://routes.googleapis.com/directions/v2:computeRoutes', json=body, headers=_headers('routes.distanceMeters'))
+    try:
+        return int(data['routes'][0]['distanceMeters'])
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise MapsError('No driving route was found between these places.', 404)

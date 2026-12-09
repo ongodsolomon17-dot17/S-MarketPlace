@@ -1,6 +1,6 @@
 """Trader tools: manage products (with categories and stock) and fulfil paid orders."""
 import math
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, g, jsonify, request
 from psycopg.types.json import Jsonb
@@ -92,6 +92,9 @@ def clean_product_fields(data, partial):
             fields['delivery_fee'] = parse_money(raw)
             if fields['delivery_fee'] is None or fields['delivery_fee'] > Decimal('1000000'):
                 return None, 'Enter a delivery fee between ₦1 and ₦1,000,000, or choose free delivery.'
+    shipping_error = _clean_shipping_profile(data, fields, partial)
+    if shipping_error:
+        return None, shipping_error
     if 'stock' in data or not partial:
         try:
             fields['stock'] = int(data.get('stock'))
@@ -100,6 +103,50 @@ def clean_product_fields(data, partial):
         if not 0 <= fields['stock'] <= 1_000_000:
             return None, 'Stock must be between 0 and 1,000,000.'
     return fields, None
+
+
+def _number(raw, low, high, places):
+    """A plain positive number inside limits, or None."""
+    try:
+        value = Decimal(str(raw).strip())
+    except (InvalidOperation, ValueError):
+        return None
+    if not value.is_finite() or not low <= value <= high:
+        return None
+    return value.quantize(Decimal(1).scaleb(-places))
+
+
+def _clean_shipping_profile(data, fields, partial):
+    """Weight (kg), optional package size (cm, all three or none) and how many units fit in one carton."""
+    if 'ship_weight_kg' in data or not partial:
+        raw = data.get('ship_weight_kg')
+        if raw in (None, ''):
+            fields['ship_weight_kg'] = None
+        else:
+            fields['ship_weight_kg'] = _number(raw, Decimal('0.001'), Decimal('1000'), 3)
+            if fields['ship_weight_kg'] is None:
+                return 'Shipping weight must be between 0.001 and 1000 kg.'
+    if any(k in data for k in ('ship_length_cm', 'ship_width_cm', 'ship_height_cm')) or not partial:
+        raws = [data.get(k) for k in ('ship_length_cm', 'ship_width_cm', 'ship_height_cm')]
+        if all(r in (None, '') for r in raws):
+            dims = [None, None, None]
+        elif any(r in (None, '') for r in raws):
+            return 'Give the package length, width and height together, or leave all three empty.'
+        else:
+            dims = [_number(r, Decimal('1'), Decimal('300'), 1) for r in raws]
+            if any(d is None for d in dims):
+                return 'Each package size must be between 1 and 300 cm.'
+        fields['ship_length_cm'], fields['ship_width_cm'], fields['ship_height_cm'] = dims
+    if 'units_per_package' in data or not partial:
+        raw = data.get('units_per_package', 1)
+        try:
+            units = int(raw if raw not in (None, '') else 1)
+        except (TypeError, ValueError):
+            return 'Units per package must be a whole number.'
+        if not 1 <= units <= 1000:
+            return 'Units per package must be between 1 and 1000.'
+        fields['units_per_package'] = units
+    return None
 
 
 def slash_error(price, original_price):
@@ -145,12 +192,15 @@ def create_product():
         category, error = resolve_category(con, data.get('category'), g.user['id'])
         if error:
             return jsonify(error=error), 400
+        if fields['ship_weight_kg'] is None and con.execute('SELECT delivery_mode FROM users WHERE id=%s', (g.user['id'],)).fetchone()['delivery_mode'] == 'dynamic':
+            return jsonify(error='Add the shipping weight (kg). Your shop prices delivery by distance and weight.'), 400
 
         twin = con.execute('SELECT id FROM products WHERE trader_id=%s AND deleted_at IS NULL AND lower(name)=lower(%s) LIMIT 1',
                            (g.user['id'], fields['name'])).fetchone()
         row = con.execute(
-            'INSERT INTO products(trader_id,name,price,original_price,category,description,image,stock,show_quantity,extra_images,delivery_fee) '
-            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *',
+            'INSERT INTO products(trader_id,name,price,original_price,category,description,image,stock,show_quantity,extra_images,delivery_fee,'
+            'ship_weight_kg,ship_length_cm,ship_width_cm,ship_height_cm,units_per_package) '
+            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *',
             (
                 g.user['id'],
                 fields['name'],
@@ -162,7 +212,8 @@ def create_product():
                 fields['stock'],
                 fields['show_quantity'],
                 fields['extra_images'],
-                fields['delivery_fee']
+                fields['delivery_fee'],
+                fields['ship_weight_kg'], fields['ship_length_cm'], fields['ship_width_cm'], fields['ship_height_cm'], fields['units_per_package']
             )
         ).fetchone()
 
@@ -179,7 +230,8 @@ def create_product():
 def update_product(product_id):
     """Edit one of the trader's own products (price, stock, name, description, image or category)."""
     data = json_body()
-    editable = ('name', 'price', 'original_price', 'category', 'description', 'image', 'extra_images', 'stock', 'show_quantity', 'delivery_fee')
+    editable = ('name', 'price', 'original_price', 'category', 'description', 'image', 'extra_images', 'stock', 'show_quantity', 'delivery_fee',
+                'ship_weight_kg', 'ship_length_cm', 'ship_width_cm', 'ship_height_cm', 'units_per_package')
     data = {key: data[key] for key in editable if key in data}
     if not data:
         return jsonify(error='No product changes were provided.'), 400
@@ -191,6 +243,8 @@ def update_product(product_id):
                               (product_id, g.user['id'])).fetchone()
         if not current:
             return jsonify(error='Product not found in your shop.'), 404
+        if 'ship_weight_kg' in fields and fields['ship_weight_kg'] is None and con.execute('SELECT delivery_mode FROM users WHERE id=%s', (g.user['id'],)).fetchone()['delivery_mode'] == 'dynamic':
+            return jsonify(error='Shipping weight cannot be removed while your shop prices delivery by distance and weight.'), 400
         # Check the price slash against what will actually be saved (new values, or the existing ones).
         new_price = fields.get('price', current['price'])
         new_original = fields['original_price'] if 'original_price' in fields else current['original_price']

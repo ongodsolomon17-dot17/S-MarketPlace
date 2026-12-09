@@ -69,6 +69,7 @@ def prune_old_records(con):
     con.execute("DELETE FROM security_log WHERE created_at < NOW() - INTERVAL '180 days'")
     con.execute("DELETE FROM security_codes WHERE expires_at < NOW() - INTERVAL '1 day' OR used_at < NOW() - INTERVAL '1 day'")
     con.execute("DELETE FROM rate_limits WHERE window_start < NOW() - INTERVAL '1 day'")
+    con.execute("DELETE FROM route_cache WHERE created_at < NOW() - INTERVAL '30 days'")
 
 
 def run_image_cleanup(app, background=True):

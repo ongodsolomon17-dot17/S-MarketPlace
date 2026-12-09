@@ -83,3 +83,13 @@ def browser_map():
     if not key:
         return {}
     return {'tiles_url': f'{BASE}/map/1/tile/basic/main/{{z}}/{{x}}/{{y}}.png?key={key}&tileSize=256', 'attribution': '© TomTom', 'max_zoom': 18}
+
+
+def route_distance_m(origin, dest):
+    """Driving distance in metres (Routing API)."""
+    data = http_json('GET', f'{BASE}/routing/1/calculateRoute/{origin[0]:.6f},{origin[1]:.6f}:{dest[0]:.6f},{dest[1]:.6f}/json',
+                     params=_params(routeType='fastest', traffic='false', travelMode='car'))
+    try:
+        return int(data['routes'][0]['summary']['lengthInMeters'])
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise MapsError('No driving route was found between these places.', 404)

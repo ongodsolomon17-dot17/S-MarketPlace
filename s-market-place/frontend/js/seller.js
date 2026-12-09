@@ -645,6 +645,11 @@ async function openProductEditor(product = null) {
     byId("pe-delivery").value = Number(product.delivery_fee) > 0 ? "fee" : "free";
     byId("pe-delivery-fee").value = Number(product.delivery_fee) > 0 ? product.delivery_fee : "";
     syncDeliveryField();
+    byId("pe-weight").value = product.ship_weight_kg ?? "";
+    byId("pe-units").value = product.units_per_package || 1;
+    byId("pe-length").value = product.ship_length_cm ?? "";
+    byId("pe-width").value = product.ship_width_cm ?? "";
+    byId("pe-height").value = product.ship_height_cm ?? "";
     byId("pe-description").value = product.description || "";
     if (product.original_price) {
       byId("pe-slash-toggle").checked = true;
@@ -694,6 +699,11 @@ async function saveProduct(event) {
     stock: Number(byId("pe-stock").value),
     show_quantity: byId("pe-show-quantity").value === "true",
     delivery_fee: byId("pe-delivery").value === "fee" ? byId("pe-delivery-fee").value : 0,
+    ship_weight_kg: byId("pe-weight").value.trim() || null,
+    units_per_package: byId("pe-units").value.trim() || 1,
+    ship_length_cm: byId("pe-length").value.trim() || null,
+    ship_width_cm: byId("pe-width").value.trim() || null,
+    ship_height_cm: byId("pe-height").value.trim() || null,
     description: byId("pe-description").value.trim()
   };
 

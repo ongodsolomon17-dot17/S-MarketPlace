@@ -563,8 +563,118 @@ SCHEMA = [
         action VARCHAR(60) NOT NULL, target VARCHAR(80) NOT NULL DEFAULT '', details JSONB NOT NULL DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
     "CREATE INDEX IF NOT EXISTS idx_delivery_audit_created ON delivery_audit_log(created_at DESC)",
+    # ---- delivery system, phase 3: shipping profiles, delivery mode, admin-set rates, route cache
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS ship_weight_kg NUMERIC(8,3) CHECK (ship_weight_kg IS NULL OR (ship_weight_kg > 0 AND ship_weight_kg <= 1000))",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS ship_length_cm NUMERIC(6,1) CHECK (ship_length_cm IS NULL OR (ship_length_cm >= 1 AND ship_length_cm <= 300))",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS ship_width_cm NUMERIC(6,1) CHECK (ship_width_cm IS NULL OR (ship_width_cm >= 1 AND ship_width_cm <= 300))",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS ship_height_cm NUMERIC(6,1) CHECK (ship_height_cm IS NULL OR (ship_height_cm >= 1 AND ship_height_cm <= 300))",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS units_per_package INTEGER NOT NULL DEFAULT 1 CHECK (units_per_package BETWEEN 1 AND 1000)",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS delivery_mode VARCHAR(8) NOT NULL DEFAULT 'flat' CHECK (delivery_mode IN ('flat','dynamic'))",
+    """CREATE TABLE IF NOT EXISTS delivery_rate_config (
+        id BIGSERIAL PRIMARY KEY, created_by BIGINT REFERENCES users(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        min_fee_kobo BIGINT NOT NULL CHECK (min_fee_kobo >= 0),
+        volumetric_divisor INTEGER NOT NULL CHECK (volumetric_divisor BETWEEN 1000 AND 20000),
+        distance_bands JSONB NOT NULL, weight_bands JSONB NOT NULL, extra_charges JSONB NOT NULL DEFAULT '[]'::jsonb,
+        max_distance_km INTEGER NOT NULL CHECK (max_distance_km > 0), max_weight_kg NUMERIC(8,2) NOT NULL CHECK (max_weight_kg > 0),
+        round_up_to_kobo INTEGER NOT NULL DEFAULT 10000 CHECK (round_up_to_kobo >= 1),
+        quote_ttl_minutes INTEGER NOT NULL DEFAULT 15 CHECK (quote_ttl_minutes BETWEEN 1 AND 240))""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_delivery_rate_active ON delivery_rate_config((TRUE)) WHERE is_active",
+    """CREATE TABLE IF NOT EXISTS route_cache (
+        origin_lat NUMERIC(8,4) NOT NULL, origin_lng NUMERIC(8,4) NOT NULL, dest_lat NUMERIC(8,4) NOT NULL, dest_lng NUMERIC(8,4) NOT NULL,
+        provider VARCHAR(10) NOT NULL, meters INTEGER NOT NULL CHECK (meters >= 0), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (origin_lat, origin_lng, dest_lat, dest_lng, provider))""",
     "ALTER TABLE trader_ratings ADD COLUMN IF NOT EXISTS reply TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE trader_ratings ADD COLUMN IF NOT EXISTS replied_at TIMESTAMPTZ",
+
+    # ---- Delivery Phase 4: one shipment per trader per order, sponsorship, combined route plans ---------------
+    # Money is integer kobo. A shipment's pricing columns are a snapshot: a trigger refuses to change them after the row exists.
+    """CREATE TABLE IF NOT EXISTS shipments (
+        id BIGSERIAL PRIMARY KEY,
+        order_id BIGINT REFERENCES orders(id) ON DELETE CASCADE,
+        quote_id VARCHAR(40),
+        trader_id BIGINT NOT NULL REFERENCES users(id),
+        buyer_id BIGINT NOT NULL REFERENCES users(id),
+        pricing_mode VARCHAR(8) NOT NULL CHECK (pricing_mode IN ('flat','dynamic')),
+        engine VARCHAR(12) NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'pending'
+            CHECK (status IN ('pending','awaiting_pickup','picked_up','in_transit','delivered','failed','cancelled')),
+        pickup JSONB NOT NULL DEFAULT '{}'::jsonb,
+        dropoff JSONB NOT NULL DEFAULT '{}'::jsonb,
+        items JSONB NOT NULL DEFAULT '[]'::jsonb,
+        packages JSONB NOT NULL DEFAULT '[]'::jsonb,
+        actual_g INTEGER NOT NULL DEFAULT 0 CHECK (actual_g >= 0),
+        volumetric_g INTEGER NOT NULL DEFAULT 0 CHECK (volumetric_g >= 0),
+        chargeable_g INTEGER NOT NULL DEFAULT 0 CHECK (chargeable_g >= 0),
+        distance_m INTEGER NOT NULL DEFAULT 0 CHECK (distance_m >= 0),
+        distance_method VARCHAR(24) NOT NULL DEFAULT '',
+        rates_id BIGINT REFERENCES delivery_rate_config(id),
+        full_fee_kobo BIGINT NOT NULL CHECK (full_fee_kobo >= 0),
+        sponsor_trader_kobo BIGINT NOT NULL DEFAULT 0 CHECK (sponsor_trader_kobo >= 0),
+        sponsor_platform_kobo BIGINT NOT NULL DEFAULT 0 CHECK (sponsor_platform_kobo >= 0),
+        buyer_fee_kobo BIGINT NOT NULL CHECK (buyer_fee_kobo >= 0),
+        promo_id BIGINT,
+        breakdown JSONB NOT NULL DEFAULT '[]'::jsonb,
+        plan_seq INTEGER,
+        actual_cost_kobo BIGINT CHECK (actual_cost_kobo IS NULL OR actual_cost_kobo >= 0),
+        courier_name VARCHAR(80) NOT NULL DEFAULT '',
+        tracking_ref VARCHAR(80) NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        picked_up_at TIMESTAMPTZ, delivered_at TIMESTAMPTZ,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT shipments_money_adds_up CHECK (sponsor_trader_kobo + sponsor_platform_kobo <= full_fee_kobo
+                                                  AND buyer_fee_kobo = full_fee_kobo - sponsor_trader_kobo - sponsor_platform_kobo))""",
+    "CREATE INDEX IF NOT EXISTS ix_shipments_order ON shipments(order_id)",
+    "CREATE INDEX IF NOT EXISTS ix_shipments_trader ON shipments(trader_id, id DESC)",
+    """CREATE OR REPLACE FUNCTION shipments_freeze_snapshot() RETURNS trigger AS $$
+       BEGIN
+         IF NEW.trader_id <> OLD.trader_id OR NEW.buyer_id <> OLD.buyer_id OR NEW.pricing_mode <> OLD.pricing_mode OR NEW.engine <> OLD.engine
+            OR NEW.pickup <> OLD.pickup OR NEW.dropoff <> OLD.dropoff OR NEW.items <> OLD.items OR NEW.packages <> OLD.packages
+            OR NEW.actual_g <> OLD.actual_g OR NEW.volumetric_g <> OLD.volumetric_g OR NEW.chargeable_g <> OLD.chargeable_g
+            OR NEW.distance_m <> OLD.distance_m OR NEW.full_fee_kobo <> OLD.full_fee_kobo OR NEW.sponsor_trader_kobo <> OLD.sponsor_trader_kobo
+            OR NEW.sponsor_platform_kobo <> OLD.sponsor_platform_kobo OR NEW.buyer_fee_kobo <> OLD.buyer_fee_kobo
+            OR NEW.breakdown <> OLD.breakdown OR NEW.rates_id IS DISTINCT FROM OLD.rates_id THEN
+           RAISE EXCEPTION 'shipment pricing snapshot cannot be changed';
+         END IF;
+         RETURN NEW;
+       END $$ LANGUAGE plpgsql""",
+    "DROP TRIGGER IF EXISTS trg_shipments_freeze ON shipments",
+    "CREATE TRIGGER trg_shipments_freeze BEFORE UPDATE ON shipments FOR EACH ROW EXECUTE FUNCTION shipments_freeze_snapshot()",
+    # a trader's own sponsorship of their buyers' delivery (paid out of that trader's side only)
+    """CREATE TABLE IF NOT EXISTS delivery_sponsorships (
+        trader_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        mode VARCHAR(8) NOT NULL DEFAULT 'none' CHECK (mode IN ('none','fixed','percent','full')),
+        fixed_kobo BIGINT NOT NULL DEFAULT 0 CHECK (fixed_kobo >= 0),
+        percent_bp INTEGER NOT NULL DEFAULT 0 CHECK (percent_bp BETWEEN 0 AND 10000),
+        cap_kobo BIGINT CHECK (cap_kobo IS NULL OR cap_kobo >= 0),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    # admin promo campaigns (paid by the platform), for everyone or for one trader
+    """CREATE TABLE IF NOT EXISTS delivery_promos (
+        id BIGSERIAL PRIMARY KEY,
+        name VARCHAR(80) NOT NULL,
+        kind VARCHAR(8) NOT NULL CHECK (kind IN ('fixed','percent','full')),
+        fixed_kobo BIGINT NOT NULL DEFAULT 0 CHECK (fixed_kobo >= 0),
+        percent_bp INTEGER NOT NULL DEFAULT 0 CHECK (percent_bp BETWEEN 0 AND 10000),
+        cap_kobo BIGINT CHECK (cap_kobo IS NULL OR cap_kobo >= 0),
+        min_items_kobo BIGINT NOT NULL DEFAULT 0 CHECK (min_items_kobo >= 0),
+        trader_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+        starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        ends_at TIMESTAMPTZ NOT NULL,
+        budget_kobo BIGINT CHECK (budget_kobo IS NULL OR budget_kobo >= 0),
+        spent_kobo BIGINT NOT NULL DEFAULT 0 CHECK (spent_kobo >= 0),
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_by BIGINT REFERENCES users(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT promo_within_budget CHECK (budget_kobo IS NULL OR spent_kobo <= budget_kobo))""",
+    # the courier's combined collect-then-deliver route for one order
+    """CREATE TABLE IF NOT EXISTS delivery_plans (
+        id BIGSERIAL PRIMARY KEY,
+        order_id BIGINT REFERENCES orders(id) ON DELETE CASCADE,
+        buyer_id BIGINT NOT NULL REFERENCES users(id),
+        stops JSONB NOT NULL, legs JSONB NOT NULL,
+        total_distance_m INTEGER, method VARCHAR(24) NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS ix_delivery_plans_order ON delivery_plans(order_id)",
 ]
 
 _schema_ready = False

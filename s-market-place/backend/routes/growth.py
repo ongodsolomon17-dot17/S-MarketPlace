@@ -132,10 +132,10 @@ def bulk_products():
     ids = data.get('ids')
     if not isinstance(ids, list) or not 1 <= len(ids) <= 100 or not all(isinstance(i, int) for i in ids):
         return jsonify(error='Choose between 1 and 100 products.'), 400
-    if action not in ('hide', 'show', 'restock', 'price', 'duplicate'):
+    if action not in ('hide', 'show', 'restock', 'price', 'duplicate', 'weight'):
         return jsonify(error='Unknown action.'), 400
     value = None
-    if action in ('restock', 'price'):
+    if action in ('restock', 'price', 'weight'):
         try:
             value = Decimal(str(data.get('value')))
         except (InvalidOperation, TypeError):
@@ -144,6 +144,8 @@ def bulk_products():
             return jsonify(error='Stock must be a whole number from 0 to 1,000,000.'), 400
         if action == 'price' and not (Decimal('1') <= value <= Decimal('100000000')):
             return jsonify(error='Enter a price between 1 and 100,000,000.'), 400
+        if action == 'weight' and not (Decimal('0.001') <= value <= Decimal('1000')):
+            return jsonify(error='Enter a shipping weight between 0.001 and 1000 kg.'), 400
     with db() as con:
         rows = con.execute('SELECT * FROM products WHERE id = ANY(%s) AND trader_id=%s AND deleted_at IS NULL FOR UPDATE', (ids, g.user['id'])).fetchall()
         changed = 0
@@ -157,12 +159,16 @@ def bulk_products():
                 if row['original_price'] is not None and row['original_price'] <= value:
                     continue                                   # the old "was" price would no longer be higher: skip, never break the slash rule
                 con.execute('UPDATE products SET price=%s WHERE id=%s', (value, row['id']))
+            elif action == 'weight':
+                con.execute('UPDATE products SET ship_weight_kg=%s WHERE id=%s', (value.quantize(Decimal('0.001')), row['id']))
             elif action == 'duplicate':
                 con.execute(
-                    """INSERT INTO products(trader_id,name,price,original_price,category,description,image,stock,show_quantity,extra_images,delivery_fee,is_paused,is_active)
-                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,TRUE,FALSE)""",
+                    """INSERT INTO products(trader_id,name,price,original_price,category,description,image,stock,show_quantity,extra_images,delivery_fee,is_paused,is_active,
+                                             ship_weight_kg,ship_length_cm,ship_width_cm,ship_height_cm,units_per_package)
+                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,TRUE,FALSE,%s,%s,%s,%s,%s)""",
                     (row['trader_id'], (row['name'] + ' (copy)')[:120], row['price'], row['original_price'], row['category'], row['description'],
-                     row['image'], row['stock'], row['show_quantity'], row['extra_images'], row['delivery_fee']))
+                     row['image'], row['stock'], row['show_quantity'], row['extra_images'], row['delivery_fee'],
+                     row['ship_weight_kg'], row['ship_length_cm'], row['ship_width_cm'], row['ship_height_cm'], row['units_per_package']))
             changed += 1
     note = {'duplicate': ' Copies are paused: open each one to check it, then resume it.'}.get(action, '')
     return jsonify(message=f'{changed} product(s) updated.' + note, changed=changed, skipped=len(rows) - changed)
