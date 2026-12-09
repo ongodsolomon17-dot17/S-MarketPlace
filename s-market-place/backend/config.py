@@ -90,6 +90,19 @@ try:
 except ValueError:
     CHAT_ICE_SERVERS = [{'urls': 'stun:stun.l.google.com:19302'}]
 
+# ----------------------------------------------------------------- delivery and maps
+# MAPS_PROVIDER picks who answers address searches and pins: tomtom (default), mapbox or google. Switching is only this variable.
+MAPS_PROVIDER = os.environ.get('MAPS_PROVIDER', 'tomtom').strip().lower()
+# SERVER keys are secret: only this API uses them. BROWSER keys are public by design (they are inside the page that draws the map),
+# so create them separately and restrict them to your website address in the provider's dashboard.
+TOMTOM_API_KEY = os.environ.get('TOMTOM_API_KEY', '')
+TOMTOM_BROWSER_KEY = os.environ.get('TOMTOM_BROWSER_KEY', '')
+MAPBOX_SERVER_TOKEN = os.environ.get('MAPBOX_SERVER_TOKEN', '')       # a secret token (sk.) or a default public token (pk.)
+MAPBOX_BROWSER_TOKEN = os.environ.get('MAPBOX_BROWSER_TOKEN', '')     # a public token (pk.) restricted to your website URL
+GOOGLE_MAPS_SERVER_KEY = os.environ.get('GOOGLE_MAPS_SERVER_KEY', '')
+GOOGLE_MAPS_BROWSER_KEY = os.environ.get('GOOGLE_MAPS_BROWSER_KEY', '')
+DELIVERY_COUNTRY = os.environ.get('DELIVERY_COUNTRY', 'ng').lower()           # two-letter code that limits searches and pins to one country
+
 # ----------------------------------------------------------------- CORS (which website may call this API)
 ORIGINS = [o.strip().rstrip('/') for o in os.environ.get('FRONTEND_ORIGIN', '').split(',') if o.strip()]
 if not ORIGINS:

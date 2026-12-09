@@ -142,20 +142,21 @@ window.renderSettings = function () {
   const target = document.getElementById("settings-content");
   if (!currentUser || !target) return;
   const holder = document.createElement("div");
-  holder.innerHTML = `<section class="panel-form" id="notify-settings"><h3>Notifications</h3><p class="muted">Loading…</p></section>
-    <section class="panel-form" id="address-settings"><h3>Saved addresses</h3><p class="muted">Loading…</p></section>`;
+  holder.innerHTML = `<section class="panel-form" id="notify-settings"><h3>Notifications</h3><div class="fold-body"><p class="muted">Loading…</p></div></section>
+    ${currentUser.role === "trader" ? '<section class="panel-form" id="pickup-settings"><h3>Collection address</h3><div class="fold-body"><p class="muted">Loading…</p></div></section>' : ""}
+    <section class="panel-form" id="address-settings"><h3>Saved addresses</h3><div class="fold-body"><p class="muted">Loading…</p></div></section>`;
   target.append(...holder.children);
-  loadNotifySettings(); loadAddressSettings();
+  loadNotifySettings(); loadAddressSettings(); if (currentUser.role === "trader") loadPickupSettings();
 };
 async function loadNotifySettings() {
   const box = document.getElementById("notify-settings");
   if (!box) return;
   try {
     const s = await apiRequest("/api/account/notification-settings");
-    box.innerHTML = `<h3>Notifications</h3>
+    box.querySelector(".fold-body").innerHTML = `
       <label class="check-row"><input type="checkbox" data-notify-key="email_updates" ${s.email_updates ? "checked" : ""}> Email me reminders (subscription and account news). Security emails are always sent.</label>
       <label class="check-row"><input type="checkbox" data-notify-key="stock_alerts" ${s.stock_alerts ? "checked" : ""}> Stock alerts (low stock for traders, back in stock for shoppers)</label>`;
-  } catch (e) { box.innerHTML = `<h3>Notifications</h3><p class="muted">${escapeHTML(e.message)}</p>`; }
+  } catch (e) { box.querySelector(".fold-body").innerHTML = `<p class="muted">${escapeHTML(e.message)}</p>`; }
 }
 document.addEventListener("change", async event => {
   const key = event.target.dataset && event.target.dataset.notifyKey;
@@ -168,9 +169,11 @@ async function loadAddressSettings() {
   if (!box) return;
   try {
     const { addresses } = await apiRequest("/api/account/addresses");
-    box.innerHTML = `<h3>Saved addresses</h3>` + (addresses.length ? addresses.map(a => `<div class="saved-address"><span>${escapeHTML(a.name)}, ${escapeHTML(a.address)}, ${escapeHTML(a.city)}, ${escapeHTML(a.state)}${a.is_default ? " <strong>(default)</strong>" : ""}</span>
-      <span>${a.is_default ? "" : `<button type="button" class="text-button" data-address-default="${a.id}">Make default</button>`}<button type="button" class="text-button" data-address-delete="${a.id}">Remove</button></span></div>`).join("") : '<p class="muted">No saved addresses yet. Tick “Save this address” at checkout.</p>');
-  } catch (e) { box.innerHTML = `<h3>Saved addresses</h3><p class="muted">${escapeHTML(e.message)}</p>`; }
+    window.savedAddressList = addresses;
+    box.querySelector(".fold-body").innerHTML = `` + (addresses.length ? addresses.map(a => `<div class="saved-address"><span>${a.label ? `<strong>${escapeHTML(a.label)}</strong> · ` : ""}${escapeHTML(a.name)}, ${escapeHTML(a.address)}, ${escapeHTML(a.city)}, ${escapeHTML(a.state)}${a.is_default ? " <strong>(default)</strong>" : ""}<br><small class="muted">${a.latitude != null ? "📍 Exact location saved" : "No map location yet"}</small></span>
+      <span><button type="button" class="text-button" data-address-edit="${a.id}">${a.latitude != null ? "Adjust" : "Pin on map"}</button>${a.is_default ? "" : `<button type="button" class="text-button" data-address-default="${a.id}">Make default</button>`}<button type="button" class="text-button" data-address-delete="${a.id}">Remove</button></span></div>`).join("") : '<p class="muted">No saved addresses yet.</p>')
+      + '<button type="button" class="outline-button" data-address-add>+ Add an address</button>';
+  } catch (e) { box.querySelector(".fold-body").innerHTML = `<p class="muted">${escapeHTML(e.message)}</p>`; }
 }
 document.addEventListener("click", async event => {
   const del = event.target.closest?.("[data-address-delete]"), def = event.target.closest?.("[data-address-default]");
@@ -180,4 +183,47 @@ document.addEventListener("click", async event => {
     else await apiRequest(`/api/account/addresses/${def.dataset.addressDefault}/default`, { method: "POST", body: "{}" });
     loadAddressSettings();
   } catch (e) { showToast(e.message); }
+});
+
+/* address add / adjust with the location picker */
+document.addEventListener("click", async event => {
+  const add = event.target.closest?.("[data-address-add]"), edit = event.target.closest?.("[data-address-edit]");
+  if (!add && !edit) return;
+  const current = edit ? (window.savedAddressList || []).find(a => String(a.id) === edit.dataset.addressEdit) : null;
+  const picked = await pickLocation({ title: current ? "Adjust address" : "Add an address", initial: current || {}, withContact: true, withLabel: true,
+    contactLabels: { name: "Receiver's name", phone: "Receiver's phone" }, button: "Save address" });
+  if (!picked) return;
+  try {
+    const body = JSON.stringify({ label: picked.label, name: picked.name, phone: picked.phone, address: picked.address, area: picked.area, city: picked.city, state: picked.state,
+      landmark: picked.landmark, country: picked.country, latitude: picked.latitude, longitude: picked.longitude, place_id: picked.place_id, geo_source: picked.geo_source });
+    await apiRequest(current ? `/api/account/addresses/${current.id}` : "/api/account/addresses", { method: current ? "PUT" : "POST", body });
+    showToast("Address saved.");
+    loadAddressSettings();
+  } catch (error) { showToast(error.message); }
+});
+
+/* trader collection address */
+async function loadPickupSettings() {
+  const box = document.getElementById("pickup-settings");
+  if (!box) return;
+  try {
+    const { pickup } = await apiRequest("/api/trader/pickup-address");
+    window.traderPickup = pickup;
+    box.querySelector(".fold-body").innerHTML = `<p class="muted">Where a courier collects your parcels. Needed for delivery pricing by distance.</p>` + (pickup
+      ? `<div class="saved-address"><span>${escapeHTML(pickup.address)}${pickup.area ? ", " + escapeHTML(pickup.area) : ""}, ${escapeHTML(pickup.city)}, ${escapeHTML(pickup.state)}<br><small class="muted">📍 Exact location saved · Contact ${escapeHTML(pickup.contact_name)} ${escapeHTML(pickup.contact_phone)}</small></span></div>`
+      : '<p class="muted">Not set yet.</p>') + `<button type="button" class="outline-button" data-pickup-edit>${pickup ? "Change collection address" : "Set collection address"}</button>`;
+  } catch (e) { box.querySelector(".fold-body").innerHTML = `<p class="muted">${escapeHTML(e.message)}</p>`; }
+}
+document.addEventListener("click", async event => {
+  if (!event.target.closest?.("[data-pickup-edit]")) return;
+  const p = window.traderPickup || {};
+  const picked = await pickLocation({ title: "Collection address", initial: p, withContact: true, withNotes: true,
+    contactLabels: { name: "Contact person at the shop", phone: "Contact phone" }, button: "Save collection address" });
+  if (!picked) return;
+  try {
+    await apiRequest("/api/trader/pickup-address", { method: "PUT", body: JSON.stringify({ contact_name: picked.name, contact_phone: picked.phone, address: picked.address, area: picked.area, city: picked.city, state: picked.state,
+      landmark: picked.landmark, country: picked.country, latitude: picked.latitude, longitude: picked.longitude, place_id: picked.place_id, geo_source: picked.geo_source, pickup_notes: picked.pickup_notes }) });
+    showToast("Collection address saved.");
+    loadPickupSettings();
+  } catch (error) { showToast(error.message); }
 });

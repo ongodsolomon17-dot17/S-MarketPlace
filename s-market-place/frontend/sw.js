@@ -1,6 +1,6 @@
 /* STECH MART service worker: lets the app install and open fast. It only caches the app's own files
    (never the API, never payments), and always tries the network first so updates show up straight away. */
-const CACHE = "stech-mart-v3";
+const CACHE = "stech-mart-v4";
 const SHELL = ["/", "/index.html", "/offline.html", "/manifest.webmanifest", "/images/pwa-192.png"];
 
 self.addEventListener("install", event => {

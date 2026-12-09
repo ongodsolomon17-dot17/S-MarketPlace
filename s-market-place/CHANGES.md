@@ -1,3 +1,16 @@
+# Delivery system, Phase 2 of 7 (locations) — work in progress
+- **Real coordinates**: saved addresses now store latitude, longitude, area, landmark, country and how the spot was chosen (GPS, search or pin). Old addresses keep working without coordinates.
+- **Location picker** (Settings > Saved addresses and Collection address): search suggestions, "Use my location" (GPS), a map with a pin you can drag, and editable address fields. The server finds the address and nearest landmark for a pin.
+- **Trader collection address** (Settings, traders only): contact person, phone, notes for the courier and exact coordinates are required. Every change is written to a new audit table (`delivery_audit_log`).
+- Maps go through the backend, so the secret key never reaches a browser. Pins outside the delivery country (default Nigeria) are refused.
+- **Map provider is a Render variable**: `MAPS_PROVIDER=tomtom` (default), `mapbox` or `google`. Switching needs no code change and no redeploy of the website.
+  - TomTom: `TOMTOM_API_KEY` (secret, server only) and `TOMTOM_BROWSER_KEY` (public, draws the map; restrict it to your Vercel address in the TomTom dashboard).
+  - Mapbox: `MAPBOX_SERVER_TOKEN` and `MAPBOX_BROWSER_TOKEN` (a public `pk.` token restricted to your website URL).
+  - Google: `GOOGLE_MAPS_SERVER_KEY` and `GOOGLE_MAPS_BROWSER_KEY`.
+  - `DELIVERY_COUNTRY` (default `ng`). If the chosen provider has no key, address search says it is off instead of silently using another company. GPS and typed addresses always work.
+- TomTom and Mapbox maps are drawn with Leaflet, which is stored in `frontend/vendor/leaflet` (so no new script address is trusted). `vercel.json` still allows `maps.googleapis.com` only for the Google option.
+- Fixed: the three new Settings cards (notifications, addresses) lost their fold button after loading.
+
 # Update v9.3: built to scale
 Everything from the audit you approved (except grouping the trader dashboard, which is untouched).
 

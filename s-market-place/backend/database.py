@@ -541,6 +541,28 @@ SCHEMA = [
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS email_updates BOOLEAN NOT NULL DEFAULT TRUE",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS stock_alerts BOOLEAN NOT NULL DEFAULT TRUE",
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS low_stock_notified BOOLEAN NOT NULL DEFAULT FALSE",
+    # ---- delivery system, phase 2: real coordinates on addresses, trader collection address, audit trail
+    "ALTER TABLE saved_addresses ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION",
+    "ALTER TABLE saved_addresses ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION",
+    "ALTER TABLE saved_addresses ADD COLUMN IF NOT EXISTS country VARCHAR(2) NOT NULL DEFAULT 'ng'",
+    "ALTER TABLE saved_addresses ADD COLUMN IF NOT EXISTS area VARCHAR(120) NOT NULL DEFAULT ''",
+    "ALTER TABLE saved_addresses ADD COLUMN IF NOT EXISTS landmark VARCHAR(160) NOT NULL DEFAULT ''",
+    "ALTER TABLE saved_addresses ADD COLUMN IF NOT EXISTS place_id VARCHAR(300) NOT NULL DEFAULT ''",
+    "ALTER TABLE saved_addresses ADD COLUMN IF NOT EXISTS geo_source VARCHAR(10) NOT NULL DEFAULT 'none' CHECK (geo_source IN ('none','gps','search','pin'))",
+    """CREATE TABLE IF NOT EXISTS trader_pickup_addresses (
+        trader_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        contact_name VARCHAR(120) NOT NULL, contact_phone VARCHAR(30) NOT NULL,
+        address VARCHAR(300) NOT NULL, area VARCHAR(120) NOT NULL DEFAULT '', city VARCHAR(80) NOT NULL, state VARCHAR(80) NOT NULL,
+        country VARCHAR(2) NOT NULL DEFAULT 'ng', landmark VARCHAR(160) NOT NULL DEFAULT '', pickup_notes VARCHAR(300) NOT NULL DEFAULT '',
+        latitude DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+        longitude DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+        place_id VARCHAR(300) NOT NULL DEFAULT '', geo_source VARCHAR(10) NOT NULL DEFAULT 'pin' CHECK (geo_source IN ('gps','search','pin')),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS delivery_audit_log (
+        id BIGSERIAL PRIMARY KEY, actor_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+        action VARCHAR(60) NOT NULL, target VARCHAR(80) NOT NULL DEFAULT '', details JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_delivery_audit_created ON delivery_audit_log(created_at DESC)",
     "ALTER TABLE trader_ratings ADD COLUMN IF NOT EXISTS reply TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE trader_ratings ADD COLUMN IF NOT EXISTS replied_at TIMESTAMPTZ",
 ]

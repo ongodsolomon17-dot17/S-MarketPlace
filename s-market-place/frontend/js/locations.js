@@ -1,0 +1,180 @@
+"use strict";
+/* ============================================================================
+   locations.js — one location picker used for buyer addresses and the trader's collection address.
+   GPS or address search, a draggable pin on the map, and editable address fields.
+   Real coordinates are always sent along with the written address.
+   ============================================================================ */
+
+let mapsConfig = null;
+let mapsScriptPromise = null;
+
+async function getMapsConfig() {
+  if (!mapsConfig) {
+    try { mapsConfig = await apiRequest("/api/locations/config"); } catch (_) { mapsConfig = { maps_enabled: false, browser_key: "", country: "ng" }; }
+  }
+  return mapsConfig;
+}
+
+function loadGoogleMaps(key) {
+  if (window.google && window.google.maps) return Promise.resolve();
+  if (!mapsScriptPromise) {
+    mapsScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async`;
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => { mapsScriptPromise = null; reject(new Error("The map could not load.")); };
+      document.head.appendChild(script);
+    });
+  }
+  return mapsScriptPromise;
+}
+
+/** TomTom and Mapbox pictures are drawn with Leaflet (kept on our own server, so no extra script address is trusted). */
+let leafletPromise = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  if (!leafletPromise) {
+    leafletPromise = new Promise((resolve, reject) => {
+      const css = document.createElement("link");
+      css.rel = "stylesheet"; css.href = "vendor/leaflet/leaflet.css";
+      document.head.appendChild(css);
+      const script = document.createElement("script");
+      script.src = "vendor/leaflet/leaflet.js";
+      script.onload = () => { window.L.Icon.Default.prototype.options.imagePath = "vendor/leaflet/images/"; resolve(); };
+      script.onerror = () => { leafletPromise = null; reject(new Error("The map could not load.")); };
+      document.head.appendChild(script);
+    });
+  }
+  return leafletPromise;
+}
+
+const LOCATION_FIELDS = ["address", "area", "city", "state", "landmark"];
+
+/**
+ * Open the picker. Resolves with the chosen details, or null if cancelled.
+ * options: { title, initial, withContact (name+phone), contactLabels, withLabel, withNotes, button }
+ */
+async function pickLocation(options = {}) {
+  const initial = options.initial || {};
+  const cfg = await getMapsConfig();
+  const hasMap = cfg.maps_enabled && ((cfg.provider === "google" && cfg.google_browser_key) || cfg.tiles_url);
+  const v = key => escapeHTML(initial[key] == null ? "" : String(initial[key]));
+  const field = (id, label, extra = "") => `<label class="loc-field" for="loc-${id}">${label}<input id="loc-${id}" type="text" autocomplete="off" value="${v(id)}" ${extra}></label>`;
+  const html = `<h2 id="ui-modal-title">${escapeHTML(options.title || "Choose location")}</h2>
+    <div class="loc-picker">
+      <div class="loc-search">
+        <input id="loc-search" type="search" placeholder="Search your address" autocomplete="off" aria-label="Search address" ${cfg.maps_enabled ? "" : "disabled"}>
+        <button type="button" class="outline-button" id="loc-gps">📍 Use my location</button>
+        <ul id="loc-suggestions" class="loc-suggestions" hidden></ul>
+      </div>
+      ${hasMap ? '<div id="loc-map" class="loc-map" aria-label="Map. Drag the pin to the exact spot."></div><p class="muted loc-hint">Drag the pin to the exact spot.</p>' : ""}
+      <p class="loc-status" id="loc-status" role="status">${initial.latitude != null ? "Location set. You can still adjust it." : "Choose a suggestion, use GPS or move the pin so we know exactly where it is."}</p>
+      ${options.withLabel ? field("label", "Name this address (Home, Office…)", 'maxlength="40"') : ""}
+      ${options.withContact ? field("name", options.contactLabels?.name || "Full name", 'maxlength="120"') + field("phone", options.contactLabels?.phone || "Phone number", 'maxlength="30" inputmode="tel"') : ""}
+      ${field("address", "Building number and street", 'maxlength="300"')}
+      ${field("area", "Area", 'maxlength="120"')}
+      ${field("city", "City", 'maxlength="80"')}
+      ${field("state", "State", 'maxlength="80"')}
+      ${field("landmark", "Nearby landmark (optional)", 'maxlength="160"')}
+      ${options.withNotes ? `<label class="loc-field" for="loc-notes">Notes for the courier (optional)<input id="loc-notes" type="text" maxlength="300" value="${v("pickup_notes")}"></label>` : ""}
+    </div>
+    <p class="ui-error" role="alert"></p>
+    <div class="ui-actions"><button type="button" class="outline-button" data-ui-cancel>Cancel</button><button type="button" class="primary-button" data-ui-ok>${escapeHTML(options.button || "Save location")}</button></div>`;
+
+  const state = { latitude: initial.latitude ?? null, longitude: initial.longitude ?? null, place_id: initial.place_id || "", geo_source: initial.geo_source && initial.geo_source !== "none" ? initial.geo_source : "pin", country: initial.country || cfg.country || "ng" };
+  const el = id => document.getElementById("loc-" + id);
+  const setStatus = text => { const s = el("status"); if (s) s.textContent = text; };
+
+  const result = uiDialog(html, () => {
+    const val = id => (el(id) ? el(id).value.trim() : "");
+    if (state.latitude == null) { setDialogError("Please choose a suggestion, use GPS or move the pin first."); return undefined; }
+    for (const [id, label] of [["address", "street"], ["city", "city"], ["state", "state"]]) if (!val(id)) { setDialogError(`Please fill in the ${label}.`); return undefined; }
+    if (options.withContact && (!val("name") || val("phone").length < 6)) { setDialogError("Please add a name and a phone number."); return undefined; }
+    return { ...Object.fromEntries(LOCATION_FIELDS.map(id => [id, val(id)])), label: val("label"), name: val("name"), phone: val("phone"), pickup_notes: val("notes"),
+             latitude: state.latitude, longitude: state.longitude, place_id: state.place_id, geo_source: state.geo_source, country: state.country };
+  });
+
+  let map = null;
+  const applyLocation = (loc, { moveMap = true } = {}) => {
+    LOCATION_FIELDS.forEach(id => { if (el(id) && (loc[id] || id === "landmark" || id === "area")) el(id).value = loc[id] || ""; });
+    state.latitude = loc.latitude; state.longitude = loc.longitude; state.place_id = loc.place_id || ""; state.geo_source = loc.geo_source || "pin";
+    if (loc.country) state.country = loc.country;
+    setStatus(loc.formatted ? `Selected: ${loc.formatted}` : "Pin placed. Check the address below.");
+    if (moveMap && map) map.moveTo(loc.latitude, loc.longitude);
+  };
+  const reverse = async (lat, lng, source) => {
+    setStatus("Finding the address…");
+    try { applyLocation((await apiRequest(`/api/locations/reverse?lat=${lat}&lng=${lng}&source=${source}`)).location, { moveMap: false }); }
+    catch (error) { state.latitude = lat; state.longitude = lng; state.geo_source = source; setStatus(`${error.message} The pin is saved. Please type the address.`); }
+  };
+
+  // map with a draggable pin
+  const mapFailed = () => { const box = el("map"); if (box) box.outerHTML = '<p class="muted">The map could not load. You can still use search, GPS or type the address.</p>'; };
+  const startPoint = () => state.latitude != null ? { lat: state.latitude, lng: state.longitude } : { lat: 6.5244, lng: 3.3792 };
+  const onPin = (lat, lng) => reverse(lat, lng, "pin");
+  if (hasMap && cfg.provider === "google") {
+    loadGoogleMaps(cfg.google_browser_key).then(() => {
+      const box = el("map"); if (!box) return;
+      const start = startPoint();
+      const g = new google.maps.Map(box, { center: start, zoom: state.latitude != null ? 17 : 11, disableDefaultUI: true, zoomControl: true, gestureHandling: "greedy" });
+      const m = new google.maps.Marker({ map: g, position: start, draggable: true });
+      map = { moveTo: (lat, lng) => { m.setPosition({ lat, lng }); g.panTo({ lat, lng }); g.setZoom(17); } };
+      m.addListener("dragend", () => { const p = m.getPosition(); onPin(p.lat(), p.lng()); });
+      g.addListener("click", event => { m.setPosition(event.latLng); onPin(event.latLng.lat(), event.latLng.lng()); });
+    }).catch(mapFailed);
+  } else if (hasMap) {
+    loadLeaflet().then(() => {
+      const box = el("map"); if (!box) return;
+      const start = startPoint();
+      const lf = window.L.map(box, { center: [start.lat, start.lng], zoom: state.latitude != null ? 17 : 11, zoomControl: true, attributionControl: true });
+      window.L.tileLayer(cfg.tiles_url, { maxZoom: cfg.max_zoom || 18, attribution: cfg.attribution || "" }).addTo(lf);
+      const m = window.L.marker([start.lat, start.lng], { draggable: true }).addTo(lf);
+      map = { moveTo: (lat, lng) => { m.setLatLng([lat, lng]); lf.setView([lat, lng], 17); } };
+      m.on("dragend", () => { const p = m.getLatLng(); onPin(p.lat, p.lng); });
+      lf.on("click", event => { m.setLatLng(event.latlng); onPin(event.latlng.lat, event.latlng.lng); });
+      setTimeout(() => lf.invalidateSize(), 250);          // the map sits inside a pop-up that has just opened
+    }).catch(mapFailed);
+  }
+
+  // search suggestions
+  let timer = null, token = Math.random().toString(36).slice(2);
+  const list = el("suggestions");
+  const search = el("search");
+  if (search) search.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = search.value.trim();
+    if (q.length < 3) { list.hidden = true; return; }
+    timer = setTimeout(async () => {
+      try {
+        const { suggestions } = await apiRequest(`/api/locations/search?q=${encodeURIComponent(q)}&token=${token}`);
+        list.innerHTML = suggestions.map(s => `<li><button type="button" data-loc-pick="${escapeHTML(s.place_id)}">${escapeHTML(s.text)}</button></li>`).join("") || '<li class="muted">No matches. Move the pin or type the address.</li>';
+        list.hidden = false;
+      } catch (error) { setStatus(error.message); list.hidden = true; }
+    }, 350);
+  });
+  if (list) list.addEventListener("click", async event => {
+    const b = event.target.closest("[data-loc-pick]");
+    if (!b) return;
+    list.hidden = true;
+    setStatus("Getting the location…");
+    try { applyLocation((await apiRequest(`/api/locations/place?place_id=${encodeURIComponent(b.dataset.locPick)}`)).location); token = Math.random().toString(36).slice(2); }
+    catch (error) { setStatus(error.message); }
+  });
+
+  // GPS
+  el("gps").addEventListener("click", () => {
+    if (!navigator.geolocation) { setStatus("This device cannot share its location. Search or type your address instead."); return; }
+    setStatus("Waiting for your location… please allow access.");
+    navigator.geolocation.getCurrentPosition(
+      async pos => {
+        const { latitude, longitude } = pos.coords;
+        if (map) map.moveTo(latitude, longitude);
+        await reverse(latitude, longitude, "gps");
+      },
+      () => setStatus("We could not get your location. Allow location access in your browser, or search for your address."),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  });
+
+  return result;
+}

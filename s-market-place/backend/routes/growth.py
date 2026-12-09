@@ -11,6 +11,7 @@ import stock_alerts
 from auth import require_login, require_role
 from database import db
 from helpers import TOO_MANY_MESSAGE, int_arg, json_body, too_many_requests
+from shipping.location_rules import clean_location
 
 bp = Blueprint('growth', __name__)
 
@@ -168,15 +169,26 @@ def bulk_products():
 
 
 # ----------------------------------------------------------------------------- saved addresses
-ADDRESS_FIELDS = (('name', 120), ('phone', 30), ('address', 300), ('city', 80), ('state', 80))
+ADDRESS_COLUMNS = 'id, label, name, phone, address, area, city, state, country, landmark, latitude, longitude, place_id, geo_source, is_default'
+
+
+def _clean_address(data):
+    """Contact details + a location (coordinates are optional here; the delivery quote asks for them when needed)."""
+    loc, error = clean_location(data, require_coords=False)
+    if error:
+        return None, error
+    name, phone = str(data.get('name', '')).strip(), str(data.get('phone', '')).strip()
+    if not (1 <= len(name) <= 120) or not (6 <= len(phone) <= 30):
+        return None, 'Please fill in a name and a phone number.'
+    loc.update(name=name, phone=phone, label=str(data.get('label', '')).strip()[:40])
+    return loc, None
 
 
 @bp.get('/api/account/addresses')
 @require_login
 def list_addresses():
     with db() as con:
-        rows = con.execute('SELECT id, label, name, phone, address, city, state, is_default FROM saved_addresses WHERE user_id=%s ORDER BY is_default DESC, id DESC',
-                           (g.user['id'],)).fetchall()
+        rows = con.execute(f'SELECT {ADDRESS_COLUMNS} FROM saved_addresses WHERE user_id=%s ORDER BY is_default DESC, id DESC', (g.user['id'],)).fetchall()
     return jsonify(addresses=[dict(r) for r in rows])
 
 
@@ -184,13 +196,9 @@ def list_addresses():
 @require_login
 def add_address():
     data = json_body()
-    clean = {}
-    for key, size in ADDRESS_FIELDS:
-        value = str(data.get(key, '')).strip()
-        if not value or len(value) > size:
-            return jsonify(error=f'Please fill in {key} (up to {size} characters).'), 400
-        clean[key] = value
-    label = str(data.get('label', '')).strip()[:40]
+    clean, error = _clean_address(data)
+    if error:
+        return jsonify(error=error), 400
     with db() as con:
         if con.execute('SELECT COUNT(*) AS n FROM saved_addresses WHERE user_id=%s', (g.user['id'],)).fetchone()['n'] >= 10:
             return jsonify(error='You can save up to 10 addresses. Remove one first.'), 400
@@ -198,9 +206,30 @@ def add_address():
         make_default = bool(data.get('is_default')) or first
         if make_default:
             con.execute('UPDATE saved_addresses SET is_default=FALSE WHERE user_id=%s', (g.user['id'],))
-        row = con.execute('INSERT INTO saved_addresses(user_id,label,name,phone,address,city,state,is_default) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id',
-                          (g.user['id'], label, clean['name'], clean['phone'], clean['address'], clean['city'], clean['state'], make_default)).fetchone()
+        row = con.execute(
+            """INSERT INTO saved_addresses(user_id,label,name,phone,address,area,city,state,country,landmark,latitude,longitude,place_id,geo_source,is_default)
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+            (g.user['id'], clean['label'], clean['name'], clean['phone'], clean['address'], clean['area'], clean['city'], clean['state'], clean['country'],
+             clean['landmark'], clean['latitude'], clean['longitude'], clean['place_id'], clean['geo_source'], make_default)).fetchone()
     return jsonify(message='Address saved.', id=row['id'])
+
+
+@bp.put('/api/account/addresses/<int:address_id>')
+@require_login
+def update_address(address_id):
+    """Edit a saved address (for example after moving the pin). Orders already placed keep the address they were paid with."""
+    clean, error = _clean_address(json_body())
+    if error:
+        return jsonify(error=error), 400
+    with db() as con:
+        row = con.execute(
+            """UPDATE saved_addresses SET label=%s,name=%s,phone=%s,address=%s,area=%s,city=%s,state=%s,country=%s,landmark=%s,
+                      latitude=%s,longitude=%s,place_id=%s,geo_source=%s WHERE id=%s AND user_id=%s RETURNING id""",
+            (clean['label'], clean['name'], clean['phone'], clean['address'], clean['area'], clean['city'], clean['state'], clean['country'], clean['landmark'],
+             clean['latitude'], clean['longitude'], clean['place_id'], clean['geo_source'], address_id, g.user['id'])).fetchone()
+        if not row:
+            return jsonify(error='Address not found.'), 404
+    return jsonify(message='Address updated.')
 
 
 @bp.delete('/api/account/addresses/<int:address_id>')
