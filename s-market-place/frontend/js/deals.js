@@ -369,7 +369,7 @@ function dealDetailHTML(deal) {
       <div class="detail-price">${priceHTML(deal)}</div>
       <div class="deal-timer-row">${timer}</div>
       <span class="availability inline ${live ? "" : "sold-out"}">${live ? `${Number(deal.quantity)} left at this price` : label}</span>
-      <p class="detail-description">${escapeHTML(deal.description || "A limited-time price slash.")}</p>
+      ${foldableDescription(deal.description || "A limited-time price slash.")}
       <div class="hero-actions">
         ${isOwner ? "" : `<button class="primary-button" type="button" data-add-deal-to-cart="${deal.id}" ${live ? "" : "disabled"}>${live ? "Add to cart" : label}</button>`}
         <button class="outline-button" type="button" data-open-store="${escapeHTML(deal.trader_username)}">Visit shop →</button>

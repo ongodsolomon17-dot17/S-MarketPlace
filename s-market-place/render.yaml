@@ -39,3 +39,14 @@ services:
         value: "1000"
       - key: AUTO_RELEASE_DAYS     # days after "Delivered" before the money is released automatically (0 = only when the buyer confirms)
         value: "7"
+      # ---- Dynamic delivery (see DELIVERY-SETUP.md) ----
+      - key: DELIVERY_PRICING_ENGINE   # local = Stech Mart's own rate table (the only engine connected today)
+        value: local
+      - key: MAPS_PROVIDER             # tomtom | google | mapbox. Changing it needs no code change.
+        value: tomtom
+      - key: TOMTOM_API_KEY            # SERVER key: secret, never put in the browser or Vercel
+        sync: false
+      - key: TOMTOM_BROWSER_KEY        # PUBLIC key for the map: restrict it to your Vercel domain in the TomTom dashboard
+        sync: false
+      - key: DELIVERY_COUNTRY          # two-letter code that limits searches and pins to one country
+        value: ng

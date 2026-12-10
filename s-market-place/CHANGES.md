@@ -452,3 +452,9 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 - **Admin → Delivery tab**: rates editor (distance bands, weight bands, extra charges, limits, quote validity; each save is a new version), promo campaigns (create, pause/resume, budget used), shipments table with status filter and paging, summary (buyers paid, sponsorship, courier cost, margin) and an edit dialog for status, courier, tracking and actual cost. Price fields stay locked.
 - Backend: `GET /api/admin/shipments/summary`; admin shipment list now includes seller and buyer names.
 - No database changes. Service worker cache bumped to v10.
+
+## Delivery Phase 7 — hardening and deploy prep (+ small requests)
+- Promo form: pick the seller from a searchable list (no more typing an ID); the promo table shows the seller's shop name.
+- Product / Fast Finger / seller previews: the description shows 2 lines with a small ▾ / ▴ arrow to unfold and fold it (arrow only appears when the text is longer).
+- Security review done (see DELIVERY-SETUP.md): auth on every delivery route, map key leak test for all providers, parameterised SQL.
+- New: `DELIVERY-SETUP.md` (env vars, go-live checklist); delivery variables added to `render.yaml`. Cache bumped to v11.

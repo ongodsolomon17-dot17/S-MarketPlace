@@ -294,7 +294,7 @@ function productDetailHTML(product) {
       <div class="detail-price">${priceHTML(product)}</div>
       <p class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? "🚚 Delivery " + formatPrice(product.delivery_fee) : "🚚 Free delivery"}</p>
       <span class="availability inline ${available ? "" : "sold-out"}">${stockLabel(product)}</span>
-      <p class="detail-description">${escapeHTML(product.description || "The trader has not added a description yet.")}</p>
+      ${foldableDescription(product.description || "The trader has not added a description yet.")}
       <div class="hero-actions">
         <button class="primary-button" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : "Sold out"}</button>
         <button class="outline-button" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">Visit shop →</button>
@@ -338,3 +338,31 @@ async function openProduct(id) {
 function closeProduct() {
   goBack("home");
 }
+
+
+/* A description shown in 2 lines, with a small arrow to unfold the rest and fold it back. The arrow only appears when the text is longer than 2 lines. */
+function foldableDescription(text) {
+  return `<div class="fold-desc"><p class="detail-description is-folded">${escapeHTML(text)}</p>
+    <button type="button" class="fold-toggle" data-fold-toggle aria-expanded="false" aria-label="Show full description" title="Show full description" hidden>▾</button></div>`;
+}
+function refreshFoldToggles(root = document) {
+  root.querySelectorAll(".fold-desc").forEach(box => {
+    const p = box.querySelector(".detail-description"), btn = box.querySelector("[data-fold-toggle]");
+    if (!p || !btn || btn.dataset.checked === "1") return;
+    if (!p.classList.contains("is-folded")) return;
+    btn.hidden = p.scrollHeight <= p.clientHeight + 1;
+    btn.dataset.checked = btn.hidden ? "" : "1";
+  });
+}
+new MutationObserver(() => requestAnimationFrame(() => refreshFoldToggles())).observe(document.documentElement, { childList: true, subtree: true });
+window.addEventListener("resize", () => document.querySelectorAll("[data-fold-toggle]").forEach(b => { b.dataset.checked = ""; }));
+document.addEventListener("click", event => {
+  const btn = event.target.closest?.("[data-fold-toggle]");
+  if (!btn) return;
+  const p = btn.parentElement.querySelector(".detail-description");
+  const open = p.classList.toggle("is-folded") === false;
+  btn.setAttribute("aria-expanded", String(open));
+  btn.textContent = open ? "▴" : "▾";
+  const label = open ? "Fold description" : "Show full description";
+  btn.setAttribute("aria-label", label); btn.title = label;
+});

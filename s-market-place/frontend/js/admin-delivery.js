@@ -152,7 +152,7 @@ async function loadAdminPromos() {
       <p class="muted">Stech Mart pays these discounts. A buyer gets at most one promo per shipment, applied after the seller's own sponsorship.</p>
       ${promos.length ? `<div class="adm-scroll"><table class="adm-table"><thead><tr><th>Name</th><th>Offer</th><th>Scope</th><th>Budget used</th><th>Ends</th><th></th></tr></thead><tbody>
         ${promos.map(p => `<tr><td>${escapeHTML(p.name)}</td><td>${escapeHTML(promoValue(p))}${p.min_items ? `<br><small>min order ${formatPrice(p.min_items)}</small>` : ""}</td>
-          <td>${p.trader_id ? `Seller #${Number(p.trader_id)}` : "All sellers"}</td>
+          <td>${p.trader_id ? escapeHTML(p.trader_name || `Seller #${Number(p.trader_id)}`) : "All sellers"}</td>
           <td>${formatPrice(p.spent)}${p.budget !== null ? ` / ${formatPrice(p.budget)}` : " (no limit)"}</td>
           <td>${escapeHTML(String(p.ends_at || "").slice(0, 10))}</td>
           <td><button type="button" class="outline-button" data-promo-toggle="${Number(p.id)}" data-active="${p.is_active ? "0" : "1"}">${p.is_active ? "Pause" : "Resume"}</button></td></tr>`).join("")}
@@ -164,14 +164,34 @@ async function loadAdminPromos() {
         <label>Amount (₦ or %)<input name="value" type="number" min="0" step="any"></label>
         <label>Cap (₦, percent only)<input name="cap" type="number" min="0" step="any"></label>
         <label>Min. order (₦)<input name="min_items" type="number" min="0" step="any"></label>
-        <label>Seller ID (blank = all)<input name="trader_id" type="number" min="1" step="1"></label>
+        <label>Find a seller<input id="promo-trader-q" type="search" maxlength="60" placeholder="Shop name or username" autocomplete="off"></label>
+        <label>Applies to<select name="trader_id" id="promo-trader"><option value="">All sellers</option></select></label>
         <label>Starts<input name="starts_at" type="datetime-local"></label>
         <label>Ends<input name="ends_at" type="datetime-local" required></label>
         <label>Budget (₦, blank = none)<input name="budget" type="number" min="0" step="any"></label>
         <button type="submit" class="primary-button">Create promo</button>
       </form><p class="form-error" id="promo-error" role="alert" hidden></p>`;
+    fillPromoTraders("");
   } catch (error) { box.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`; }
 }
+
+async function fillPromoTraders(q) {
+  const select = document.getElementById("promo-trader");
+  if (!select) return;
+  try {
+    const { traders } = await apiRequest(`/api/admin/traders?q=${encodeURIComponent(q)}`);
+    const keep = select.value;
+    select.innerHTML = '<option value="">All sellers</option>' + traders.map(t =>
+      `<option value="${Number(t.id)}" ${String(t.id) === keep ? "selected" : ""}>${escapeHTML(t.store_name || t.username)} (@${escapeHTML(t.username)})</option>`).join("");
+  } catch (error) { /* keep the current list */ }
+}
+let promoTraderTimer;
+document.addEventListener("input", event => {
+  if (event.target.id !== "promo-trader-q") return;
+  clearTimeout(promoTraderTimer);
+  const q = event.target.value.trim();
+  promoTraderTimer = setTimeout(() => fillPromoTraders(q), 300);
+});
 
 document.addEventListener("click", async event => {
   const b = event.target.closest?.("[data-promo-toggle]");

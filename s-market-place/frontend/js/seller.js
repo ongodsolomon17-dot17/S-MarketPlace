@@ -526,7 +526,7 @@ function openOwnedProductDetail(id) {
       <div><dt>Buyers see</dt><dd>${product.show_quantity ? "Exact quantity" : "“In stock”"}</dd></div>
       <div class="wide"><dt>Status</dt><dd>${escapeHTML(productStatusText(product))}</dd></div>
     </dl>
-    <p class="detail-description">${escapeHTML(product.description || "No description yet.")}</p>
+    ${foldableDescription(product.description || "No description yet.")}
     <div class="order-actions"><button class="primary-button" type="button" data-edit-product="${product.id}">Edit product</button>
       <button class="outline-button" type="button" data-close-owned-product>Close</button></div>`;
   document.getElementById("owned-detail-overlay").hidden = false;

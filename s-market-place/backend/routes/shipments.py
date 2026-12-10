@@ -82,14 +82,15 @@ def set_sponsorship():
 def _promo_view(p):
     return {'id': p['id'], 'name': p['name'], 'kind': p['kind'], 'fixed': naira(p['fixed_kobo']), 'percent': p['percent_bp'] / 100, 'cap': naira(p['cap_kobo']),
             'min_items': naira(p['min_items_kobo']), 'trader_id': p['trader_id'], 'starts_at': iso(p['starts_at']), 'ends_at': iso(p['ends_at']),
-            'budget': naira(p['budget_kobo']), 'spent': naira(p['spent_kobo']), 'is_active': p['is_active']}
+            'budget': naira(p['budget_kobo']), 'spent': naira(p['spent_kobo']), 'is_active': p['is_active'], 'trader_name': p.get('trader_name')}
 
 
 @bp.get('/api/admin/delivery/promos')
 @require_admin()
 def list_promos():
     with db() as con:
-        rows = con.execute('SELECT * FROM delivery_promos ORDER BY id DESC LIMIT 100').fetchall()
+        rows = con.execute("""SELECT d.*, COALESCE(NULLIF(u.store_name, ''), u.username) AS trader_name
+                                FROM delivery_promos d LEFT JOIN users u ON u.id = d.trader_id ORDER BY d.id DESC LIMIT 100""").fetchall()
     return jsonify(promos=[_promo_view(p) for p in rows])
 
 
