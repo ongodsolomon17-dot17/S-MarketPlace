@@ -173,7 +173,7 @@ function payoutRowHTML(payout) {
 }
 
 /* ---- Admin tabs: every kind of data lives in its own tab, searched and paged, so a big marketplace stays manageable ---- */
-const ADMIN_TABS = [["overview", "Overview"], ["traders", "Traders"], ["disputes", "Disputes"], ["payouts", "Payouts"], ["subs", "Subscriptions"], ["reports", "Reports"], ["chat", "Chat & support"], ["security", "Security"]];
+const ADMIN_TABS = [["overview", "Overview"], ["traders", "Traders"], ["disputes", "Disputes"], ["payouts", "Payouts"], ["delivery", "Delivery"], ["subs", "Subscriptions"], ["reports", "Reports"], ["chat", "Chat & support"], ["security", "Security"]];
 let adminTab = "overview";
 const adminState = {
   traders: { page: 1, lastQuery: "" },
@@ -233,7 +233,7 @@ function showAdminTab(name) {
   const pane = document.getElementById(`admin-pane-${name}`);
   if (!pane) return;
   ({ overview: loadAdminOverviewTab, traders: loadAdminTradersTab, disputes: loadAdminDisputes, payouts: loadAdminPayouts,
-     subs: loadAdminSubs, security: loadAdminSecurity, reports: loadAdminReports, chat: () => {} })[name]();
+     subs: loadAdminSubs, delivery: () => loadAdminDelivery(), security: loadAdminSecurity, reports: loadAdminReports, chat: () => {} })[name]();
 }
 
 function loadAdminOverviewTab() {

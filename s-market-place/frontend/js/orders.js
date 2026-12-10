@@ -35,10 +35,12 @@ async function openCheckout() {
     fill("ship-address", saved.address);
     fill("ship-city", saved.city);
     fill("ship-state", saved.state);
+    checkoutItemsSubtotal = Number(cart.total) - Number(cart.delivery || 0);
     document.getElementById("checkout-total").textContent = formatPrice(cart.total) + (cart.delivery > 0 ? " (includes " + formatPrice(cart.delivery) + " delivery)" : "");
     document.getElementById("checkout-feedback").textContent = "";
-    document.getElementById("checkout-submit").disabled = false;
+    document.getElementById("checkout-submit").disabled = true;
     document.getElementById("checkout-overlay").hidden = false;
+    setCheckoutGeo(saved);                       // remembered pin (if any) and the first delivery price
   } catch (error) {
     showToast(error.message);
   }
@@ -50,21 +52,14 @@ async function submitCheckout(event) {
   const feedback = document.getElementById("checkout-feedback");
   const button = document.getElementById("checkout-submit");
   const value = id => document.getElementById(id).value.trim();
-  const shipping = {
-    name: value("ship-name"), phone: value("ship-phone"), address: value("ship-address"),
-    city: value("ship-city"), state: value("ship-state")
-  };
-  // A cart key is a product id ("12") or a Fast Finger deal ("d5"); the server needs to know which.
-  const items = Object.entries(getGuestCart()).map(([key, quantity]) => isOfferKey(key)
-    ? { offer_id: Number(key.slice(OFFER_PREFIX.length)), quantity: Number(quantity) }
-    : isDealKey(key)
-    ? { deal_id: Number(key.slice(DEAL_PREFIX.length)), quantity: Number(quantity) }
-    : { product_id: Number(key), quantity: Number(quantity) });
+  const shipping = checkoutShipping();
+  const items = checkoutCartItems();
+  if (!checkoutQuote) { feedback.textContent = "Please wait for the delivery price, or set your delivery location."; return; }
 
   button.disabled = true;
   feedback.textContent = "Reserving your items…";
   try {
-    const result = await apiRequest("/api/checkout", { method: "POST", body: JSON.stringify({ items, shipping }) });
+    const result = await apiRequest("/api/checkout", { method: "POST", body: JSON.stringify({ items, shipping, quote_id: checkoutQuote.quote_id }) });
     if (!/^https:\/\//.test(result.authorization_url || "")) {
       throw new Error("The payment page could not be opened. Please try again from My orders.");
     }
@@ -80,12 +75,85 @@ async function submitCheckout(event) {
       window.checkoutPending = true;
       openAuth("login");
       document.getElementById("auth-feedback").textContent = "Your session expired. Please log in to continue checkout.";
+    } else if (error.status === 409 && /delivery|price|location/i.test(error.message || "")) {
+      await refreshCheckoutQuote(error.message);       // the price moved on: show the new one and let the buyer confirm
     } else {
       feedback.textContent = error.message;
       await refreshCartCount();
     }
   }
 }
+
+/* ---- delivery price at checkout (the server prices it; this only shows the result) ---- */
+let checkoutGeo = {};
+let checkoutQuote = null;
+let checkoutItemsSubtotal = 0;
+
+function checkoutCartItems() {
+  // A cart key is a product id ("12"), a Fast Finger deal ("d5") or an agreed price; the server needs to know which.
+  return Object.entries(getGuestCart()).map(([key, quantity]) => isOfferKey(key)
+    ? { offer_id: Number(key.slice(OFFER_PREFIX.length)), quantity: Number(quantity) }
+    : isDealKey(key)
+    ? { deal_id: Number(key.slice(DEAL_PREFIX.length)), quantity: Number(quantity) }
+    : { product_id: Number(key), quantity: Number(quantity) });
+}
+
+function checkoutShipping() {
+  const value = id => document.getElementById(id).value.trim();
+  return { name: value("ship-name"), phone: value("ship-phone"), address: value("ship-address"), city: value("ship-city"), state: value("ship-state"),
+           latitude: checkoutGeo.latitude ?? null, longitude: checkoutGeo.longitude ?? null, geo_source: checkoutGeo.geo_source || "",
+           area: checkoutGeo.area || "", landmark: checkoutGeo.landmark || "" };
+}
+
+/** Remember the pin chosen on the map (or saved with an address) and get a fresh delivery price for it. */
+function setCheckoutGeo(source) {
+  const has = source && source.latitude != null && source.longitude != null;
+  checkoutGeo = has ? { latitude: Number(source.latitude), longitude: Number(source.longitude), geo_source: source.geo_source || "", area: source.area || "", landmark: source.landmark || "" } : {};
+  const status = document.getElementById("checkout-geo-status");
+  if (status) status.textContent = has ? "Exact location set. You can change it on the map." : "Needed so delivery can be priced by distance.";
+  return refreshCheckoutQuote();
+}
+window.setCheckoutGeo = setCheckoutGeo;
+
+async function refreshCheckoutQuote(note) {
+  const box = document.getElementById("checkout-quote"), submit = document.getElementById("checkout-submit"), feedback = document.getElementById("checkout-feedback");
+  if (!box) return;
+  checkoutQuote = null;
+  submit.disabled = true;
+  box.innerHTML = '<p class="muted">Working out delivery…</p>';
+  try {
+    const quote = await apiRequest("/api/checkout/quote", { method: "POST", body: JSON.stringify({ items: checkoutCartItems(), shipping: checkoutShipping() }) });
+    checkoutQuote = quote;
+    const rows = quote.shipments.map(s => {
+      const items = s.items.map(i => `${escapeHTML(i.name)} × ${i.quantity}`).join(", ");
+      const detail = s.mode === "dynamic" ? `${s.distance_km} km · ${s.weight_kg} kg` : "Seller's delivery fee";
+      const price = s.discount > 0 ? `<s>${formatPrice(s.delivery_fee)}</s> <strong>${s.you_pay > 0 ? formatPrice(s.you_pay) : "Free"}</strong>` : `<strong>${s.you_pay > 0 ? formatPrice(s.you_pay) : "Free"}</strong>`;
+      return `<li><div><strong>${escapeHTML(s.shop)}</strong><small class="muted">${items}</small><small class="muted">${escapeHTML(detail)}</small></div><span>${price}</span></li>`;
+    }).join("");
+    const until = new Date(quote.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    box.innerHTML = `<h3>Delivery</h3><ul class="quote-list">${rows}</ul>
+      <p class="quote-total"><span>Delivery total</span><strong>${formatPrice(quote.delivery_total)}</strong></p>
+      ${quote.discount_total > 0 ? `<p class="muted">You save ${formatPrice(quote.discount_total)} on delivery.</p>` : ""}
+      <p class="muted">This price is held until ${escapeHTML(until)}.</p>`;
+    document.getElementById("checkout-total").textContent = `${formatPrice(checkoutItemsSubtotal + quote.delivery_total)} (includes ${formatPrice(quote.delivery_total)} delivery)`;
+    submit.disabled = false;
+    feedback.textContent = note ? `${note} The new delivery price is shown above.` : "";
+  } catch (error) {
+    box.innerHTML = `<p class="form-error">${escapeHTML(error.message)}</p>`;
+    feedback.textContent = note || "";
+  }
+}
+
+document.addEventListener("click", async event => {
+  if (!event.target.closest?.("#checkout-pin")) return;
+  const v = id => document.getElementById(id).value.trim();
+  const picked = await pickLocation({ title: "Delivery location", withContact: true,
+    initial: { name: v("ship-name"), phone: v("ship-phone"), address: v("ship-address"), city: v("ship-city"), state: v("ship-state"), ...checkoutGeo } });
+  if (!picked) return;
+  [["ship-name", picked.name], ["ship-phone", picked.phone], ["ship-address", picked.address], ["ship-city", picked.city], ["ship-state", picked.state]]
+    .forEach(([id, val]) => { if (val) document.getElementById(id).value = val; });
+  setCheckoutGeo(picked);
+});
 
 /** Paystack sent the buyer back with a payment reference: ask the server to confirm it, then show the result. */
 async function confirmPayment(reference) {

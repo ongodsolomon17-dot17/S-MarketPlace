@@ -27,7 +27,7 @@ def _view(row, admin=False):
            'courier_name': row['courier_name'], 'tracking_ref': row['tracking_ref'], 'created_at': iso(row['created_at']),
            'picked_up_at': iso(row['picked_up_at']), 'delivered_at': iso(row['delivered_at'])}
     if admin:
-        out.update(trader_id=row['trader_id'], buyer_id=row['buyer_id'], promo_id=row['promo_id'], actual_cost=naira(row['actual_cost_kobo']),
+        out.update(trader_id=row['trader_id'], buyer_id=row['buyer_id'], trader_name=row.get('trader_name'), buyer_name=row.get('buyer_name'), promo_id=row['promo_id'], actual_cost=naira(row['actual_cost_kobo']),
                    margin=None if row['actual_cost_kobo'] is None else naira(row['buyer_fee_kobo'] + row['sponsor_trader_kobo'] - row['actual_cost_kobo']))
         # margin = what the platform collects for this delivery (the buyer's share + the part the trader sponsors) minus what the courier cost.
         # A platform promo is a discount the platform absorbs: it is never income, it simply lowers what the buyer pays.
@@ -139,6 +139,27 @@ def toggle_promo(promo_id):
     return jsonify(message='Campaign switched on.' if active else 'Campaign switched off.')
 
 
+ADMIN_SHIPMENTS = ("""SELECT s.*, COALESCE(NULLIF(t.store_name, ''), t.username) AS trader_name, b.username AS buyer_name
+                      FROM shipments s JOIN users t ON t.id = s.trader_id JOIN users b ON b.id = s.buyer_id""")
+
+
+@bp.get('/api/admin/shipments/summary')
+@require_admin()
+def shipments_summary():
+    """Money picture for deliveries where the courier cost has been entered (margin only makes sense for those)."""
+    with db() as con:
+        row = con.execute("""SELECT COUNT(*)::int AS shipments,
+               COUNT(*) FILTER (WHERE status NOT IN ('cancelled'))::int AS active,
+               COALESCE(SUM(buyer_fee_kobo) FILTER (WHERE status <> 'cancelled'), 0)::bigint AS buyer_paid,
+               COALESCE(SUM(sponsor_trader_kobo) FILTER (WHERE status <> 'cancelled'), 0)::bigint AS trader_sponsored,
+               COALESCE(SUM(sponsor_platform_kobo) FILTER (WHERE status <> 'cancelled'), 0)::bigint AS platform_sponsored,
+               COUNT(*) FILTER (WHERE actual_cost_kobo IS NOT NULL AND status <> 'cancelled')::int AS with_cost,
+               COALESCE(SUM(actual_cost_kobo) FILTER (WHERE status <> 'cancelled'), 0)::bigint AS actual_cost,
+               COALESCE(SUM(buyer_fee_kobo + sponsor_trader_kobo - actual_cost_kobo) FILTER (WHERE actual_cost_kobo IS NOT NULL AND status <> 'cancelled'), 0)::bigint AS margin
+               FROM shipments WHERE pricing_mode = 'dynamic'""").fetchone()
+    return jsonify({k: (naira(v) if k in ('buyer_paid', 'trader_sponsored', 'platform_sponsored', 'actual_cost', 'margin') else v) for k, v in row.items()})
+
+
 @bp.get('/api/admin/shipments')
 @require_admin()
 def all_shipments():
@@ -146,9 +167,9 @@ def all_shipments():
     status = request.args.get('status', '')
     with db() as con:
         if status in STATUSES:
-            rows = con.execute('SELECT * FROM shipments WHERE status=%s ORDER BY id DESC LIMIT 51 OFFSET %s', (status, (page - 1) * 50)).fetchall()
+            rows = con.execute(ADMIN_SHIPMENTS + ' WHERE s.status=%s ORDER BY s.id DESC LIMIT 51 OFFSET %s', (status, (page - 1) * 50)).fetchall()
         else:
-            rows = con.execute('SELECT * FROM shipments ORDER BY id DESC LIMIT 51 OFFSET %s', ((page - 1) * 50,)).fetchall()
+            rows = con.execute(ADMIN_SHIPMENTS + ' ORDER BY s.id DESC LIMIT 51 OFFSET %s', ((page - 1) * 50,)).fetchall()
     return jsonify(shipments=[_view(r, admin=True) for r in rows[:50]], has_more=len(rows) > 50)
 
 

@@ -60,6 +60,19 @@ def hold_order_in_escrow(con, order_id):
         entry = per_trader.setdefault(line['trader_id'], {'amount': Decimal('0'), 'names': []})
         entry['amount'] += seller_amount
         entry['names'].append(f"{line['product_name']} × {line['quantity']}")
+    # Dynamic delivery: the platform books the courier, so the buyer's delivery fee is NOT trader income. If the trader sponsors part of
+    # it, that part is taken from this trader's own lines only (never beyond what they would be paid for them).
+    for shipment in con.execute("SELECT id, trader_id, sponsor_trader_kobo FROM shipments WHERE order_id=%s AND sponsor_trader_kobo > 0 ORDER BY id", (order_id,)).fetchall():
+        owed = Decimal(shipment['sponsor_trader_kobo']) / 100
+        for line in con.execute("SELECT id, seller_amount FROM order_items WHERE order_id=%s AND trader_id=%s ORDER BY id", (order_id, shipment['trader_id'])).fetchall():
+            take = min(owed, line['seller_amount'])
+            if take > 0:
+                con.execute('UPDATE order_items SET seller_amount = seller_amount - %s WHERE id=%s', (take, line['id']))
+                per_trader[shipment['trader_id']]['amount'] -= take
+                owed -= take
+            if owed <= 0:
+                break
+    con.execute("UPDATE shipments SET status='awaiting_pickup', updated_at=NOW() WHERE order_id=%s AND status='pending'", (order_id,))
     for trader_id, entry in per_trader.items():
         if trader_id is not None:
             notify(con, trader_id, 'Payment received: held in escrow',
@@ -110,8 +123,18 @@ def refund_item(con, item_id):
 def refund_due(con, item_id):
     """What the buyer should be refunded for a refunded line: the goods, plus the delivery fee only when
     no other line of that shop in the order is still being paid."""
-    row = con.execute('SELECT unit_price * quantity + delivery_fee AS due FROM order_items WHERE id=%s', (item_id,)).fetchone()
-    return row['due'] if row else Decimal('0')
+    row = con.execute('SELECT order_id, trader_id, unit_price * quantity + delivery_fee AS due FROM order_items WHERE id=%s', (item_id,)).fetchone()
+    if not row:
+        return Decimal('0')
+    due = row['due']
+    # Dynamic delivery is not stored on the lines: the buyer gets that shipment's fee back only when every line of the shop is refunded.
+    still_paid = con.execute("SELECT 1 FROM order_items WHERE order_id=%s AND trader_id=%s AND id<>%s AND escrow_status<>'refunded' LIMIT 1",
+                             (row['order_id'], row['trader_id'], item_id)).fetchone()
+    if not still_paid:
+        ship = con.execute("SELECT buyer_fee_kobo FROM shipments WHERE order_id=%s AND trader_id=%s AND pricing_mode='dynamic'", (row['order_id'], row['trader_id'])).fetchone()
+        if ship:
+            due += Decimal(ship['buyer_fee_kobo']) / 100
+    return due
 
 
 def auto_release(con):

@@ -16,6 +16,8 @@ let dealsById = {};             // what is on screen, so "Edit" can fill the for
 let editingDeal = null;         // the deal being edited or reactivated (null while posting a new one)
 let reactivatingDeal = false;
 let dealRenderTicket = 0;
+let dealQuery = "";             // the search box on the Fast Finger screen
+let dealCategory = "";          // the category chip that is switched on ("" = all)
 
 /* ----------------------------------------------------------------------------
    The Fast Finger screen
@@ -48,7 +50,7 @@ function dealCardHTML(deal) {
 
   return `
     <article class="product-card deal-card is-${deal.status}">
-      <div class="product-image-wrap">
+      <div class="product-image-wrap" data-open-deal="${deal.id}" role="button" tabindex="0" aria-label="Open ${escapeHTML(deal.title)}">
         ${image
           ? `<img class="product-image" src="${escapeHTML(image)}" alt="${escapeHTML(deal.title)}" loading="lazy" data-hide-broken>`
           : '<div class="image-placeholder"><img src="icons/fast-time.png" alt="" width="30" height="30"><small>Fast Finger</small></div>'}
@@ -57,10 +59,9 @@ function dealCardHTML(deal) {
         ${live ? "" : `<span class="deal-stamp">${label}</span>`}
       </div>
       <div class="product-details">
-        <p class="product-category"><button class="inline-store-link" type="button" data-open-store="${escapeHTML(deal.trader_username)}">${escapeHTML(deal.store_name || "Trader shop")}</button></p>
-        <h3>${escapeHTML(deal.title)}</h3>
-        <!-- two lines are visible; tapping the text shows the rest -->
-        <p class="product-description" data-toggle-description>${escapeHTML(deal.description || "A limited-time price slash.")}</p>
+        <p class="product-category">${escapeHTML(deal.category || "General")} · <button class="inline-store-link" type="button" data-open-store="${escapeHTML(deal.trader_username)}">${escapeHTML(deal.store_name || "Trader shop")}</button></p>
+        <h3 data-open-deal="${deal.id}" role="button" tabindex="0">${escapeHTML(deal.title)}</h3>
+        <p class="product-description" data-open-deal="${deal.id}">${escapeHTML(deal.description || "A limited-time price slash.")}</p>
         <div class="product-bottom">${priceHTML(deal)}${addButton}</div>
         <div class="deal-timer-row">${timer}</div>
         ${ownerButtons}
@@ -84,8 +85,11 @@ async function renderDeals() {
   if (!trader) { dealFilter = "all"; document.getElementById("deal-filter").hidden = true; }
   grid.innerHTML = '<p class="muted">Loading deals…</p>';
   try {
+    const query = new URLSearchParams();
+    if (dealQuery) query.set("q", dealQuery);
+    if (dealCategory) query.set("category", dealCategory);
     const [all, own] = await Promise.all([
-      apiRequest("/api/deals"),
+      apiRequest("/api/deals" + (query.toString() ? `?${query}` : "")),
       trader ? apiRequest("/api/deals?mine=1") : Promise.resolve({ deals: [] })
     ]);
     if (ticket !== dealRenderTicket) return;               // a newer draw has started
@@ -97,12 +101,50 @@ async function renderDeals() {
     dealsById = Object.fromEntries([...own.deals, ...deals].map(deal => [deal.id, deal]));
     grid.innerHTML = deals.length
       ? deals.map(dealCardHTML).join("")
-      : '<div class="empty-state"><h2>No deals right now.</h2><p>Check back soon: traders post limited-time price slashes here.</p></div>';
-    if (activePage === "deals") startDealTimer();   // the shopper may have left the screen while it loaded
+      : (dealQuery || dealCategory
+        ? `<div class="empty-state"><h2>No deals match.</h2><p>Try another word, or clear the category.</p><button class="outline-button" type="button" data-deal-clear>Show all deals</button></div>`
+        : '<div class="empty-state"><h2>No deals right now.</h2><p>Check back soon: traders post limited-time price slashes here.</p></div>');
+    if (activePage === "deals") startDealTimer();
+    loadDealChips();   // the shopper may have left the screen while it loaded
   } catch (error) {
     if (ticket === dealRenderTicket) grid.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;
   }
 }
+
+/** Category chips: only categories that have a listed deal, each with its count. */
+async function loadDealChips() {
+  const row = document.getElementById("deal-category-chips");
+  if (!row) return;
+  try {
+    const { categories } = await apiRequest("/api/deals/categories");
+    row.hidden = !categories.length;
+    row.innerHTML = [`<button type="button" class="chip${dealCategory ? "" : " is-active"}" data-deal-category="">All</button>`,
+      ...categories.map(c => `<button type="button" class="chip${dealCategory.toLowerCase() === c.name.toLowerCase() ? " is-active" : ""}" data-deal-category="${escapeHTML(c.name)}">${escapeHTML(c.name)} <small>${c.count}</small></button>`)].join("");
+  } catch { row.hidden = true; }
+}
+
+function runDealSearch() {
+  dealQuery = document.getElementById("deal-search").value.trim();
+  renderDeals();
+}
+
+document.addEventListener("click", event => {
+  const t = event.target.closest?.("#deal-search-button, [data-deal-category], [data-deal-clear]");
+  if (!t) return;
+  if (t.id === "deal-search-button") { runDealSearch(); return; }
+  if (t.dataset.dealClear !== undefined) { dealQuery = ""; dealCategory = ""; document.getElementById("deal-search").value = ""; renderDeals(); return; }
+  dealCategory = t.dataset.dealCategory;
+  renderDeals();
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Enter" && event.target.id === "deal-search") { event.preventDefault(); runDealSearch(); }
+});
+let dealSearchTimer = 0;
+document.addEventListener("input", event => {
+  if (event.target.id !== "deal-search") return;
+  clearTimeout(dealSearchTimer);
+  dealSearchTimer = setTimeout(runDealSearch, 400);
+});
 
 /* ---- the small sort button: Me / All ---- */
 function toggleDealFilterMenu(open) {
@@ -158,6 +200,11 @@ function markDealEnded(timerElement) {
   timerElement.classList.remove("is-urgent");
   timerElement.classList.add("is-over");
   timerElement.textContent = "Ended";
+  const detail = timerElement.closest("#deal-detail");
+  if (detail) {                                             // the preview page: stop selling an ended deal
+    detail.querySelectorAll("[data-add-deal-to-cart]").forEach(b => { b.disabled = true; b.textContent = "Ended"; });
+    return;
+  }
   if (!card) return;
   card.classList.replace("is-live", "is-ended");
   card.querySelector(".product-image-wrap")?.insertAdjacentHTML("beforeend", '<span class="deal-stamp">Ended</span>');
@@ -174,7 +221,33 @@ function markDealEnded(timerElement) {
 /* ----------------------------------------------------------------------------
    Posting, selling and deleting (traders only)
    ---------------------------------------------------------------------------- */
-const dealPhoto = createPhotoPicker({ url: "deal-image", file: "deal-image-file", preview: "deal-image-preview" });
+const dealPhoto = createPhotoPicker({
+  url: "deal-image", file: "deal-image-file", preview: "deal-image-preview",
+  extraFile: "deal-extra-files", extraPreview: "deal-extra-preview", extraCount: "deal-extra-count"
+});
+
+/** Fill the deal form's category list (the same categories products use) and show the "type it" box when asked. */
+async function loadDealCategoryOptions(selected = "") {
+  const select = document.getElementById("deal-category");
+  try {
+    const { categories } = await apiRequest("/api/categories");
+    const names = categories.map(c => c.name);
+    if (selected && !names.some(n => n.toLowerCase() === selected.toLowerCase())) names.push(selected);
+    select.innerHTML = '<option value="">Choose a category…</option>'
+      + names.map(n => `<option value="${escapeHTML(n)}">${escapeHTML(n)}</option>`).join("")
+      + `<option value="${NEW_CATEGORY_VALUE}">➕ My category isn't listed — I'll type it</option>`;
+    select.value = names.find(n => n.toLowerCase() === selected.toLowerCase()) || "";
+  } catch (error) { console.error(error); }
+  toggleDealCustomCategory();
+}
+function toggleDealCustomCategory() {
+  const select = document.getElementById("deal-category"), custom = document.getElementById("deal-category-custom");
+  const typing = select.value === NEW_CATEGORY_VALUE;
+  custom.hidden = !typing;
+  custom.required = typing;
+  if (typing) custom.focus();
+}
+document.addEventListener("change", event => { if (event.target.id === "deal-category") toggleDealCustomCategory(); });
 
 /** Open the pop-up: empty to post a new deal, or filled to edit / reactivate one. */
 async function openDealEditor(deal = null, reactivate = false) {
@@ -199,7 +272,8 @@ async function openDealEditor(deal = null, reactivate = false) {
     // remember what was filled in, so unchanged prices and stock are left exactly as they are
     ["deal-original", "deal-percent", "deal-quantity"].forEach(id => { byId(id).dataset.was = byId(id).value; });
   }
-  dealPhoto.load(deal ? deal.image : "");
+  dealPhoto.load(deal ? deal.image : "", deal ? deal.extra_images || [] : []);
+  await loadDealCategoryOptions(deal ? deal.category : "");
   byId("deal-title-heading").textContent = !deal ? "Post a deal" : reactivate ? "Reactivate deal" : "Edit deal";
   byId("deal-save").textContent = !deal ? "Post deal" : reactivate ? "Reactivate" : "Save changes";
   byId("deal-duration-field").hidden = Boolean(deal) && !reactivate;
@@ -221,9 +295,13 @@ async function saveDeal(event) {
   const changed = id => byId(id).value !== byId(id).dataset.was;
   const deal = editingDeal, reactivate = reactivatingDeal;
 
+  const chosen = byId("deal-category").value;
+  const category = chosen === NEW_CATEGORY_VALUE ? byId("deal-category-custom").value.trim() : chosen;
+  if (!category) { feedback.textContent = "Choose a category, or type your own."; return; }
   const data = {
     title: byId("deal-title").value.trim(),
-    description: byId("deal-description").value.trim()
+    description: byId("deal-description").value.trim(),
+    category
   };
   if (!deal || changed("deal-original") || changed("deal-percent")) {
     const slash = readSlash("deal");   // original price + percent off → the deal price
@@ -237,7 +315,7 @@ async function saveDeal(event) {
   const button = byId("deal-save");
   button.disabled = true;
   try {
-    data.image = (await dealPhoto.save()).image;            // upload the picture first, then save its link
+    Object.assign(data, await dealPhoto.save());            // upload the pictures first, then save their links (image + extra_images)
     const url = !deal ? "/api/trader/deals" : reactivate ? `/api/trader/deals/${deal.id}/reactivate` : `/api/trader/deals/${deal.id}`;
     const result = await apiRequest(url, { method: deal && !reactivate ? "PATCH" : "POST", body: JSON.stringify(data) });
     closeDealEditor();
@@ -271,3 +349,62 @@ async function deleteDeal(id) {
   }
   renderDeals();
 }
+
+
+/* ----------------------------------------------------------------------------
+   One deal (the preview page): same layout as a product page
+   ---------------------------------------------------------------------------- */
+function dealDetailHTML(deal) {
+  const live = deal.status === "live";
+  const isOwner = Boolean(currentUser && currentUser.role === "trader" && currentUser.id === deal.trader_id);
+  const label = deal.status === "sold" ? "Sold" : "Ended";
+  const endsAt = Date.now() + deal.seconds_left * 1000;
+  const timer = live ? `<span class="deal-timer" data-deal-end="${endsAt}">⏱ ${formatCountdown(deal.seconds_left)}</span>` : `<span class="deal-timer is-over">${label}</span>`;
+  const media = galleryHTML({ name: deal.title, image: deal.image, extra_images: deal.extra_images });
+  return `
+    <div class="detail-media">${media}${ribbonHTML(deal)}${live ? "" : `<span class="deal-stamp">${label}</span>`}</div>
+    <div class="detail-info">
+      <p class="product-category">${escapeHTML(deal.category || "General")} · <button class="inline-store-link" type="button" data-open-store="${escapeHTML(deal.trader_username)}">${escapeHTML(deal.store_name || "Trader shop")}</button>${verifiedBadgeHTML(deal.trader_verified, true)}</p>
+      <h1 class="detail-title">${escapeHTML(deal.title)}</h1>
+      <div class="detail-price">${priceHTML(deal)}</div>
+      <div class="deal-timer-row">${timer}</div>
+      <span class="availability inline ${live ? "" : "sold-out"}">${live ? `${Number(deal.quantity)} left at this price` : label}</span>
+      <p class="detail-description">${escapeHTML(deal.description || "A limited-time price slash.")}</p>
+      <div class="hero-actions">
+        ${isOwner ? "" : `<button class="primary-button" type="button" data-add-deal-to-cart="${deal.id}" ${live ? "" : "disabled"}>${live ? "Add to cart" : label}</button>`}
+        <button class="outline-button" type="button" data-open-store="${escapeHTML(deal.trader_username)}">Visit shop →</button>
+        <button class="outline-button" type="button" data-share-deal="${deal.id}" data-share-name="${escapeHTML(deal.title)}">↗ Share</button>
+      </div>
+      <p class="muted deal-detail-note">Fast Finger deals end when the timer runs out or the stock is gone.</p>
+    </div>`;
+}
+
+async function openDeal(id) {
+  id = Number(id);
+  const holder = document.getElementById("deal-detail"), more = document.getElementById("related-deals");
+  openDealId = id;
+  showPage("deal");
+  holder.innerHTML = '<p class="muted">Loading…</p>';
+  more.innerHTML = "";
+  try {
+    const { deal, related } = await apiRequest(`/api/deals/${id}`);
+    if (openDealId !== id) return;
+    dealsById[deal.id] = deal;
+    related.forEach(r => { dealsById[r.id] = r; });
+    holder.innerHTML = dealDetailHTML(deal);
+    more.innerHTML = related.length ? related.map(dealCardHTML).join("") : '<p class="muted">No other live deals right now.</p>';
+    if (activePage === "deal") startDealTimer();
+  } catch (error) {
+    holder.innerHTML = `<div class="empty-state"><h2>Deal not available</h2><p>${escapeHTML(error.message)}</p><button class="outline-button" type="button" data-back>← Back</button></div>`;
+  }
+}
+
+document.addEventListener("click", async event => {
+  const share = event.target.closest?.("[data-share-deal]");
+  if (!share) return;
+  const link = `${location.origin}${location.pathname}?deal=${Number(share.dataset.shareDeal)}`;
+  try {
+    if (navigator.share) await navigator.share({ title: share.dataset.shareName, url: link });
+    else { await navigator.clipboard.writeText(link); showToast("Link copied."); }
+  } catch { /* the shopper closed the share sheet */ }
+});

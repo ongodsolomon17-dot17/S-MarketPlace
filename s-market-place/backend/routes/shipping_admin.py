@@ -2,6 +2,7 @@
 from flask import Blueprint, g, jsonify
 
 from auth import require_admin, require_role
+import platform_settings
 from database import db
 from helpers import json_body
 from shipping import pricing
@@ -56,6 +57,28 @@ def save_rates():
     return jsonify(message='Delivery prices saved.', id=row['id'])
 
 
+@bp.get('/api/admin/delivery/platform')
+@require_admin()
+def get_platform_delivery():
+    with db() as con:
+        return jsonify(enabled=platform_settings.platform_delivery_on(con), engine=pricing.active_engine_name())
+
+
+@bp.put('/api/admin/delivery/platform')
+@require_admin()
+def set_platform_delivery():
+    """ON: Stech Mart collects, ships and delivers, and dynamic-delivery sellers are priced by distance and weight.
+    OFF: every seller delivers on their own and is paid the delivery fee they set. Orders already placed keep the way they were priced."""
+    enabled = json_body().get('enabled')
+    if not isinstance(enabled, bool):
+        return jsonify(error='Send enabled as true or false.'), 400
+    with db() as con:
+        platform_settings.put(con, platform_settings.PLATFORM_DELIVERY, 'on' if enabled else 'off', g.user['id'])
+        audit(con, g.user['id'], 'platform_delivery_switched', 'platform', {'enabled': enabled})
+    return jsonify(enabled=enabled, message='Stech Mart delivery is ON. Dynamic-delivery sellers are now priced by distance and weight.' if enabled
+                   else 'Stech Mart delivery is OFF. Sellers deliver themselves and receive their own delivery fees.')
+
+
 @bp.get('/api/trader/delivery-mode')
 @require_role('trader')
 def get_mode():
@@ -63,7 +86,8 @@ def get_mode():
         user = con.execute('SELECT delivery_mode FROM users WHERE id=%s', (g.user['id'],)).fetchone()
         pickup = con.execute('SELECT 1 FROM trader_pickup_addresses WHERE trader_id=%s', (g.user['id'],)).fetchone()
         missing = con.execute("""SELECT COUNT(*) AS n FROM products WHERE trader_id=%s AND deleted_at IS NULL AND ship_weight_kg IS NULL""", (g.user['id'],)).fetchone()['n']
-    return jsonify(mode=user['delivery_mode'], has_pickup_address=bool(pickup), products_missing_weight=missing)
+        on = platform_settings.platform_delivery_on(con)
+    return jsonify(mode=user['delivery_mode'], has_pickup_address=bool(pickup), products_missing_weight=missing, platform_delivery_on=on)
 
 
 @bp.put('/api/trader/delivery-mode')

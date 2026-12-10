@@ -6,10 +6,12 @@ stays visible for 24 hours, then the system deletes it (the trader can delete it
 """
 
 from flask import Blueprint, g, jsonify, request
+from psycopg.types.json import Jsonb
 
 import image_service
 import maintenance
 from auth import current_user, require_role
+from categories import resolve_category
 from database import db
 from helpers import (TOO_MANY_MESSAGE, discount_percent, iso, json_body, too_many_requests)
 import subscription_service
@@ -19,6 +21,7 @@ bp = Blueprint('deals', __name__)
 
 MIN_MINUTES, MAX_MINUTES = 5, 1440         # a deal runs between 5 minutes and 24 hours
 MAX_LIVE_DEALS_PER_TRADER = 10
+MAX_EXTRA_IMAGES = 4                       # besides the main picture, same as products
 
 # Every deal query starts from this. The inner SELECT works out two things on the database
 # clock (so a wrong phone clock can't cheat the countdown):
@@ -27,7 +30,7 @@ MAX_LIVE_DEALS_PER_TRADER = 10
 # and keeps only deals that finished less than 24 hours ago.
 DEAL_SELECT = """
     SELECT * FROM (
-        SELECT d.*, u.store_name, u.username AS trader_username,
+        SELECT d.*, u.store_name, u.username AS trader_username, u.is_verified AS trader_verified,
                CASE WHEN d.sold_at IS NOT NULL OR d.quantity <= 0 THEN 'sold'
                     WHEN d.ends_at <= NOW() THEN 'ended'
                     ELSE 'live' END AS status,
@@ -65,6 +68,16 @@ def list_deals():
             return jsonify(deals=[])
         sql += ' WHERE trader_id = %s'
         params.append(user['id'])
+    elif request.args.get('q') or request.args.get('category'):   # shoppers searching or browsing by category
+        clauses = []
+        for word in request.args.get('q', '').split()[:6]:                 # every word must match the title, description, category or shop
+            like = '%' + word.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+            clauses.append('(title ILIKE %s OR description ILIKE %s OR category ILIKE %s OR store_name ILIKE %s OR trader_username ILIKE %s)')
+            params += [like] * 5
+        if request.args.get('category'):
+            clauses.append('LOWER(category) = LOWER(%s)')
+            params.append(request.args['category'][:40])
+        sql += ' WHERE ' + ' AND '.join(clauses) if clauses else ''
     elif 'ids' in request.args:                              # the cart asks only for the deals it holds
         ids = [int(x) for x in request.args['ids'].split(',') if x.strip().isdigit()][:50]
         if not ids:
@@ -76,8 +89,29 @@ def list_deals():
     return jsonify(deals=[deal_dict(row) for row in rows])
 
 
+@bp.get('/api/deals/categories')
+def deal_categories():
+    """Categories that have at least one listed deal, with counts (for the filter chips on the Fast Finger screen)."""
+    with db() as con:
+        rows = con.execute(f'SELECT category, COUNT(*)::int AS n FROM ({DEAL_SELECT}) listed GROUP BY category ORDER BY n DESC, category').fetchall()
+    return jsonify(categories=[{'name': r['category'], 'count': r['n']} for r in rows])
+
+
+@bp.get('/api/deals/<int:deal_id>')
+def deal_detail(deal_id):
+    """One deal in full (the preview page), plus a few other deals from the same shop or category."""
+    maintenance.run_periodically()
+    with db() as con:
+        row = con.execute(f'{DEAL_SELECT} WHERE id = %s', (deal_id,)).fetchone()
+        if not row:
+            return jsonify(error='This deal has been removed. Finished deals disappear 24 hours after they end.'), 404
+        more = con.execute(f"{DEAL_SELECT} WHERE id <> %s AND status = 'live' AND (trader_id = %s OR LOWER(category) = LOWER(%s)) "
+                           "ORDER BY (trader_id = %s) DESC, ends_at ASC LIMIT 12", (deal_id, row['trader_id'], row['category'], row['trader_id'])).fetchall()
+    return jsonify(deal=deal_dict(row), related=[deal_dict(r) for r in more])
+
+
 # ----------------------------------------------------------------------------- traders post and manage deals
-EDITABLE = ('title', 'description', 'image', 'original_price', 'price', 'quantity')
+EDITABLE = ('title', 'description', 'image', 'extra_images', 'category', 'original_price', 'price', 'quantity')
 DURATION_MESSAGE = 'Choose how long the deal should run (5 minutes to 24 hours).'
 
 
@@ -93,17 +127,25 @@ def clean_deal_fields(data):
 
     if not 1 <= len(title) <= 120:
         return None, 'Enter a deal title of up to 120 characters.'
-    if len(description) > 300:
-        return None, 'Keep the description under 300 characters.'
+    if len(description) > 1000:
+        return None, 'Keep the description under 1000 characters.'
     if image and (not image.startswith('https://') or len(image) > 500):
         return None, 'The image must be an https:// link or an uploaded file.'
+    extras = data.get('extra_images') or []
+    if not isinstance(extras, list) or not all(isinstance(u, str) for u in extras):
+        return None, 'The extra pictures were not understood.'
+    extras = [u.strip() for u in extras if u.strip()]
+    if len(extras) > MAX_EXTRA_IMAGES:
+        return None, f'You can add up to {MAX_EXTRA_IMAGES} extra pictures.'
+    if not all(u.startswith('https://') and len(u) <= 500 for u in extras):
+        return None, 'Each picture must be an https:// link or an uploaded file.'
     if original is None or price is None or original <= 0:
         return None, 'Enter a valid original price and discount.'
     if price >= original:
         return None, 'The deal price must be lower than the original price.'
     if not 1 <= quantity <= 1000:
         return None, 'Enter how many are available at this price (1 to 1000).'
-    return {'title': title, 'description': description, 'image': image, 'original_price': original,
+    return {'title': title, 'description': description, 'image': image, 'extra_images': extras, 'original_price': original,
             'price': price, 'quantity': quantity}, None
 
 
@@ -142,13 +184,19 @@ def _change_deal(deal_id, data, reactivate):
                 return jsonify(error=f'You can have up to {MAX_LIVE_DEALS_PER_TRADER} live deals at a time. Delete or wait for one to end.'), 400
 
         # Check what will actually be saved. A sold-out quantity (0) is fine when only editing other details.
-        merged = {key: changes.get(key, current[key]) for key in EDITABLE}
+        merged = {key: changes.get(key, current[key]) for key in EDITABLE if key != 'category'}
         if not reactivate and 'quantity' not in changes and current['quantity'] == 0:
             merged['quantity'] = 1
         fields, error = clean_deal_fields(merged)
         if error:
             return jsonify(error=error), 400
-        saved = {key: fields[key] for key in changes}      # only what was sent, so reserved quantities aren't overwritten
+        saved = {key: fields[key] for key in changes if key != 'category'}      # only what was sent, so reserved quantities aren't overwritten
+        if 'category' in changes:
+            saved['category'], error = resolve_category(con, changes['category'], g.user['id'])
+            if error:
+                return jsonify(error=error), 400
+        if 'extra_images' in saved:
+            saved['extra_images'] = Jsonb(saved['extra_images'])
         if reactivate:
             saved['quantity'] = fields['quantity']
 
@@ -159,6 +207,9 @@ def _change_deal(deal_id, data, reactivate):
         con.execute(f'UPDATE flash_deals SET {", ".join(sets)} WHERE id=%s', (*params, deal_id))
         if current['image'] and 'image' in saved and saved['image'] != current['image']:
             image_service.queue_image_deletion(con, current['image'])
+        if 'extra_images' in changes:
+            for url in set(current['extra_images'] or []) - set(fields['extra_images']):
+                image_service.queue_image_deletion(con, url)
         deal = con.execute(f'{DEAL_SELECT} WHERE id = %s', (deal_id,)).fetchone()
     return jsonify(message='Your deal is live again!' if reactivate else 'Deal updated.',
                    deal=deal_dict(deal) if deal else None)
@@ -194,7 +245,7 @@ def post_deal():
         error = DURATION_MESSAGE
     if error:
         return jsonify(error=error), 400
-    title, description, image = fields['title'], fields['description'], fields['image']
+    title, description, image, extras = fields['title'], fields['description'], fields['image'], fields['extra_images']
     original, price, quantity = fields['original_price'], fields['price'], fields['quantity']
 
     with db() as con:
@@ -209,10 +260,13 @@ def post_deal():
                            (g.user['id'],)).fetchone()['n']
         if live >= MAX_LIVE_DEALS_PER_TRADER:
             return jsonify(error=f'You can have up to {MAX_LIVE_DEALS_PER_TRADER} live deals at a time. Delete or wait for one to end.'), 400
+        category, error = resolve_category(con, data.get('category') or 'General', g.user['id'])
+        if error:
+            return jsonify(error=error), 400
         row = con.execute(
-            "INSERT INTO flash_deals(trader_id,title,description,image,original_price,price,quantity,ends_at) "
-            "VALUES(%s,%s,%s,%s,%s,%s,%s, NOW() + %s::int * INTERVAL '1 minute') RETURNING id",
-            (g.user['id'], title, description, image, original, price, quantity, minutes)).fetchone()
+            "INSERT INTO flash_deals(trader_id,title,description,image,extra_images,category,original_price,price,quantity,ends_at) "
+            "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s, NOW() + %s::int * INTERVAL '1 minute') RETURNING id",
+            (g.user['id'], title, description, image, Jsonb(extras), category, original, price, quantity, minutes)).fetchone()
         deal = con.execute(f'{DEAL_SELECT} WHERE id = %s', (row['id'],)).fetchone()
     return jsonify(message='Your deal is live!', deal=deal_dict(deal))
 
@@ -234,9 +288,10 @@ def mark_deal_sold(deal_id):
 def delete_deal(deal_id):
     """Delete one of your deals right away."""
     with db() as con:
-        done = con.execute('DELETE FROM flash_deals WHERE id=%s AND trader_id=%s RETURNING id, image', (deal_id, g.user['id'])).fetchone()
+        done = con.execute('DELETE FROM flash_deals WHERE id=%s AND trader_id=%s RETURNING id, image, extra_images', (deal_id, g.user['id'])).fetchone()
         if done:
-            image_service.queue_image_deletion(con, done['image'])   # remove the picture from Cloudinary too
+            for url in [done['image'], *(done['extra_images'] or [])]:
+                image_service.queue_image_deletion(con, url)   # remove the pictures from Cloudinary too
     if not done:
         return jsonify(error='Deal not found.'), 404
     return jsonify(message='Deal deleted.')

@@ -11,6 +11,7 @@ def purge_old_deals(con):
     whichever happens first. LEAST() picks the earlier of the two times (it ignores a missing sold_at).
     """
     removed = con.execute(
-        f"DELETE FROM flash_deals WHERE LEAST(sold_at, ends_at) < NOW() - INTERVAL '{KEEP_FINISHED_HOURS} hours' RETURNING image").fetchall()
+        f"DELETE FROM flash_deals WHERE LEAST(sold_at, ends_at) < NOW() - INTERVAL '{KEEP_FINISHED_HOURS} hours' RETURNING image, extra_images").fetchall()
     for deal in removed:
-        image_service.queue_image_deletion(con, deal['image'])     # the picture is no longer needed in Cloudinary
+        for url in [deal['image'], *(deal['extra_images'] or [])]:
+            image_service.queue_image_deletion(con, url)     # the pictures are no longer needed in Cloudinary

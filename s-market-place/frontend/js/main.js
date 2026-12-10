@@ -49,6 +49,8 @@ document.addEventListener("click", async event => {
   if (addDealButton) { if (!addDealButton.disabled) await addDealToCart(addDealButton.dataset.addDealToCart); return; }
   const storeButton = closest("[data-open-store]");
   if (storeButton) { await openStore(storeButton.dataset.openStore); return; }
+  const dealOpener = closest("[data-open-deal]");
+  if (dealOpener) { await openDeal(dealOpener.dataset.openDeal); return; }
   const productOpener = closest("[data-open-product]");
   if (productOpener) { await openProduct(productOpener.dataset.openProduct); return; }
 
@@ -226,6 +228,8 @@ document.addEventListener("click", async event => {
 
 /* Keyboard: Enter or Space on a focused product picture opens it (it is a role="button" div). */
 document.addEventListener("keydown", event => {
+  const dealKey = event.target.closest?.("[data-open-deal][role='button']");
+  if (dealKey && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openDeal(dealKey.dataset.openDeal); return; }
   const opener = event.target.closest?.("[data-open-product][role='button']");
   if (opener && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openProduct(opener.dataset.openProduct); }
 });
@@ -311,5 +315,12 @@ window.addEventListener("pageshow", event => { if (event.persisted) window.locat
   if (sharedProduct && /^\d{1,10}$/.test(sharedProduct)) {
     window.history.replaceState({}, "", window.location.pathname);
     await openProduct(Number(sharedProduct));
+  }
+
+  // 6. A shared deal link (…/?deal=7) opens that Fast Finger deal.
+  const sharedDeal = params.get("deal");
+  if (sharedDeal && /^\d{1,10}$/.test(sharedDeal)) {
+    window.history.replaceState({}, "", window.location.pathname);
+    await openDeal(Number(sharedDeal));
   }
 })();

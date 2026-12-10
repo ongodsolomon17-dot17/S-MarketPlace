@@ -18,6 +18,10 @@ def cancel_unpaid_order(con, order_id, new_status):
                        (new_status, order_id)).fetchone()
     if not done:
         return False
+    # Delivery for an order that was never paid: shipments are cancelled and any promo budget they reserved goes back.
+    for ship in con.execute("SELECT promo_id, sponsor_platform_kobo FROM shipments WHERE order_id=%s AND promo_id IS NOT NULL AND sponsor_platform_kobo > 0 ORDER BY promo_id", (order_id,)).fetchall():
+        con.execute('UPDATE delivery_promos SET spent_kobo = GREATEST(spent_kobo - %s, 0) WHERE id=%s', (ship['sponsor_platform_kobo'], ship['promo_id']))
+    con.execute("UPDATE shipments SET status='cancelled', updated_at=NOW() WHERE order_id=%s AND status='pending'", (order_id,))
     # A negotiated price used by this order becomes usable again (if its 48 hours have not run out).
     con.execute("UPDATE chat_offers SET status = CASE WHEN expires_at > NOW() THEN 'accepted' ELSE 'withdrawn' END, order_id=NULL WHERE order_id=%s AND status='used'", (order_id,))
     # Always lock products first, then deals, each in id order, so two jobs can never wait on each other.

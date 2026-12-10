@@ -414,3 +414,41 @@ Tests: `p6.py` (packaging, kobo maths, bands, validation, engine selection, fail
 - Daily clean-up now also removes route-cache rows older than 30 days.
 
 Not connected yet: checkout still creates flat-fee orders. Quote IDs, expiry, Paystack checks and saving shipments with the order are Phase 5. Tests: `p7.py`.
+
+## Delivery Phase 5: delivery quotes, checkout and payment
+
+**Database (added at startup)**: `delivery_quotes` (id, buyer, cart fingerprint, stored quote, total, expires_at, order_id).
+
+**Flow**
+1. `POST /api/checkout/quote` prices delivery for the cart and the buyer's pin (one shipment per seller, one combined total) and returns a single-use quote id, an itemised breakdown and an expiry (the admin's "quote lifetime"). The buyer sees fee, discount and "you pay" per seller; never pickup addresses, courier cost or who sponsors.
+2. `POST /api/checkout` now takes `quote_id`. A cart with any dynamic-delivery seller cannot be paid without one. The server checks the quote belongs to this buyer, is unused, unexpired and matches this exact cart and drop-off point, then calculates the price AGAIN from live rates, promos and routes. If the total differs from what the buyer saw, nothing is charged: the buyer gets "The delivery price changed" and a new quote.
+3. The order total sent to Paystack = items + flat fees + dynamic delivery, all worked out on the server. Payment is accepted only when the amount covers the whole total (already enforced by `settle_payment`), so paying items only is refused.
+4. Shipments are saved with the order as an immutable snapshot, together with the route plan; the quote is marked used. Promo budget is spent atomically, and returned if the unpaid order is cancelled or expires (its shipments become "cancelled").
+
+**Money rules**
+- Dynamic delivery is the platform's service, so it is not added to the trader's lines. Flat-fee sellers are unchanged.
+- A trader's own delivery sponsorship is deducted from that trader's earnings for that order only. Platform promos are absorbed by the platform.
+- If every line of a seller is refunded after a dispute, the buyer's refund includes that seller's delivery fee.
+- Paid shipments move from "pending" to "awaiting pickup".
+
+**Screens**: the checkout window has "Set exact delivery location" (map picker, GPS, saved addresses with their pins) and shows the delivery breakdown, total and how long the price is held. My orders carries a per-seller `delivery` list.
+Deals keep today's behaviour (no delivery fee). Tests: `p8.py`. Cache v7.
+
+## Admin delivery switch, Fast Finger previews and search, better map (v9.4)
+
+**Admin "Delivery" tab: who delivers?** One switch (`platform_settings`, off by default). ON = Stech Mart collects, ships and delivers: sellers on dynamic delivery are priced by distance and weight and buyers pay Stech Mart. OFF = every seller delivers themselves and is credited the delivery fee they set (the old flat-fee behaviour), whatever their own mode says. `GET/PUT /api/admin/delivery/platform`, audit logged, with a confirmation pop-up. Orders already placed keep how they were priced; a price a buyer saw just before a switch is refused at payment and re-quoted. The trader's delivery card says when the switch is off.
+
+**Fast Finger**
+- Deals have a category and up to 4 extra pictures, and the description can be 1000 characters. Existing deals become "General".
+- Tapping a deal's picture, title or text opens a preview page like a product's: swipe gallery with enlarge, category and shop (verified badge), price and % off, live countdown, how many are left, full description, Add to cart, Visit shop, Share link (`?deal=ID`), and more live deals from the same shop or category.
+- Search bar (item, shop, category; every word must match) and category chips with counts on the Fast Finger screen. `GET /api/deals?q=&category=`, `GET /api/deals/categories`, `GET /api/deals/<id>`.
+- The deal form has a category list (or type a new one) and extra pictures; removed pictures are queued for clean-up like product pictures.
+
+**Map picker**: taller map, a "Full view" button (map fills the screen, Back button at the top left, "Use this spot" at the bottom, Esc also goes back), a "my location" button on the map, tap or drag to place the pin.
+Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
+
+## Delivery Phase 6 — trader shipments and admin delivery management
+- **Trader**: "Your shipments" section on the Orders to fulfil page (own shipments only: items, distance, weight, delivery fee, buyer paid, sponsored by you / Stech Mart, pickup stop, courier, tracking, status). Courier cost and margin are never sent to traders.
+- **Admin → Delivery tab**: rates editor (distance bands, weight bands, extra charges, limits, quote validity; each save is a new version), promo campaigns (create, pause/resume, budget used), shipments table with status filter and paging, summary (buyers paid, sponsorship, courier cost, margin) and an edit dialog for status, courier, tracking and actual cost. Price fields stay locked.
+- Backend: `GET /api/admin/shipments/summary`; admin shipment list now includes seller and buyer names.
+- No database changes. Service worker cache bumped to v10.

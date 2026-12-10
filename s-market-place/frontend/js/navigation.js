@@ -15,10 +15,12 @@ const navStack = [];            // earlier screens, newest last: { page, scroll,
 let navRestoring = false;      // true while going back, so the trip itself is not recorded
 let openProductId = null;      // the product / shop currently shown (set by openProduct / openStore)
 let openStoreName = null;
+let openDealId = null;         // the Fast Finger deal currently shown
 
 function currentNavEntry() {
   const entry = { page: activePage, scroll: window.scrollY };
   if (activePage === "product" && openProductId !== null) { const id = openProductId; entry.restore = () => openProduct(id); }
+  if (activePage === "deal" && openDealId !== null) { const id = openDealId; entry.restore = () => openDeal(id); }
   if (activePage === "store" && openStoreName) { const name = openStoreName; entry.restore = () => openStore(name); }
   return entry;
 }
@@ -50,6 +52,7 @@ const HOME_TAB_PAGES = new Set(["home", "product", "store"]);
 const TRADER_LAYOUT_PAGES = new Set(["trader-dashboard", "trader-finance", "trader-management", "trader-notifications", "trader-products", "trader-orders", "trader-fulfilled", "store", "settings", "activity", "orders", "notifications", "liked", "following", "account"]);
 
 function tabFor(page) {
+  if (page === "deal") return "deals";
   if (ACCOUNT_TAB_PAGES.has(page)) return "account";
   if (HOME_TAB_PAGES.has(page)) return "home";
   return page;
@@ -89,6 +92,7 @@ function showPage(name, options = {}) {
   if (name === "trader-notifications") loadTraderNotificationsPage();
   if (name === "trader-products") loadOwnedProducts();
   if (name === "trader-orders" || name === "trader-fulfilled") loadTraderOrders();
+  if (name === "trader-orders" && typeof loadTraderShipments === "function") loadTraderShipments();
   if (name === "deals") renderDeals();
   if (name === "admin") renderAdmin();
   if (name === "activity") loadActivity();

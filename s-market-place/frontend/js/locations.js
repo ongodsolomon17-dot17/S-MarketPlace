@@ -68,7 +68,13 @@ async function pickLocation(options = {}) {
         <button type="button" class="outline-button" id="loc-gps">📍 Use my location</button>
         <ul id="loc-suggestions" class="loc-suggestions" hidden></ul>
       </div>
-      ${hasMap ? '<div id="loc-map" class="loc-map" aria-label="Map. Drag the pin to the exact spot."></div><p class="muted loc-hint">Drag the pin to the exact spot.</p>' : ""}
+      ${hasMap ? `<div class="loc-map-wrap" id="loc-map-wrap">
+        <div class="loc-full-bar"><button type="button" class="loc-back" id="loc-full-back" aria-label="Back to the form">← Back</button><strong>Pick the exact spot</strong></div>
+        <div id="loc-map" class="loc-map" aria-label="Map. Tap or drag the pin to the exact spot."></div>
+        <button type="button" class="loc-map-btn loc-full-btn" id="loc-full" aria-label="Open the map full screen">⛶ Full view</button>
+        <button type="button" class="loc-map-btn loc-locate-btn" id="loc-locate" aria-label="Go to my location">🎯</button>
+        <div class="loc-full-foot"><p id="loc-full-status" role="status"></p><button type="button" class="primary-button" id="loc-full-done">Use this spot</button></div>
+      </div><p class="muted loc-hint">Tap the map or drag the pin to the exact spot. Use “Full view” for a bigger map.</p>` : ""}
       <p class="loc-status" id="loc-status" role="status">${initial.latitude != null ? "Location set. You can still adjust it." : "Choose a suggestion, use GPS or move the pin so we know exactly where it is."}</p>
       ${options.withLabel ? field("label", "Name this address (Home, Office…)", 'maxlength="40"') : ""}
       ${options.withContact ? field("name", options.contactLabels?.name || "Full name", 'maxlength="120"') + field("phone", options.contactLabels?.phone || "Phone number", 'maxlength="30" inputmode="tel"') : ""}
@@ -84,7 +90,7 @@ async function pickLocation(options = {}) {
 
   const state = { latitude: initial.latitude ?? null, longitude: initial.longitude ?? null, place_id: initial.place_id || "", geo_source: initial.geo_source && initial.geo_source !== "none" ? initial.geo_source : "pin", country: initial.country || cfg.country || "ng" };
   const el = id => document.getElementById("loc-" + id);
-  const setStatus = text => { const s = el("status"); if (s) s.textContent = text; };
+  const setStatus = text => { const s = el("status"), f = el("full-status"); if (s) s.textContent = text; if (f) f.textContent = text; };
 
   const result = uiDialog(html, () => {
     const val = id => (el(id) ? el(id).value.trim() : "");
@@ -119,7 +125,8 @@ async function pickLocation(options = {}) {
       const start = startPoint();
       const g = new google.maps.Map(box, { center: start, zoom: state.latitude != null ? 17 : 11, disableDefaultUI: true, zoomControl: true, gestureHandling: "greedy" });
       const m = new google.maps.Marker({ map: g, position: start, draggable: true });
-      map = { moveTo: (lat, lng) => { m.setPosition({ lat, lng }); g.panTo({ lat, lng }); g.setZoom(17); } };
+      map = { moveTo: (lat, lng) => { m.setPosition({ lat, lng }); g.panTo({ lat, lng }); g.setZoom(17); },
+              resize: () => { const c = g.getCenter(); google.maps.event.trigger(g, "resize"); g.setCenter(c); } };
       m.addListener("dragend", () => { const p = m.getPosition(); onPin(p.lat(), p.lng()); });
       g.addListener("click", event => { m.setPosition(event.latLng); onPin(event.latLng.lat(), event.latLng.lng()); });
     }).catch(mapFailed);
@@ -130,7 +137,8 @@ async function pickLocation(options = {}) {
       const lf = window.L.map(box, { center: [start.lat, start.lng], zoom: state.latitude != null ? 17 : 11, zoomControl: true, attributionControl: true });
       window.L.tileLayer(cfg.tiles_url, { maxZoom: cfg.max_zoom || 18, attribution: cfg.attribution || "" }).addTo(lf);
       const m = window.L.marker([start.lat, start.lng], { draggable: true }).addTo(lf);
-      map = { moveTo: (lat, lng) => { m.setLatLng([lat, lng]); lf.setView([lat, lng], 17); } };
+      map = { moveTo: (lat, lng) => { m.setLatLng([lat, lng]); lf.setView([lat, lng], 17); },
+              resize: () => { lf.invalidateSize(); lf.panTo(m.getLatLng()); } };
       m.on("dragend", () => { const p = m.getLatLng(); onPin(p.lat, p.lng); });
       lf.on("click", event => { m.setLatLng(event.latlng); onPin(event.latlng.lat, event.latlng.lng); });
       setTimeout(() => lf.invalidateSize(), 250);          // the map sits inside a pop-up that has just opened
@@ -163,7 +171,7 @@ async function pickLocation(options = {}) {
   });
 
   // GPS
-  el("gps").addEventListener("click", () => {
+  const useGps = () => {
     if (!navigator.geolocation) { setStatus("This device cannot share its location. Search or type your address instead."); return; }
     setStatus("Waiting for your location… please allow access.");
     navigator.geolocation.getCurrentPosition(
@@ -174,7 +182,44 @@ async function pickLocation(options = {}) {
       },
       () => setStatus("We could not get your location. Allow location access in your browser, or search for your address."),
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
-  });
+  };
+  el("gps").addEventListener("click", useGps);
+  if (el("locate")) el("locate").addEventListener("click", useGps);
+
+  // Full view: the map takes the whole screen, with a Back button at the top left. It is moved to <body> while open, because
+  // the pop-up card has an animation that would otherwise trap "fixed" positioning inside the card.
+  const wrap = el("map-wrap");
+  if (wrap) {
+    const home = document.createComment("map"); let isFull = false;
+    const onKey = event => { if (event.key === "Escape") { event.stopImmediatePropagation(); event.preventDefault(); closeFull(); } };
+    const settle = () => { if (map) { map.resize(); setTimeout(map.resize, 220); } };
+    const openFull = () => {
+      if (isFull) return;
+      isFull = true;
+      wrap.before(home);
+      document.body.appendChild(wrap);
+      wrap.classList.add("is-full");
+      document.body.classList.add("loc-full-open");
+      document.addEventListener("keydown", onKey, true);
+      el("full-back").focus({ preventScroll: true });
+      settle();
+    };
+    function closeFull() {
+      if (!isFull) return;
+      isFull = false;
+      document.removeEventListener("keydown", onKey, true);
+      wrap.classList.remove("is-full");
+      document.body.classList.remove("loc-full-open");
+      if (home.parentNode) { home.replaceWith(wrap); }
+      settle();
+      el("full") && el("full").focus({ preventScroll: true });
+    }
+    el("full").addEventListener("click", openFull);
+    el("full-back").addEventListener("click", closeFull);
+    el("full-done").addEventListener("click", closeFull);
+    // if the pop-up is closed (Save / Cancel) while full view is somehow open, put everything away
+    result.finally(() => { if (isFull) { document.removeEventListener("keydown", onKey, true); document.body.classList.remove("loc-full-open"); } wrap.remove(); home.remove(); });
+  }
 
   return result;
 }

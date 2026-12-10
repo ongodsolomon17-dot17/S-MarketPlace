@@ -7,6 +7,7 @@ quote_groups() only calculates (nothing is saved). save_shipments() stores the r
 `dropoff` is {'name','phone','address','area','city','state','latitude','longitude'}."""
 import json
 
+import platform_settings
 from shipping import pricing, sponsorship
 from shipping.maps_common import valid_coordinates
 from shipping.planning import plan_route
@@ -27,11 +28,12 @@ def _pickup(con, trader_id):
 
 def quote_groups(con, groups, dropoff):
     shipments, reserved = [], {}
+    platform_on = platform_settings.platform_delivery_on(con)
     for trader_id in sorted(groups):
         group = groups[trader_id]
         mode = con.execute('SELECT delivery_mode FROM users WHERE id=%s', (trader_id,)).fetchone()['delivery_mode']
         base = {'trader_id': trader_id, 'items': group['items'], 'items_value_kobo': group['items_value_kobo']}
-        if mode == 'dynamic':
+        if platform_on and mode == 'dynamic' and group['lines']:      # deal-only baskets have no weight and keep today's behaviour (no fee)
             if not valid_coordinates(dropoff.get('latitude'), dropoff.get('longitude')):
                 raise DeliveryUnavailable('Choose your exact delivery location (search, GPS or the map pin) so we can price delivery.', 422)
             pickup = _pickup(con, trader_id)

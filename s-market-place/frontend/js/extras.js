@@ -122,7 +122,7 @@ window.openCheckout = async function () {
   let list = [];
   try { list = (await apiRequest("/api/account/addresses")).addresses; } catch (_) { /* optional */ }
   window.savedAddresses = list;
-  const fill = a => { [["ship-name", a.name], ["ship-phone", a.phone], ["ship-address", a.address], ["ship-city", a.city], ["ship-state", a.state]].forEach(([id, v]) => { document.getElementById(id).value = v; }); };
+  const fill = a => { [["ship-name", a.name], ["ship-phone", a.phone], ["ship-address", a.address], ["ship-city", a.city], ["ship-state", a.state]].forEach(([id, v]) => { document.getElementById(id).value = v; }); if (window.setCheckoutGeo) window.setCheckoutGeo(a); };
   box.innerHTML = (list.length ? `<label for="saved-address-pick">Saved addresses</label><select id="saved-address-pick"><option value="">Use a new address</option>${list.map(a => `<option value="${a.id}" ${a.is_default ? "selected" : ""}>${escapeHTML(a.label || a.address)}${a.is_default ? " (default)" : ""}</option>`).join("")}</select>` : "")
     + `<label class="check-row"><input type="checkbox" id="save-address-check"> Save this address for next time</label>`;
   const def = list.find(a => a.is_default);
@@ -241,7 +241,8 @@ async function loadDeliveryMode() {
     const info = await apiRequest("/api/trader/delivery-mode");
     const dynamic = info.mode === "dynamic";
     const warn = dynamic && info.products_missing_weight ? `<p class="form-error">${info.products_missing_weight} product(s) have no shipping weight. Buyers cannot order them until you add it.</p>` : "";
-    box.querySelector(".fold-body").innerHTML = `<p class="muted">${dynamic
+    const platformNote = info.platform_delivery_on ? "" : '<p class="muted"><strong>Stech Mart delivery is currently switched off.</strong> You deliver your own orders, and buyers pay the delivery fee you set on each product (credited to you).</p>';
+    box.querySelector(".fold-body").innerHTML = `${platformNote}<p class="muted">${dynamic
       ? "Dynamic: the delivery fee is worked out from distance and parcel weight at checkout."
       : "Flat: you set a delivery fee on each product (or free delivery)."}</p>${warn}
       <button type="button" class="outline-button" data-delivery-mode="${dynamic ? "flat" : "dynamic"}">${dynamic ? "Go back to flat fees" : "Switch to dynamic delivery"}</button>

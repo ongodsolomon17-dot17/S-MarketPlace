@@ -56,7 +56,7 @@ def is_still_used(con, public_id):
     needle = f'/{public_id}.'
     row = con.execute(
         """SELECT 1 FROM products WHERE strpos(image, %(n)s) > 0 OR strpos(extra_images::text, %(n)s) > 0
-           UNION ALL SELECT 1 FROM flash_deals WHERE strpos(image, %(n)s) > 0
+           UNION ALL SELECT 1 FROM flash_deals WHERE strpos(image, %(n)s) > 0 OR strpos(extra_images::text, %(n)s) > 0
            UNION ALL SELECT 1 FROM users WHERE strpos(profile_image, %(n)s) > 0 OR strpos(banner_image, %(n)s) > 0
            UNION ALL SELECT 1 FROM disputes WHERE strpos(photo1, %(n)s) > 0 OR strpos(photo2, %(n)s) > 0
            LIMIT 1""", {'n': needle}).fetchone()

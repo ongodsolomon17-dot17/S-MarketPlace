@@ -675,6 +675,27 @@ SCHEMA = [
         total_distance_m INTEGER, method VARCHAR(24) NOT NULL DEFAULT '',
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
     "CREATE INDEX IF NOT EXISTS ix_delivery_plans_order ON delivery_plans(order_id)",
+    # ---- Delivery Phase 5: a delivery quote the buyer must hold (single use, expires) before an order can be paid ----
+    """CREATE TABLE IF NOT EXISTS delivery_quotes (
+        id VARCHAR(48) PRIMARY KEY,
+        buyer_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        fingerprint CHAR(64) NOT NULL,
+        payload JSONB NOT NULL,
+        delivery_total_kobo BIGINT NOT NULL CHECK (delivery_total_kobo >= 0),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        order_id BIGINT REFERENCES orders(id) ON DELETE SET NULL)""",
+    "CREATE INDEX IF NOT EXISTS ix_delivery_quotes_buyer ON delivery_quotes(buyer_id, created_at DESC)",
+    # ---- small admin switches (key/value). Currently: whether Stech Mart handles collection and delivery itself ----
+    """CREATE TABLE IF NOT EXISTS platform_settings (
+        key VARCHAR(60) PRIMARY KEY,
+        value VARCHAR(200) NOT NULL,
+        updated_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    # ---- Fast Finger deals get a category and extra pictures, like normal products ----
+    "ALTER TABLE flash_deals ADD COLUMN IF NOT EXISTS category VARCHAR(40) NOT NULL DEFAULT 'General'",
+    "ALTER TABLE flash_deals ADD COLUMN IF NOT EXISTS extra_images JSONB NOT NULL DEFAULT '[]'::jsonb",
+    "CREATE INDEX IF NOT EXISTS idx_flash_deals_category ON flash_deals(category)",
 ]
 
 _schema_ready = False

@@ -16,8 +16,13 @@ import payment_service
 import stock_alerts
 from auth import require_login
 from database import db
-from helpers import (int_arg, iso, json_body)
+from helpers import (TOO_MANY_MESSAGE, int_arg, iso, json_body, too_many_requests)
+import platform_settings
 import subscription_service
+from shipping import cartquote, shipments as shipping_shipments
+from shipping.maps_common import valid_coordinates
+from shipping.money import naira_to_kobo
+from shipping.pricing import DeliveryUnavailable
 
 bp = Blueprint('orders', __name__)
 ORDER_REF = re.compile(config.ORDER_REF_PATTERN)
@@ -31,7 +36,7 @@ class CheckoutError(Exception):
         self.message, self.status = message, status
 
 
-def _order_dict(order, items):
+def _order_dict(order, items, deliveries=()):
     """An order row plus its items, shaped for the frontend."""
     data = dict(order)
     data['total'] = float(data['total'])
@@ -39,10 +44,99 @@ def _order_dict(order, items):
         data[key] = iso(data.get(key))
     data.pop('buyer_id', None)
     data['items'] = [{**dict(item), 'unit_price': float(item['unit_price']), 'delivery_fee': float(item.get('delivery_fee') or 0)} for item in items]
+    data['delivery'] = list(deliveries)
     return data
 
 
 # ----------------------------------------------------------------------------- checkout
+
+def _parse_cart(items):
+    """Merge duplicate lines. Returns (product_quantities, deal_quantities, offer_quantities); raises ValueError on a bad line."""
+    product_quantities, deal_quantities, offer_quantities = {}, {}, {}
+    for item in items:
+        quantity = int(item['quantity'])
+        if quantity < 1 or quantity > 1000:
+            raise ValueError
+        if item.get('offer_id') is not None:
+            offer_id = int(item['offer_id'])
+            offer_quantities[offer_id] = offer_quantities.get(offer_id, 0) + quantity
+        elif item.get('deal_id') is not None:
+            deal_id = int(item['deal_id'])
+            deal_quantities[deal_id] = deal_quantities.get(deal_id, 0) + quantity
+        else:
+            product_id = int(item['product_id'])
+            product_quantities[product_id] = product_quantities.get(product_id, 0) + quantity
+    return product_quantities, deal_quantities, offer_quantities
+
+
+def _dropoff(shipping):
+    """The buyer's delivery point as stored on shipments: contact + address + coordinates (when given and inside the delivery country)."""
+    out = {key: str(shipping.get(key, '')).strip() for key in ('name', 'phone', 'address', 'city', 'state', 'area', 'landmark')}
+    out['geo_source'] = str(shipping.get('geo_source', ''))[:12]
+    try:
+        lat, lng = shipping.get('latitude'), shipping.get('longitude')
+        if lat not in (None, '') and lng not in (None, '') and valid_coordinates(float(lat), float(lng)):
+            out['latitude'], out['longitude'] = round(float(lat), 6), round(float(lng), 6)
+        else:
+            out['latitude'] = out['longitude'] = None
+    except (TypeError, ValueError):
+        out['latitude'] = out['longitude'] = None
+    return out
+
+
+@bp.post('/api/checkout/quote')
+@require_login
+def checkout_quote():
+    """Price delivery for the cart BEFORE paying. Returns a quote id (single use, expires) and an itemised breakdown per seller."""
+    if too_many_requests('checkout_quote', 40, 600):
+        return jsonify(error=TOO_MANY_MESSAGE), 429
+    data = json_body()
+    items, shipping = data.get('items') or [], data.get('shipping') or {}
+    if not items or not isinstance(items, list) or len(items) > 100 or not isinstance(shipping, dict):
+        return jsonify(error='Your cart is empty.'), 400
+    try:
+        product_quantities, deal_quantities, offer_quantities = _parse_cart(items)
+    except (KeyError, TypeError, ValueError):
+        return jsonify(error='Your cart contains an invalid item or quantity.'), 400
+    dropoff = _dropoff(shipping)
+    try:
+        with db() as con:
+            offer_lines, offered = [], {}
+            for offer_id in sorted(offer_quantities):
+                offer = con.execute("SELECT id, product_id, amount, quantity, delivery_fee, (status='accepted' AND expires_at > NOW() AND order_id IS NULL) AS usable "
+                                    'FROM chat_offers WHERE id=%s AND buyer_id=%s', (offer_id, g.user['id'])).fetchone()
+                if not offer or not offer['usable'] or offer_quantities[offer_id] > offer['quantity']:
+                    raise CheckoutError('A negotiated price in your cart has expired or was already used.')
+                offer_lines.append((offer, offer_quantities[offer_id]))
+                offered[offer['product_id']] = offered.get(offer['product_id'], 0) + offer_quantities[offer_id]
+            product_rows, product_lines = {}, []
+            for product_id in sorted(set(product_quantities) | set(offered)):
+                row = con.execute('SELECT id,trader_id,name,price,stock,show_quantity,delivery_fee FROM products WHERE id=%s AND is_active', (product_id,)).fetchone()
+                if not row:
+                    raise CheckoutError('A product in your cart is no longer available.')
+                if row['trader_id'] == g.user['id']:
+                    raise CheckoutError(f"{row['name']} is from your own shop. Please remove it from your cart.")
+                product_rows[product_id] = row
+                if product_quantities.get(product_id):
+                    product_lines.append((row, product_quantities[product_id]))
+            deal_lines = []
+            for deal_id in sorted(deal_quantities):
+                row = con.execute('SELECT id,trader_id,title,price FROM flash_deals WHERE id=%s AND sold_at IS NULL AND ends_at > NOW()', (deal_id,)).fetchone()
+                if not row or row['trader_id'] == g.user['id']:
+                    raise CheckoutError('A Fast Finger deal in your cart has ended or sold out.')
+                deal_lines.append((row, deal_quantities[deal_id]))
+            shop_fee = cartquote.shop_flat_fees(product_quantities, product_rows, offer_lines)
+            groups = cartquote.groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, shop_fee)
+            quote = shipping_shipments.quote_groups(con, groups, dropoff)
+            fp = cartquote.fingerprint([sorted(product_quantities.items()), sorted(deal_quantities.items()), sorted(offer_quantities.items())], dropoff)
+            quote_id, expires = cartquote.create_quote(con, g.user['id'], fp, quote)
+            view = cartquote.buyer_view(con, quote)
+    except CheckoutError as error:
+        return jsonify(error=error.message), error.status
+    except DeliveryUnavailable as error:
+        return jsonify(error=str(error)), error.status
+    return jsonify(quote_id=quote_id, expires_at=iso(expires), **view)
+
 @bp.post('/api/checkout')
 @require_login
 def checkout():
@@ -72,20 +166,7 @@ def checkout():
     # --- validate the cart. Each line is a product ({product_id}) or a Fast Finger deal ({deal_id}).
     #     Duplicate lines of the same product/deal are merged.
     try:
-        product_quantities, deal_quantities, offer_quantities = {}, {}, {}
-        for item in items:
-            quantity = int(item['quantity'])
-            if quantity < 1 or quantity > 1000:
-                raise ValueError
-            if item.get('offer_id') is not None:                 # a price agreed in chat: the offer decides product, price and the most that can be bought
-                offer_id = int(item['offer_id'])
-                offer_quantities[offer_id] = offer_quantities.get(offer_id, 0) + quantity
-            elif item.get('deal_id') is not None:
-                deal_id = int(item['deal_id'])
-                deal_quantities[deal_id] = deal_quantities.get(deal_id, 0) + quantity
-            else:
-                product_id = int(item['product_id'])
-                product_quantities[product_id] = product_quantities.get(product_id, 0) + quantity
+        product_quantities, deal_quantities, offer_quantities = _parse_cart(items)
     except (KeyError, TypeError, ValueError):
         return jsonify(error='Your cart contains an invalid item or quantity.'), 400
 
@@ -147,16 +228,25 @@ def checkout():
 
             # Delivery: each shop charges its highest item fee once, however many of its items are bought.
             # The fee is kept on that shop's first line and is never part of the marketplace commission.
-            shop_fee = {}
-            for product_id in product_quantities:                     # plain lines use the product's own fee
-                row = product_rows[product_id]
-                shop_fee[row['trader_id']] = max(shop_fee.get(row['trader_id'], Decimal('0')), row['delivery_fee'])
-            for offer, _quantity in offer_lines:                       # an offer may carry its own delivery terms (free, or another fee)
-                row = product_rows[offer['product_id']]
-                fee = row['delivery_fee'] if offer['delivery_fee'] is None else offer['delivery_fee']
-                shop_fee[row['trader_id']] = max(shop_fee.get(row['trader_id'], Decimal('0')), fee)
+            shop_fee = cartquote.shop_flat_fees(product_quantities, product_rows, offer_lines)
+            # Delivery priced by the engine (dynamic-mode traders) or by the flat rule (everyone else): one shipment per trader.
+            dropoff = _dropoff(shipping)
+            groups = cartquote.groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, shop_fee)
+            dynamic_traders = ({r['id'] for r in con.execute("SELECT id FROM users WHERE id = ANY(%s) AND delivery_mode='dynamic'", (list(groups),)).fetchall()
+                                if groups[r['id']]['lines']} if platform_settings.platform_delivery_on(con) else set())
+            fp = cartquote.fingerprint([sorted(product_quantities.items()), sorted(deal_quantities.items()), sorted(offer_quantities.items())], dropoff)
+            quote_id = str(data.get('quote_id') or '')[:60]
+            if dynamic_traders and not quote_id:
+                raise CheckoutError('Please review your delivery price before paying.', 409)
+            if quote_id:
+                stored = cartquote.load_quote(con, quote_id, g.user['id'], fp)
+            fresh = shipping_shipments.quote_groups(con, groups, dropoff)        # the price is calculated again from live data
+            if quote_id and fresh['delivery_total_kobo'] != stored['delivery_total_kobo']:
+                raise CheckoutError('The delivery price changed. Please review the new price before paying.', 409)
+            for dynamic_id in dynamic_traders:
+                shop_fee.pop(dynamic_id, None)                  # their delivery is the platform's service: it is NOT the trader's income
             fee_to_charge = dict(shop_fee)
-            total += sum(shop_fee.values(), Decimal('0.00'))
+            total += sum(shop_fee.values(), Decimal('0.00')) + Decimal(sum(sh['buyer_fee_kobo'] for sh in fresh['shipments'] if sh['trader_id'] in dynamic_traders)) / 100
 
             hold_minutes = config.ORDER_HOLD_MINUTES
             if any(row['stock'] <= config.LOW_STOCK_LIMIT for row in product_rows.values()):
@@ -188,6 +278,11 @@ def checkout():
                 con.execute('UPDATE flash_deals SET quantity = quantity - %s, '
                             'sold_at = CASE WHEN quantity - %s <= 0 THEN COALESCE(sold_at, NOW()) ELSE sold_at END WHERE id=%s',
                             (quantity, quantity, row['id']))
+            shipping_shipments.save_shipments(con, order['id'], g.user['id'], fresh, quote_id or None)
+            if quote_id:
+                con.execute('UPDATE delivery_quotes SET order_id=%s WHERE id=%s AND order_id IS NULL', (order['id'], quote_id))
+    except DeliveryUnavailable as error:
+        return jsonify(error=str(error)), error.status
     except CheckoutError as error:
         return jsonify(error=error.message), error.status
     except psycopg.Error:
@@ -235,10 +330,18 @@ def my_orders():
                LEFT JOIN users u ON u.id = oi.trader_id
                LEFT JOIN trader_ratings r ON r.order_item_id = oi.id
                WHERE oi.order_id = ANY(%s) ORDER BY oi.id""", ([o['id'] for o in orders],)).fetchall()
-    by_order = defaultdict(list)
+        # what the buyer paid for delivery, per seller (no courier cost, no pickup address)
+        ships = con.execute("""SELECT s.order_id, s.status, s.pricing_mode, s.full_fee_kobo, s.buyer_fee_kobo, s.distance_m, s.courier_name, s.tracking_ref,
+                                      COALESCE(NULLIF(u.store_name, ''), u.username) AS shop
+                               FROM shipments s JOIN users u ON u.id = s.trader_id WHERE s.order_id = ANY(%s) ORDER BY s.id""", ([o['id'] for o in orders],)).fetchall()
+    by_order, deliveries = defaultdict(list), defaultdict(list)
     for item in items:
         by_order[item['order_id']].append(item)
-    return jsonify([_order_dict(order, by_order[order['id']]) for order in orders])
+    for sh in ships:
+        deliveries[sh['order_id']].append({'shop': sh['shop'], 'status': sh['status'], 'mode': sh['pricing_mode'], 'delivery_fee': sh['full_fee_kobo'] / 100,
+                                           'you_paid': sh['buyer_fee_kobo'] / 100, 'distance_km': round(sh['distance_m'] / 1000, 1),
+                                           'courier_name': sh['courier_name'], 'tracking_ref': sh['tracking_ref']})
+    return jsonify([_order_dict(order, by_order[order['id']], deliveries[order['id']]) for order in orders])
 
 
 # ----------------------------------------------------------------------------- payment confirmation
