@@ -564,3 +564,5 @@ body.trader-layout .trader-profile-copy .trader-name-row { order: 1; display: fl
 body.trader-layout .trader-name-row h1 { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.trader-layout .trader-name-row .verified-badge { flex: none; margin: 0 0 0 3px; vertical-align: baseline; }
 body.trader-layout .trader-card-copy h4 { display: block; }
+/* Settings fold toggle: icon only */
+.fold-toggle { min-width: 36px; justify-content: center; padding: 0 10px; font-size: 16px; }

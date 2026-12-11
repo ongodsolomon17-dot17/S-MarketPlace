@@ -458,3 +458,8 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 - Product / Fast Finger / seller previews: the description shows 2 lines with a small ▾ / ▴ arrow to unfold and fold it (arrow only appears when the text is longer).
 - Security review done (see DELIVERY-SETUP.md): auth on every delivery route, map key leak test for all providers, parameterised SQL.
 - New: `DELIVERY-SETUP.md` (env vars, go-live checklist); delivery variables added to `render.yaml`. Cache bumped to v11.
+
+## v9.5 — small UI changes
+- Settings sections: the "Enlarge" / "Fold back" words are gone, only the ▾ / ▴ icon remains (the words show as a tooltip and for screen readers).
+- Notifications: "Mark all as read" now sits at the top of the list on the main notifications page. Cache bumped to v12.
+- Description arrow renamed internally (desc-toggle) so it cannot clash with the Settings toggle styling.

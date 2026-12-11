@@ -343,7 +343,7 @@ function closeProduct() {
 /* A description shown in 2 lines, with a small arrow to unfold the rest and fold it back. The arrow only appears when the text is longer than 2 lines. */
 function foldableDescription(text) {
   return `<div class="fold-desc"><p class="detail-description is-folded">${escapeHTML(text)}</p>
-    <button type="button" class="fold-toggle" data-fold-toggle aria-expanded="false" aria-label="Show full description" title="Show full description" hidden>▾</button></div>`;
+    <button type="button" class="desc-toggle" data-fold-toggle aria-expanded="false" aria-label="Show full description" title="Show full description" hidden>▾</button></div>`;
 }
 function refreshFoldToggles(root = document) {
   root.querySelectorAll(".fold-desc").forEach(box => {

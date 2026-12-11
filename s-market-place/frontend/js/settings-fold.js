@@ -1,7 +1,7 @@
 "use strict";
 /* ============================================================================
    settings-fold.js — every section on the Settings screen gets an
-   "Enlarge" / "Fold back" toggle. Sections start folded so the screen is tidy.
+   arrow-icon toggle (Enlarge / Fold back, shown as a tooltip and to screen readers). Sections start folded so the screen is tidy.
    Nothing is renamed: this only adds a button to each section's heading and
    toggles the class "is-folded". Works whenever renderSettings() redraws.
    ============================================================================ */
@@ -12,7 +12,8 @@
   function setFolded(section, button, folded) {
     section.classList.toggle("is-folded", folded);
     button.setAttribute("aria-expanded", String(!folded));
-    button.querySelector("[data-fold-label]").textContent = folded ? "Enlarge" : "Fold back";
+    button.setAttribute("aria-label", folded ? "Enlarge section" : "Fold section back");
+    button.title = folded ? "Enlarge" : "Fold back";
     button.querySelector("[data-fold-arrow]").textContent = folded ? "▾" : "▴";
   }
 
@@ -28,7 +29,7 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = "fold-toggle";
-      button.innerHTML = '<span data-fold-label></span> <span data-fold-arrow aria-hidden="true"></span>';
+      button.innerHTML = '<span data-fold-arrow aria-hidden="true"></span>';
       head.appendChild(button);
       setFolded(section, button, true);
       button.addEventListener("click", () => setFolded(section, button, !section.classList.contains("is-folded")));

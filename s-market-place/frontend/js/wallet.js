@@ -251,7 +251,7 @@ async function loadNotifications(target, limit = 5) {
         <small>${escapeHTML(formatDate(note.created_at))}</small>
       </article>`).join("");
     const holder = target.querySelector("[data-notification-list]") || target;
-    holder.innerHTML = list + (unread ? '<button class="text-button" type="button" data-mark-notifications-read>Mark all as read</button>' : "");
+    holder.innerHTML = (unread ? '<button class="text-button" type="button" data-mark-notifications-read>Mark all as read</button>' : "") + list;
   } catch (error) {
     target.hidden = true;
   }

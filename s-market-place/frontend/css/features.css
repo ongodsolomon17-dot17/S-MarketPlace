@@ -360,6 +360,6 @@ body.loc-full-open { overflow: hidden; }
 .fold-desc { position: relative; margin: 6px 0 18px; }
 .fold-desc .detail-description { margin: 0; }
 .detail-description.is-folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.fold-toggle { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 22px; margin-top: 4px; padding: 0; line-height: 1;
+.desc-toggle { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 22px; margin-top: 4px; padding: 0; line-height: 1;
   border: 1px solid rgba(216,183,122,.5); border-radius: 99px; background: transparent; color: inherit; cursor: pointer; font-size: 14px; }
-.fold-toggle[hidden] { display: none; }
+.desc-toggle[hidden] { display: none; }
