@@ -651,6 +651,7 @@ async function openProductEditor(product = null) {
     byId("pe-width").value = product.ship_width_cm ?? "";
     byId("pe-height").value = product.ship_height_cm ?? "";
     byId("pe-description").value = product.description || "";
+    byId("pe-hashtags").value = (product.hashtags || []).map(tag => "#" + tag).join(" ");
     if (product.original_price) {
       byId("pe-slash-toggle").checked = true;
       byId("pe-original").value = product.original_price;
@@ -704,7 +705,8 @@ async function saveProduct(event) {
     ship_length_cm: byId("pe-length").value.trim() || null,
     ship_width_cm: byId("pe-width").value.trim() || null,
     ship_height_cm: byId("pe-height").value.trim() || null,
-    description: byId("pe-description").value.trim()
+    description: byId("pe-description").value.trim(),
+    hashtags: byId("pe-hashtags").value.trim()
   };
 
   saveButton.disabled = true;

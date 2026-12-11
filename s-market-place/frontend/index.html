@@ -106,7 +106,7 @@
         <div class="search-panel">
           <label for="market-search">Search products, categories or traders</label>
           <div class="search-row">
-            <input id="market-search" type="search" placeholder="Try “red dress”, a category or a shop name">
+            <input id="market-search" type="search" placeholder="Try “red dress”, “cosmetic shops near me” or #skincare">
             <button class="primary-button" id="search-button" type="button">Search</button>
           </div>
         </div>
@@ -129,6 +129,7 @@
             <button class="outline-button" id="refresh-feed-button" type="button">↻ Refresh</button>
           </div>
         </div>
+        <div id="search-shops" aria-live="polite"></div>
         <div class="product-grid" id="market-products"><p class="muted">Finding products…</p></div>
         <div class="load-more-wrap"><button class="outline-button" id="load-more-button" type="button" hidden>Load more</button></div>
 
@@ -753,6 +754,7 @@
             <input id="pe-delivery-fee" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="e.g. 2500">
           </div>
         </div>
+        <p class="muted" id="pe-delivery-note">On dynamic delivery (Stech Mart delivers), buyers of "Delivery fee" items pay a price worked out from their location; this amount is used only when you deliver yourself. "Free delivery" items cost the buyer nothing and you cover their share of the shipping.</p>
 
         <fieldset class="ship-profile" id="pe-ship-profile">
           <legend>Shipping size <small class="muted">(used when you switch on dynamic delivery)</small></legend>
@@ -792,6 +794,8 @@
 
         <label for="pe-description">Description</label>
         <textarea id="pe-description" rows="4" maxlength="1000"></textarea>
+        <label for="pe-hashtags">Hashtags <small class="muted">(up to 8, help shoppers find it)</small></label>
+        <input id="pe-hashtags" type="text" maxlength="240" placeholder="#cosmetics #skincare #portharcourt" autocomplete="off">
 
         <p class="paused-note" id="pe-paused-note" hidden>⏸ This product is paused: shoppers can't see or buy it. Tap “Resume product” to show it again.</p>
         <div class="modal-actions">

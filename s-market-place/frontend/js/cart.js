@@ -89,7 +89,7 @@ async function getCartSummary() {
     if (quantity > 0) {
       const lineTotal = Number(product.price) * quantity;
       subtotal += lineTotal;
-      items.push({ ...product, key, kind: "product", quantity, line_total: lineTotal, shop: product.trader_id, fee: Number(product.delivery_fee || 0) });
+      items.push({ ...product, key, kind: "product", quantity, line_total: lineTotal, shop: product.trader_id, fee: Number(product.delivery_fee || 0), dyn: Boolean(product.dynamic_delivery) });
     }
   }
 
@@ -146,10 +146,16 @@ async function getCartSummary() {
   }
   if (changed) saveGuestCart(cart);
   // Delivery: the highest fee among a shop's items, charged once per shop (same rule as the server).
-  const shopFee = {};
-  for (const item of items) if (item.shop && item.fee > 0) shopFee[item.shop] = Math.max(shopFee[item.shop] || 0, item.fee);
+  // Shops on Stech Mart's dynamic delivery: paid items are priced at checkout from the buyer's location, so no flat fee is added here.
+  const shopFee = {}, shopDynamic = {};
+  for (const item of items) {
+    if (!item.shop || !(item.fee > 0)) continue;
+    if (item.dyn) { shopDynamic[item.shop] = true; continue; }
+    shopFee[item.shop] = Math.max(shopFee[item.shop] || 0, item.fee);
+  }
   const delivery = Object.values(shopFee).reduce((a, b) => a + b, 0);
-  return { items, count: items.reduce((total, item) => total + item.quantity, 0), subtotal, delivery, total: subtotal + delivery, endedDeals, endedOffers, shopFee };
+  return { items, count: items.reduce((total, item) => total + item.quantity, 0), subtotal, delivery, total: subtotal + delivery, endedDeals, endedOffers, shopFee, shopDynamic,
+           pendingDelivery: Object.keys(shopDynamic).length > 0 };
 }
 
 /** Update the little number on the cart icon in the header. */
@@ -254,7 +260,7 @@ async function renderCart() {
           : '<div class="cart-thumb">✦</div>'}
         <div class="cart-item-copy">
           <h3>${escapeHTML(item.name)}</h3>
-          <p>${formatPrice(item.price)} each · ${escapeHTML(item.store_name || "Trader")}${item.kind !== "deal" ? (item.fee > 0 ? " · Delivery " + formatPrice(item.fee) : " · Free delivery") : ""}</p>
+          <p>${formatPrice(item.price)} each · ${escapeHTML(item.store_name || "Trader")}${item.kind !== "deal" ? (item.fee > 0 ? (item.dyn ? " · Paid delivery" : " · Delivery " + formatPrice(item.fee)) : " · Free delivery") : ""}</p>
           ${item.kind === "offer" ? `<span class="cart-deal-tag">💬 Agreed price · valid until ${escapeHTML(formatDate(item.ends_at))} · up to ${item.max_quantity}</span>` : ""}
           ${item.kind === "deal" ? `<span class="cart-deal-tag">⚡ Fast Finger deal · ends ${escapeHTML(formatDate(item.ends_at))}</span>` : ""}
           <div class="cart-actions">
@@ -278,12 +284,12 @@ async function renderCart() {
     const rows = [...groups.entries()].map(([id, list]) => {
       const name = id === "deals" ? "⚡ Fast Finger deals" : shopNames[id] || list[0].store_name || "Trader";
       const fee = id === "deals" || !cart.shopFee ? 0 : cart.shopFee[id] || 0;
-      const head = id === "deals" ? "" : `<p class="cart-group-head"><strong>${escapeHTML(name)}</strong><span>${fee > 0 ? "Delivery " + formatPrice(fee) : "Free delivery"}</span></p>`;
+      const head = id === "deals" ? "" : `<p class="cart-group-head"><strong>${escapeHTML(name)}</strong><span>${cart.shopDynamic && cart.shopDynamic[id] ? "Delivery priced at checkout" : fee > 0 ? "Delivery " + formatPrice(fee) : "Free delivery"}</span></p>`;
       return `<section class="cart-group">${head || `<p class="cart-group-head"><strong>${name}</strong></p>`}${list.map(rowHTML).join("")}</section>`;
     }).join("");
     target.innerHTML = `<div class="cart-list">${rows}</div>
       <div class="cart-summary"><span>Subtotal <strong>${formatPrice(cart.subtotal)}</strong>
-          <small class="cart-delivery-line">Delivery <strong>${cart.delivery > 0 ? formatPrice(cart.delivery) : "Free"}</strong> · Total <strong>${formatPrice(cart.total)}</strong></small></span>
+          <small class="cart-delivery-line">Delivery <strong>${cart.pendingDelivery ? (cart.delivery > 0 ? formatPrice(cart.delivery) + " + at checkout" : "At checkout") : cart.delivery > 0 ? formatPrice(cart.delivery) : "Free"}</strong> · Total <strong>${formatPrice(cart.total)}</strong></small></span>
         <button class="primary-button" id="checkout-button" type="button">Proceed to checkout</button></div>
       <p class="muted">You can shop as a guest. A buyer account is required only when you proceed to checkout. Payment is handled securely by Paystack.</p>`;
   } catch (error) {

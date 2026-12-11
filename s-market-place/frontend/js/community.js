@@ -117,6 +117,7 @@ function storeProfileHTML(shop) {
       </div>
       ${shop.bio ? `<p class="store-tagline">${escapeHTML(shop.bio)}</p>` : ""}
       ${shop.store_description || !shop.bio ? `<p class="store-bio">${escapeHTML(shop.store_description || "Explore the products listed by this trader.")}</p>` : ""}
+      ${hashtagChipsHTML(shop.hashtags)}
       <div class="store-stats">
         <div><strong>${shop.products}</strong><span>Products</span></div>
         <div><strong id="shop-followers">${shop.followers}</strong><span>Followers</span></div>

@@ -4,6 +4,7 @@ import re
 import hashlib
 import secrets
 import payment_service
+from hashtags import SHOP_TAG_LIMIT, clean_hashtags
 import subscription_service
 import cloudinary.uploader
 import psycopg
@@ -569,6 +570,11 @@ def edit_profile():
         fields['bio'] = ' '.join(fields['bio'].split())           # one tidy line (typed line breaks become spaces)
         if len(fields['bio']) > BIO_MAX:
             return jsonify(error=f'Your bio can be {BIO_MAX} characters at most.'), 400
+    if user['role'] == 'trader' and 'shop_hashtags' in data:
+        tags, tag_error = clean_hashtags(data['shop_hashtags'], SHOP_TAG_LIMIT)
+        if tag_error:
+            return jsonify(error=tag_error), 400
+        fields['shop_hashtags'] = tags
     new_email = fields.pop('email', None)
     if new_email is not None and new_email == str(user['email']).lower():
         new_email = None                                       # unchanged: nothing to confirm

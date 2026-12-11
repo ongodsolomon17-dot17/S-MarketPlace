@@ -30,6 +30,8 @@ def parse_money(raw):
     return amount.quantize(Decimal('0.01'))
 
 
+from hashtags import PRODUCT_TAG_LIMIT, clean_hashtags
+
 MAX_EXTRA_IMAGES = 4                      # besides the main picture, so 5 per product
 
 
@@ -56,6 +58,10 @@ def clean_product_fields(data, partial):
         fields['image'] = str(data.get('image', '')).strip()
         if fields['image'] and (not fields['image'].startswith('https://') or len(fields['image']) > 500):
             return None, 'The image must be an https:// link or an uploaded file.'
+    if 'hashtags' in data or not partial:
+        fields['hashtags'], tag_error = clean_hashtags(data.get('hashtags'), PRODUCT_TAG_LIMIT)
+        if tag_error:
+            return None, tag_error
     if 'extra_images' in data or not partial:
         extras = data.get('extra_images') or []
         if not isinstance(extras, list) or not all(isinstance(url, str) for url in extras):
@@ -199,8 +205,8 @@ def create_product():
                            (g.user['id'], fields['name'])).fetchone()
         row = con.execute(
             'INSERT INTO products(trader_id,name,price,original_price,category,description,image,stock,show_quantity,extra_images,delivery_fee,'
-            'ship_weight_kg,ship_length_cm,ship_width_cm,ship_height_cm,units_per_package) '
-            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *',
+            'ship_weight_kg,ship_length_cm,ship_width_cm,ship_height_cm,units_per_package,hashtags) '
+            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *',
             (
                 g.user['id'],
                 fields['name'],
@@ -213,7 +219,8 @@ def create_product():
                 fields['show_quantity'],
                 fields['extra_images'],
                 fields['delivery_fee'],
-                fields['ship_weight_kg'], fields['ship_length_cm'], fields['ship_width_cm'], fields['ship_height_cm'], fields['units_per_package']
+                fields['ship_weight_kg'], fields['ship_length_cm'], fields['ship_width_cm'], fields['ship_height_cm'], fields['units_per_package'],
+                fields['hashtags']
             )
         ).fetchone()
 
@@ -231,7 +238,7 @@ def update_product(product_id):
     """Edit one of the trader's own products (price, stock, name, description, image or category)."""
     data = json_body()
     editable = ('name', 'price', 'original_price', 'category', 'description', 'image', 'extra_images', 'stock', 'show_quantity', 'delivery_fee',
-                'ship_weight_kg', 'ship_length_cm', 'ship_width_cm', 'ship_height_cm', 'units_per_package')
+                'ship_weight_kg', 'ship_length_cm', 'ship_width_cm', 'ship_height_cm', 'units_per_package', 'hashtags')
     data = {key: data[key] for key in editable if key in data}
     if not data:
         return jsonify(error='No product changes were provided.'), 400

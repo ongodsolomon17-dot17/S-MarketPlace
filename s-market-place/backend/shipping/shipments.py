@@ -39,13 +39,27 @@ def quote_groups(con, groups, dropoff):
             pickup = _pickup(con, trader_id)
             q = pricing.quote_shipment(con, trader_id, group['lines'], (pickup['latitude'], pickup['longitude']),
                                        (float(dropoff['latitude']), float(dropoff['longitude'])))
-            spons = sponsorship.compute(con, trader_id, q['fee_kobo'], group['items_value_kobo'], reserved)
+            # Items the seller marked "free delivery" ship in the same parcel but the buyer is never charged for them:
+            # the buyer's fee is what the PAID items alone would cost, and the seller covers the extra the free items add.
+            paid_lines = [l for l in group['lines'] if getattr(l, 'paid_delivery', True)]
+            free_extra = 0
+            fee_for_buyer = q['fee_kobo']
+            if len(paid_lines) != len(group['lines']):
+                fee_for_buyer = 0
+                if paid_lines:
+                    pq = pricing.quote_shipment(con, trader_id, paid_lines, (pickup['latitude'], pickup['longitude']),
+                                                (float(dropoff['latitude']), float(dropoff['longitude'])))
+                    fee_for_buyer = min(pq['fee_kobo'], q['fee_kobo'])
+                free_extra = q['fee_kobo'] - fee_for_buyer
+            spons = sponsorship.compute(con, trader_id, fee_for_buyer, group['items_value_kobo'], reserved)
+            spons['trader_kobo'] += free_extra
             shipments.append({**base, 'pricing_mode': 'dynamic', 'engine': q['engine'], 'pickup': pickup, 'dropoff': dropoff,
                               'packages': q['packages'], 'actual_g': q['actual_g'], 'volumetric_g': q['volumetric_g'], 'chargeable_g': q['chargeable_g'],
                               'distance_m': q['distance_m'], 'distance_method': q['distance_method'], 'rates_id': q['rates_id'],
                               'full_fee_kobo': q['fee_kobo'], 'sponsor_trader_kobo': spons['trader_kobo'],
                               'sponsor_platform_kobo': spons['platform_kobo'], 'buyer_fee_kobo': spons['buyer_kobo'],
-                              'promo_id': spons['promo_id'], 'promo_name': spons['promo_name'], 'breakdown': q['breakdown']})
+                              'promo_id': spons['promo_id'], 'promo_name': spons['promo_name'], 'breakdown': q['breakdown'],
+                              'free_items_kobo': free_extra})
         else:
             fee = int(group.get('flat_fee_kobo') or 0)
             shipments.append({**base, 'pricing_mode': 'flat', 'engine': 'flat', 'pickup': {}, 'dropoff': dropoff, 'packages': [], 'actual_g': 0,

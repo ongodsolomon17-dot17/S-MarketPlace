@@ -563,6 +563,11 @@ SCHEMA = [
         action VARCHAR(60) NOT NULL, target VARCHAR(80) NOT NULL DEFAULT '', details JSONB NOT NULL DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
     "CREATE INDEX IF NOT EXISTS idx_delivery_audit_created ON delivery_audit_log(created_at DESC)",
+    # ---- smart discovery: hashtags
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS hashtags TEXT[] NOT NULL DEFAULT '{}'",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS shop_hashtags TEXT[] NOT NULL DEFAULT '{}'",
+    "CREATE INDEX IF NOT EXISTS idx_products_hashtags ON products USING GIN (hashtags)",
+    "CREATE INDEX IF NOT EXISTS idx_pickup_city_state ON trader_pickup_addresses (lower(state), lower(city))",
     # ---- delivery system, phase 3: shipping profiles, delivery mode, admin-set rates, route cache
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS ship_weight_kg NUMERIC(8,3) CHECK (ship_weight_kg IS NULL OR (ship_weight_kg > 0 AND ship_weight_kg <= 1000))",
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS ship_length_cm NUMERIC(6,1) CHECK (ship_length_cm IS NULL OR (ship_length_cm >= 1 AND ship_length_cm <= 300))",

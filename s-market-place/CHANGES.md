@@ -463,3 +463,14 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 - Settings sections: the "Enlarge" / "Fold back" words are gone, only the ▾ / ▴ icon remains (the words show as a tooltip and for screen readers).
 - Notifications: "Mark all as read" now sits at the top of the list on the main notifications page. Cache bumped to v12.
 - Description arrow renamed internally (desc-toggle) so it cannot clash with the Settings toggle styling.
+
+## v9.6 — free vs paid delivery under dynamic delivery
+- Under dynamic delivery, only items the seller marked "Delivery fee" are charged to the buyer, priced from the buyer's location, weight and size. "Free delivery" items cost the buyer nothing: they ship in the same parcel and the seller covers the extra shipping they add (like a sponsorship). A cart of only free items has a ₦0 delivery fee.
+- Product cards, product page and cart now say "Paid delivery" (price worked out at checkout) instead of the old flat figure when the seller is on dynamic delivery; the cart no longer adds the flat fee for those items.
+- Products carry `dynamic_delivery` for shoppers. The product editor explains that the fee amount is only used when the seller delivers themselves. Cache v13.
+
+## Smart Discovery — Phase 1: geographic smart search + hashtags
+- **Smart search** (`POST /api/search`, `backend/smart_search.py`): the search bar now understands what and where. "Cosmetic shops in my area", "ankara in Lagos", "#skincare" and plain product words all use the same box. Shops are grouped into NEAREST AREA, OTHER NEARBY AREAS, CITY, STATE and OTHER STATES (each sorted by distance, empty sections hidden, unrelated shops never shown). Products below are ranked by relevance plus how close their shop is.
+- Real data only: shop locations come from each trader's registered pickup address (area, city, state, coordinates); the shopper's position comes from their saved address or GPS (shared with one tap, kept in memory, sent in the request body, never stored or put in a URL). A place named in a query ("in Lagos") is used only if a registered shop is really there. Without a location the shopper still sees matches and a "Use my location" button. Shop coordinates and addresses are never sent to shoppers.
+- **Hashtags**: product editor field (up to 8) and shop profile field (up to 10). They are cleaned (lowercase, letters/digits, 2–30 chars), de-duplicated, spam words dropped, and searchable; the normal product search finds them too. Tap a hashtag on a product or shop page to search it.
+- Database (additive): `products.hashtags`, `users.shop_hashtags`, indexes. Cache v14.

@@ -304,7 +304,9 @@ function renderSettings() {
         <label for="edit-bio">Bio <small class="muted" id="edit-bio-count">${(user.bio || "").length}/120</small></label>
         <textarea id="edit-bio" name="bio" rows="2" maxlength="120" placeholder="A short line about you or your shop">${escapeHTML(user.bio || "")}</textarea>
         <label for="edit-store-description">Shop description</label>
-        <textarea id="edit-store-description" name="store_description" rows="3">${escapeHTML(user.store_description || "")}</textarea>` : ""}
+        <textarea id="edit-store-description" name="store_description" rows="3">${escapeHTML(user.store_description || "")}</textarea>
+        <label for="edit-shop-hashtags">Shop hashtags <small class="muted">(up to 10, help shoppers find your shop)</small></label>
+        <input id="edit-shop-hashtags" name="shop_hashtags" maxlength="320" placeholder="#cosmetics #skincare #portharcourt" autocomplete="off" value="${escapeHTML((user.shop_hashtags || []).map(tag => "#" + tag).join(" "))}">` : ""}
       <label for="profile-picture-file">Profile picture</label>
       <input id="profile-picture-file" type="file" accept="image/png,image/jpeg,image/webp">
       <button class="primary-button" type="submit">Save profile changes</button>

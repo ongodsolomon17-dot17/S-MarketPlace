@@ -19,7 +19,7 @@ Vercel needs no new variables. Keep the browser map key out of the Render secret
 ## 2. Go-live checklist (in this order)
 1. Deploy the backend. The database upgrades itself at start-up (all changes are additive).
 2. Admin, Delivery tab: save the **delivery rates** (distance bands, weight bands, minimum fee, limits). With no rates saved, dynamic delivery is refused.
-3. Sellers who want dynamic delivery: Settings, set the pickup address (pin on the map), set product weights/sizes, choose "dynamic" delivery. Sellers who do nothing keep flat fees.
+3. Sellers who want dynamic delivery: Settings, set the pickup address (pin on the map), set product weights/sizes, choose "dynamic" delivery. On each product, "Delivery fee" = buyer pays a distance-and-weight price; "Free delivery" = free to the buyer and the seller covers its share. Sellers who do nothing keep flat fees.
 4. Place a test order as a buyer with Paystack **test** keys. Check: the quote, the order total, the shipment on the seller's Orders page, and the shipment in Admin, Delivery.
 5. Only then switch **Stech Mart delivery ON** in the admin Delivery tab. It defaults to OFF (sellers deliver and are credited the fee).
 6. Switch Paystack to live keys when ready.

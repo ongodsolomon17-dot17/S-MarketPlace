@@ -40,20 +40,21 @@ def groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, 
     def group(trader_id):
         return groups.setdefault(trader_id, {'lines': [], 'items': [], 'items_value_kobo': 0, 'flat_fee_kobo': naira_to_kobo(shop_fee.get(trader_id, 0))})
 
-    def add_product(row, quantity, price):
+    def add_product(row, quantity, price, paid=True):
         prof = profiles[row['id']]
         dims = (prof['ship_length_cm'], prof['ship_width_cm'], prof['ship_height_cm'])
         entry = group(row['trader_id'])
         entry['lines'].append(ShipLine(row['id'], row['name'], quantity, prof['ship_weight_kg'], dims if all(d is not None for d in dims) else None,
-                                       prof['units_per_package'] or 1))
+                                       prof['units_per_package'] or 1, paid))
         entry['items'].append({'product_id': row['id'], 'name': row['name'], 'quantity': quantity, 'unit_price_kobo': naira_to_kobo(price)})
         entry['items_value_kobo'] += naira_to_kobo(price) * quantity
 
     for row, quantity in product_lines:
-        add_product(row, quantity, row['price'])
+        add_product(row, quantity, row['price'], row['delivery_fee'] > 0)
     for offer, quantity in offer_lines:
         row = product_rows[offer['product_id']]
-        add_product(row, quantity, min(offer['amount'], row['price']))
+        offer_fee = row['delivery_fee'] if offer['delivery_fee'] is None else offer['delivery_fee']
+        add_product(row, quantity, min(offer['amount'], row['price']), offer_fee > 0)
     for row, quantity in deal_lines:                      # deals have no shipping profile: listed, never priced (as before)
         entry = group(row['trader_id'])
         entry['items'].append({'deal_id': row['id'], 'name': row['title'], 'quantity': quantity, 'unit_price_kobo': naira_to_kobo(row['price'])})
@@ -101,7 +102,8 @@ def buyer_view(con, quote):
         shipments.append({'trader_id': s['trader_id'], 'shop': shops.get(s['trader_id'], 'Seller'), 'mode': s['pricing_mode'],
                           'items': [{'name': i['name'], 'quantity': i['quantity']} for i in s['items']],
                           'distance_km': round(s['distance_m'] / 1000, 1), 'weight_kg': s['chargeable_g'] / 1000,
-                          'delivery_fee': naira(s['full_fee_kobo']), 'discount': naira(s['sponsor_trader_kobo'] + s['sponsor_platform_kobo']),
+                          'delivery_fee': naira(s['full_fee_kobo'] - s.get('free_items_kobo', 0)),
+                          'discount': naira(s['sponsor_trader_kobo'] + s['sponsor_platform_kobo'] - s.get('free_items_kobo', 0)),
                           'you_pay': naira(s['buyer_fee_kobo']),
                           'breakdown': [{'label': b['label'], 'amount': naira(b['kobo'])} for b in s['breakdown']]})
     return {'shipments': shipments, 'delivery_total': naira(quote['delivery_total_kobo']), 'full_fee_total': naira(quote['full_fee_total_kobo']),

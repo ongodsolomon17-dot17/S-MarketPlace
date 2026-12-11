@@ -24,6 +24,7 @@ class ShipLine:
     weight_kg: Decimal | None
     dims_cm: tuple | None          # (length, width, height) as Decimals, or None
     units_per_package: int = 1
+    paid_delivery: bool = True     # False = the seller offers free delivery on this item (the seller covers its share of the fee)
 
 
 def grams(kg):

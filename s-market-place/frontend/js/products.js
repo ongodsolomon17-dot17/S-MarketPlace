@@ -33,7 +33,7 @@ function productCardHTML(product) {
         <p class="product-description" data-open-product="${product.id}">${escapeHTML(product.description || "Tap to see the details.")}</p>
         <div class="product-bottom">
           ${priceHTML(product)}
-          <small class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? "🚚 " + formatPrice(product.delivery_fee) : "🚚 Free delivery"}</small>
+          <small class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? (product.dynamic_delivery ? "🚚 Paid delivery" : "🚚 " + formatPrice(product.delivery_fee)) : "🚚 Free delivery"}</small>
           <button class="small-add" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : "Sold out"}</button>
         </div>
         <div class="product-social">${likeButtonHTML(product)}${shareButtonHTML(product)}</div>
@@ -94,6 +94,60 @@ function updateHomeHeading() {
  * Load the grid on the home screen. Pass `true` to add the next page below what is
  * already shown ("Load more"); otherwise the grid starts again from the top.
  */
+let searchGeo = null;   // the shopper's GPS point for this visit only: kept in memory, never saved or put in a URL
+
+/** Hashtag chips (tap one to search it). */
+function hashtagChipsHTML(tags) {
+  const list = (tags || []).filter(Boolean);
+  return list.length ? `<p class="hashtag-row">${list.map(tag => `<button type="button" class="hashtag-chip" data-hashtag="${escapeHTML(tag)}">#${escapeHTML(tag)}</button>`).join("")}</p>` : "";
+}
+
+/** Shops that match a search, in geographic sections: nearest area, nearby areas, city, state, other states. */
+function renderSearchShops(data) {
+  const box = document.getElementById("search-shops");
+  if (!box) return;
+  if (!data || !data.shop_sections.length && !data.needs_location) { box.innerHTML = ""; return; }
+  const where = data.location.known
+    ? `<p class="search-where muted">📍 Using ${data.location.source === "gps" ? "your current location" : "your saved address"}${data.location.city ? ` (${escapeHTML(data.location.city)})` : ""}.</p>`
+    : "";
+  const ask = data.needs_location
+    ? `<div class="search-locate"><p class="muted">Add your location to see the shops closest to you first.</p><button type="button" class="outline-button" data-use-my-location>📍 Use my location</button></div>`
+    : "";
+  const shopCard = shop => {
+    const items = Number(shop.matched_products) || 0;
+    const place = [shop.area, shop.city].filter(Boolean).join(", ");
+    return `<article class="search-shop" data-open-store="${escapeHTML(shop.username)}" tabindex="0" role="link">
+      <div class="search-shop-top"><span class="trader-avatar" aria-hidden="true">${shop.profile_image ? `<img src="${escapeHTML(shop.profile_image)}" alt="" class="avatar-image">` : escapeHTML((shop.store_name || "S").slice(0, 1).toUpperCase())}</span>
+        <div><strong>${escapeHTML(shop.store_name)}${verifiedBadgeHTML(shop.is_verified, true)}</strong>
+        <small class="muted">${escapeHTML(place) || "Location not set"}${shop.distance_km !== null ? ` · ${Number(shop.distance_km)} km` : ""}</small></div></div>
+      <small>${items} matching ${items === 1 ? "item" : "items"}${shop.hashtags.length ? " · " + shop.hashtags.slice(0, 3).map(t => "#" + escapeHTML(t)).join(" ") : ""}</small>
+      ${shop.sample.length ? `<div class="search-shop-thumbs">${shop.sample.map(p => p.image ? `<img src="${escapeHTML(p.image)}" alt="${escapeHTML(p.name)}" loading="lazy" data-remove-broken>` : "").join("")}</div>` : ""}
+    </article>`;
+  };
+  box.innerHTML = `${where}${ask}${data.shop_sections.map(section => `
+    <section class="search-section"><h3 class="search-section-title">${escapeHTML(section.title)}</h3>
+      <div class="search-shop-row">${section.shops.map(shopCard).join("")}</div></section>`).join("")}`;
+}
+
+document.addEventListener("click", event => {
+  const chip = event.target.closest?.("[data-hashtag]");
+  if (chip) {
+    document.getElementById("market-search").value = "#" + chip.dataset.hashtag;
+    showPage("home");
+    runSearch();
+    document.getElementById("marketplace")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  const locate = event.target.closest?.("[data-use-my-location]");
+  if (!locate) return;
+  if (!navigator.geolocation) { showToast("This browser can't share your location."); return; }
+  locate.disabled = true;
+  navigator.geolocation.getCurrentPosition(
+    position => { searchGeo = { lat: position.coords.latitude, lng: position.coords.longitude }; loadHome(); },
+    () => { locate.disabled = false; showToast("We couldn't get your location. You can allow it in your browser, or save an address in your account."); },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+});
+
 async function loadHome(appendMode) {
   const append = appendMode === true;   // event listeners pass an Event object, which must not count as "append"
   const grid = document.getElementById("market-products");
@@ -108,11 +162,21 @@ async function loadHome(appendMode) {
   }
 
   try {
-    const url = isFeedMode() && home.sort === "random"
-      ? `/api/feed?seed=${encodeURIComponent(home.seed)}&limit=${PAGE_SIZE}&offset=${home.offset}`
-      : `/api/products?category=${encodeURIComponent(home.category)}&q=${encodeURIComponent(home.query)}&sort=${home.sort}&seed=${encodeURIComponent(home.seed)}&limit=${PAGE_SIZE}&offset=${home.offset}`;
-    const data = await apiRequest(url);
-    if (ticket !== home.ticket) return;   // the shopper searched for something else meanwhile
+    let data;
+    if (home.query) {
+      // A search: understands what AND where (shops near the shopper first); the position goes in the body, never in the URL.
+      data = await apiRequest("/api/search", { method: "POST", body: JSON.stringify({
+        q: home.query, category: home.category, limit: PAGE_SIZE, offset: home.offset, ...(searchGeo || {}) }) });
+      if (ticket !== home.ticket) return;
+      if (!append) renderSearchShops(data);
+    } else {
+      const url = isFeedMode() && home.sort === "random"
+        ? `/api/feed?seed=${encodeURIComponent(home.seed)}&limit=${PAGE_SIZE}&offset=${home.offset}`
+        : `/api/products?category=${encodeURIComponent(home.category)}&sort=${home.sort}&seed=${encodeURIComponent(home.seed)}&limit=${PAGE_SIZE}&offset=${home.offset}`;
+      data = await apiRequest(url);
+      if (ticket !== home.ticket) return;   // the shopper searched for something else meanwhile
+      if (!append) renderSearchShops(null);
+    }
 
     const html = data.products.map(productCardHTML).join("");
     if (append) {
@@ -292,9 +356,10 @@ function productDetailHTML(product) {
       <p class="product-category">${escapeHTML(product.category)} · <button class="inline-store-link" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">${escapeHTML(product.store_name || "Trader shop")}</button>${verifiedBadgeHTML(product.trader_verified, true)}</p>
       <h1 class="detail-title">${escapeHTML(product.name)}</h1>
       <div class="detail-price">${priceHTML(product)}</div>
-      <p class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? "🚚 Delivery " + formatPrice(product.delivery_fee) : "🚚 Free delivery"}</p>
+      <p class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? (product.dynamic_delivery ? "🚚 Paid delivery · price shown at checkout from your location" : "🚚 Delivery " + formatPrice(product.delivery_fee)) : "🚚 Free delivery"}</p>
       <span class="availability inline ${available ? "" : "sold-out"}">${stockLabel(product)}</span>
       ${foldableDescription(product.description || "The trader has not added a description yet.")}
+      ${hashtagChipsHTML(product.hashtags)}
       <div class="hero-actions">
         <button class="primary-button" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : "Sold out"}</button>
         <button class="outline-button" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">Visit shop →</button>

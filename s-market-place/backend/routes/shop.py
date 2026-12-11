@@ -9,12 +9,15 @@ import maintenance
 from auth import current_user, visitor_id
 from categories import list_categories
 from database import db
+import smart_search
+from hashtags import strip_hash
 from helpers import (TOO_MANY_MESSAGE, int_arg, json_body, like_term, public_product_dict, search_tokens, too_many_requests)
 
 bp = Blueprint('shop', __name__)
 
 # Columns every product list needs: the product plus its shop's name.
 PRODUCT_SELECT = ('SELECT p.*, u.store_name, u.username AS trader_username, u.is_verified AS trader_verified, '
+                  "(u.delivery_mode = 'dynamic' AND COALESCE((SELECT s.value FROM platform_settings s WHERE s.key = 'platform_delivery'), 'off') = 'on') AS dynamic_delivery, "
                   '(SELECT COUNT(*) FROM product_likes l WHERE l.product_id = p.id)::int AS like_count '
                   'FROM products p JOIN users u ON u.id = p.trader_id WHERE p.is_active')
 
@@ -62,6 +65,106 @@ def track_interaction():
     return jsonify(ok=True)
 
 
+# ----------------------------------------------------------------------------- smart search (what + where)
+def _coordinate(value, low, high):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if low <= number <= high else None
+
+
+@bp.post('/api/search')
+def smart_search_route():
+    """"Cosmetic shops near me", "ankara in Lagos", "#skincare": shops in geographic sections plus ranked products.
+
+    POST so the shopper's GPS point never lands in a URL or a server log. Nothing about the position is stored.
+    """
+    if too_many_requests('smart-search', 120, 600):
+        return jsonify(error=TOO_MANY_MESSAGE), 429
+    data = json_body()
+    text = str(data.get('q', '')).strip()[:120]
+    limit, offset = max(1, min(60, int(data.get('limit') or 24))), max(0, min(10000, int(data.get('offset') or 0)))
+    category = str(data.get('category', '')).strip()
+    lat, lng = _coordinate(data.get('lat'), -90, 90), _coordinate(data.get('lng'), -180, 180)
+    if lat is None or lng is None:
+        lat = lng = None
+    clip = lambda key: str(data.get(key, '') or '').strip()[:80]
+    user = current_user()
+    with db() as con:
+        parsed = smart_search.parse_query(text, smart_search.known_places(con))
+        loc = smart_search.customer_location(con, user, lat, lng, clip('area'), clip('city'), clip('state'))
+        terms, place = parsed['terms'], parsed['place']
+
+        shop_sections = []
+        if text and (terms or parsed['near_me'] or parsed['shops_intent'] or place):
+            shops = smart_search.find_shops(con, terms, place)
+            shop_sections = smart_search.build_sections(shops, loc, place)
+            shop_ids = [s['id'] for sec in shop_sections for s in sec['shops']][:smart_search.MAX_SHOPS]
+        else:
+            shop_ids = []
+
+        psql, pparams = smart_search.product_match_sql(terms)
+        select = PRODUCT_SELECT.replace(' FROM products p JOIN users u ON u.id = p.trader_id WHERE',
+                                        ', u.shop_hashtags, a.area AS shop_area, a.city AS shop_city, a.state AS shop_state, a.latitude AS shop_lat, a.longitude AS shop_lng '
+                                        'FROM products p JOIN users u ON u.id = p.trader_id LEFT JOIN trader_pickup_addresses a ON a.trader_id = u.id WHERE')
+        sql, params = select + ' AND p.stock > 0' + psql, list(pparams)
+        if category and category.lower() != 'all':
+            sql += ' AND LOWER(p.category) = LOWER(%s)'
+            params.append(category)
+        if place:
+            column = {'area': 'a.area', 'city': 'a.city', 'state': 'a.state'}[place[0]]
+            sql += f" AND lower(regexp_replace({column}, '\\s*state$', '', 'i')) = lower(%s)"
+            params.append(re.sub(r'\s*state$', '', place[1], flags=re.I))
+        if not terms and not place and not parsed['near_me'] and not parsed['shops_intent']:
+            rows = []
+        else:
+            rows = con.execute(sql + f' ORDER BY p.id DESC LIMIT {smart_search.MAX_CANDIDATES}', params).fetchall()
+
+        # Shop pictures: up to 3 matching products per shop
+        sample = {}
+        for row in rows:
+            if row['trader_id'] in shop_ids and len(sample.setdefault(row['trader_id'], [])) < 3:
+                sample[row['trader_id']].append({'id': row['id'], 'name': row['name'], 'image': row['image']})
+
+    ranked = []
+    for row in rows:
+        row = dict(row)
+        index, d = smart_search.place_section({'area': row['shop_area'], 'city': row['shop_city'], 'state': row['shop_state'],
+                                               'latitude': row['shop_lat'], 'longitude': row['shop_lng']}, loc, place) if loc['known'] else (4, None)
+        geo = {0: 4, 1: 3, 2: 2, 3: 1, 4: 0}[index] * 1.5            # nearer shops rank higher
+        score = smart_search.relevance(row, terms) + geo
+        ranked.append((-score, d if d is not None else 1e9, -row['id'], row, d, index))
+    ranked.sort(key=lambda x: x[:3])
+    page = ranked[offset:offset + limit]
+    products = []
+    for _, _, _, row, d, index in page:
+        item = public_product_dict(row)
+        for private in ('shop_lat', 'shop_lng', 'shop_hashtags', 'shop_area', 'shop_city', 'shop_state'):
+            item.pop(private, None)
+        item['shop_area'] = row['shop_area'] or ''
+        item['distance_km'] = round(d, 1) if d is not None else None
+        item['geo_section'] = smart_search.SECTIONS[index] if loc['known'] else None
+        products.append(item)
+
+    out_sections = []
+    for sec in shop_sections:
+        shops = []
+        for s in sec['shops'][:smart_search.MAX_SHOPS]:
+            d = sec['dist'].get(s['id'])
+            shops.append({'id': s['id'], 'username': s['username'], 'store_name': s['store_name'] or s['first_name'], 'profile_image': s['profile_image'],
+                          'is_verified': bool(s['is_verified']), 'area': s['area'] or '', 'city': s['city'] or '', 'state': s['state'] or '',
+                          'distance_km': round(d, 1) if d is not None else None, 'matched_products': s['matched'], 'product_count': s['total'],
+                          'hashtags': list(s['shop_hashtags'] or [])[:5], 'sample': sample.get(s['id'], [])})
+        out_sections.append({'key': sec['key'], 'title': sec['title'], 'shops': shops})
+    return jsonify(
+        query={'text': text, 'terms': terms, 'near_me': parsed['near_me'], 'shops_intent': parsed['shops_intent'],
+               'place': {'kind': place[0], 'name': place[1]} if place else None},
+        location={'known': loc['known'], 'source': loc['source'], 'area': loc['area'], 'city': loc['city'], 'state': loc['state']},
+        needs_location=bool((parsed['near_me'] or parsed['shops_intent']) and not loc['known'] and not place),
+        shop_sections=out_sections, products=products, has_more=len(ranked) > offset + limit)
+
+
 # ----------------------------------------------------------------------------- products
 @bp.get('/api/products')
 def list_products():
@@ -93,8 +196,10 @@ def list_products():
     if tokens:
         relevance = []
         for word in tokens:
-            sql += ' AND (p.name ILIKE %s OR p.description ILIKE %s OR p.category ILIKE %s OR u.store_name ILIKE %s OR u.username ILIKE %s)'
-            params += [like_term(word)] * 5
+            word = strip_hash(word)
+            sql += (' AND (p.name ILIKE %s OR p.description ILIKE %s OR p.category ILIKE %s OR u.store_name ILIKE %s OR u.username ILIKE %s'
+                    ' OR EXISTS (SELECT 1 FROM unnest(p.hashtags) h WHERE h LIKE %s) OR EXISTS (SELECT 1 FROM unnest(u.shop_hashtags) h WHERE h LIKE %s))')
+            params += [like_term(word)] * 5 + [like_term(word)] * 2
             relevance.append('(CASE WHEN p.name ILIKE %s THEN 3 WHEN p.category ILIKE %s THEN 2 ELSE 1 END)')
             order_params += [like_term(word)] * 2
         order_sql = ' + '.join(relevance) + ' DESC, p.id DESC'

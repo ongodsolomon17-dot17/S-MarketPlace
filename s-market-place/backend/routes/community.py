@@ -20,7 +20,7 @@ bp = Blueprint('community', __name__)
 def _trader(con, username):
     return con.execute(
         """SELECT id, username, first_name, last_name, store_name, store_description, profile_image,
-                  bio, banner_image, is_verified, created_at FROM users WHERE role='trader' AND LOWER(username)=LOWER(%s)""",
+                  bio, banner_image, is_verified, created_at, shop_hashtags FROM users WHERE role='trader' AND LOWER(username)=LOWER(%s)""",
         (username,)).fetchone()
 
 
@@ -54,7 +54,7 @@ def shop_profile(username):
     return jsonify(shop={
         'username': trader['username'],
         'store_name': trader['store_name'] or f"{trader['first_name']} {trader['last_name']}",
-        'store_description': trader['store_description'],
+        'store_description': trader['store_description'], 'hashtags': list(trader['shop_hashtags'] or []),
         'profile_image': trader['profile_image'],
         'bio': trader['bio'], 'banner_image': trader['banner_image'], 'likes': stats['likes'],
         'is_verified': bool(trader['is_verified']),
