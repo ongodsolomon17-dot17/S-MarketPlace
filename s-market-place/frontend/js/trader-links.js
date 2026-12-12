@@ -23,7 +23,7 @@ const LINK_ICONS = {
 const LINK_ICON_PATHS = {
   instagram: "icons\\social\\instagram.png",   // e.g. "icons/social/instagram.png"
   facebook: "icons\\social\\facebook.png",    // e.g. "icons/social/facebook.png"
-  tiktok: "icons\\social\\tiktok.png",      // e.g. "icons/social/tiktok.png"
+  tiktok: "icons\\social\\tik-tok.png",      // e.g. "icons/social/tiktok.png"
   whatsapp: "icons\\social\\whatsapp.png",    // e.g. "icons/social/whatsapp.png"
   website: "icons\\social\\website.png"      // e.g. "icons/social/website.png"
 };
