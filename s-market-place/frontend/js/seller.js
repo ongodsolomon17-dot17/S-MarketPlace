@@ -132,6 +132,7 @@ async function loadTraderFinance() {
 
 async function loadTraderManagement() {
   if (!currentUser || currentUser.role !== "trader") { openAuth("trader"); return; }
+  setMoreView("summary");
   await Promise.all([loadTraderSummary(), loadNotifications(document.getElementById("management-notifications-panel"), 3), loadChatSettings(), loadSearchVisibility()]);
 }
 
@@ -1215,11 +1216,22 @@ document.addEventListener("click", event => {
 });
 
 
-/* More tab: the left menu switches the panel on the right (its own scroll, nothing sticky). */
+/* More tab (desktop): Summary shows here; Statistics, Search visibility and Buyer chat open as their own screen, and the back arrow returns to the rows. */
+function setMoreView(name) {
+  const page = document.getElementById("page-trader-management");
+  if (!page) return;
+  page.dataset.moreView = name;
+  page.querySelectorAll(".more-pane").forEach(p => { p.hidden = p.dataset.pane !== name; });
+  if (name !== "summary") window.scrollTo({ top: 0 });
+}
 document.addEventListener("click", event => {
   const button = event.target.closest?.("[data-more-pane]");
-  if (!button) return;
-  const name = button.dataset.morePane;
-  document.querySelectorAll("[data-more-pane]").forEach(b => { const on = b === button; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
-  document.querySelectorAll(".more-pane").forEach(p => { p.hidden = p.dataset.pane !== name; });
+  if (button) setMoreView(button.dataset.morePane);
 });
+document.addEventListener("click", event => {
+  const back = event.target.closest?.("#page-trader-management .management-back-button");
+  const page = document.getElementById("page-trader-management");
+  if (!back || !page || (page.dataset.moreView || "summary") === "summary" || !window.matchMedia("(min-width: 900px)").matches) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  setMoreView("summary");
+}, true);

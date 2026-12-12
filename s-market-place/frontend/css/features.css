@@ -433,40 +433,43 @@ img.profile-picture, img.avatar-image, [class*="avatar"] img { object-fit: cover
 /* ---- true edge-to-edge: the browser's default 8px page margin was leaving a gap around the header, banners and bars ---- */
 html, body { margin: 0; }
 
-/* ---- More tab: left menu + one panel. The menu scrolls with the page (not sticky). ---- */
-.more-layout { display: grid; gap: 16px; align-items: start; }
-.more-nav { display: flex; gap: 6px; overflow-x: auto; padding: 8px; border: 1px solid var(--tl-line, #dfe6f5); border-radius: 16px; background: var(--tl-surface, #fff); scrollbar-width: none; }
-.more-nav::-webkit-scrollbar { display: none; }
-.more-nav-group { display: none; margin: 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--tl-muted, #6b7794); }
-.more-nav button { display: inline-flex; align-items: center; gap: 10px; flex: 0 0 auto; width: auto; padding: 10px 14px; border: 0; border-radius: 12px; background: transparent; color: var(--tl-ink, #10204a); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
-.more-nav button:hover { background: rgba(35, 73, 216, .07); }
-.more-nav button.on { background: rgba(35, 73, 216, .12); color: var(--tl-blue, #2349d8); font-weight: 600; }
-.more-nav .category-count { margin-left: auto; min-width: 20px; padding: 1px 8px; border-radius: 99px; background: var(--tl-blue, #2349d8); color: #fff; font-size: 11px; font-style: normal; text-align: center; }
-.more-nav .category-count[hidden] { display: none; }
+/* ---- More tab (desktop): three rows of shortcuts, then the Summary. Other panels open as their own screen. ---- */
+.more-layout { display: grid; gap: 14px; }
+.more-rows { display: grid; gap: 14px; }
+.more-row { display: flex; align-items: center; gap: 20px; padding: 16px 20px; border: 1px solid var(--tl-line, #e1e8f7); border-radius: 22px; background: var(--tl-surface, #fff); box-shadow: 0 6px 18px rgba(35, 73, 216, .06); }
+.more-row-icon { flex: 0 0 72px; height: 72px; display: grid; place-items: center; border-radius: 20px; background: rgba(35, 73, 216, .1); color: var(--tl-blue, #2349d8); }
+.more-row-icon svg { width: 34px; height: 34px; }
+.more-row-copy { flex: 0 0 240px; min-width: 0; }
+.more-row-copy h2 { margin: 0 0 4px; font-size: 19px; }
+.more-row-copy p { margin: 0; color: var(--tl-muted, #5d6a8c); font-size: 13px; }
+.more-row-pills { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-left: auto; }
+.more-pill { display: inline-flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--tl-line, #e1e8f7); border-radius: 14px; background: var(--tl-surface, #fff); color: var(--tl-ink, #0f1f4d); font-weight: 600; font-size: 13px; font-family: inherit; cursor: pointer; box-shadow: 0 2px 8px rgba(35, 73, 216, .07); white-space: nowrap; }
+.more-pill:hover { border-color: var(--tl-blue, #2349d8); }
+.more-pill .pill-ico { width: 18px; height: 18px; color: var(--tl-blue, #2349d8); flex: none; }
+.more-pill .pill-chev { width: 14px; height: 14px; margin-left: 4px; color: var(--tl-muted, #5d6a8c); flex: none; }
+.more-pill .category-count { min-width: 20px; padding: 1px 8px; border-radius: 99px; background: var(--tl-blue, #2349d8); color: #fff; font-weight: 600; font-size: 11px; line-height: 1.5; font-family: inherit; font-style: normal; text-align: center; }
+.more-pill .category-count[hidden] { display: none; }
 .more-content { min-width: 0; }
 .more-pane { display: grid; gap: 14px; }
 .more-pane[hidden] { display: none; }
 .more-pane > * { margin: 0; }
-.more-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.more-kpi { padding: 14px 16px; border: 1px solid var(--tl-line, #dfe6f5); border-radius: 16px; background: var(--tl-surface, #fff); }
+.more-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.more-kpi { padding: 14px 16px; border: 1px solid var(--tl-line, #dfe6f5); border-radius: 16px; background: var(--tl-surface, #fff); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.more-kpi:hover { border-color: var(--tl-blue, #2349d8); }
 .more-kpi span { display: block; color: var(--tl-muted, #6b7794); font-size: 12px; }
 .more-kpi b { display: block; margin-top: 4px; font-size: 24px; }
-@media (min-width: 900px) {
-  .more-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 20px; }
-  .more-nav { flex-direction: column; overflow: visible; padding: 10px; }
-  .more-nav-group { display: block; margin: 12px 14px 4px; }
-  .more-nav-group:first-child { margin-top: 4px; }
-  .more-nav button { width: 100%; }
-  .more-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-.more-nav .category-count { font-family: inherit; line-height: 1.5; }
 .more-empty { padding: 18px; border: 1px dashed var(--tl-line, #dfe6f5); border-radius: 16px; text-align: center; }
 .more-pane:has(#management-notifications-panel:not([hidden])) .more-empty { display: none; }
+@media (min-width: 900px) {
+  /* a panel opened from a pill takes over the screen; the back arrow returns to the rows */
+  #page-trader-management[data-more-view="stats"] .more-rows, #page-trader-management[data-more-view="visibility"] .more-rows, #page-trader-management[data-more-view="chat"] .more-rows { display: none; }
+}
+@media (max-width: 1150px) and (min-width: 900px) { .more-row { flex-wrap: wrap; } .more-row-pills { margin-left: 92px; justify-content: flex-start; } }
 
 /* Phones keep the original stacked More layout: no side menu, every panel shown in turn. */
 .more-mobile-tiles { display: none; }
 @media (max-width: 899px) {
-  .more-nav, .more-kpis, .more-empty { display: none !important; }
+  .more-rows, .more-kpis, .more-empty { display: none !important; }
   .more-content { display: grid; gap: 14px; }
   .more-pane[hidden] { display: grid !important; }
   .more-pane[data-pane="chat"] { order: 5; }

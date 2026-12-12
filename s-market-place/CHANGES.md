@@ -493,3 +493,6 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 
 ## v9.8 — More tab side menu
 - Trade management ("More") is now a left menu + one panel (Summary, Statistics, Search visibility, Buyer chat), with links to Products, Orders, Fulfilled orders, Notifications, Activity and My purchases. Text only, no emojis. The menu scrolls with the page (not sticky). Phones keep the original stacked layout. Service worker cache v18.
+
+## v9.9 — More tab rows (desktop)
+- Desktop More tab is three full-width rows (Overview, Shop, Account) with icon pills, then the Summary (clickable count cards that open Products / Orders / Fulfilled / Notifications, and the 3 newest notifications that tap to open). Statistics, Search visibility and Buyer chat open as their own screen; the back arrow returns to the rows. All other pills open their existing pages with the usual back button. Phones keep the stacked layout. Service worker cache v19.
