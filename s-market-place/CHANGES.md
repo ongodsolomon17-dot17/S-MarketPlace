@@ -490,3 +490,6 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 - Search visibility moved from the products dashboard to the More tab; the More tab is now two balanced columns (stacked on phones).
 - Social icons: `LINK_ICON_PATHS` in js/trader-links.js lets you use your own images (folder frontend/icons/social/); falls back to the built-in icons.
 - Service worker cache v17.
+
+## v9.8 — More tab side menu
+- Trade management ("More") is now a left menu + one panel (Summary, Statistics, Search visibility, Buyer chat), with links to Products, Orders, Fulfilled orders, Notifications, Activity and My purchases. Text only, no emojis. The menu scrolls with the page (not sticky). Phones keep the original stacked layout. Service worker cache v18.

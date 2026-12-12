@@ -433,14 +433,43 @@ img.profile-picture, img.avatar-image, [class*="avatar"] img { object-fit: cover
 /* ---- true edge-to-edge: the browser's default 8px page margin was leaving a gap around the header, banners and bars ---- */
 html, body { margin: 0; }
 
-/* ---- More tab: two balanced columns on wide screens, one stack on phones ---- */
-.more-grid { display: grid; gap: 14px; align-items: start; }
-.more-col { display: grid; gap: 14px; min-width: 0; align-content: start; }
-.more-col > * { margin-top: 0; margin-bottom: 0; }
-.more-col .more-group-title { margin: 6px 0 -4px; }
-.more-col .two-up { margin: 0; }
+/* ---- More tab: left menu + one panel. The menu scrolls with the page (not sticky). ---- */
+.more-layout { display: grid; gap: 16px; align-items: start; }
+.more-nav { display: flex; gap: 6px; overflow-x: auto; padding: 8px; border: 1px solid var(--tl-line, #dfe6f5); border-radius: 16px; background: var(--tl-surface, #fff); scrollbar-width: none; }
+.more-nav::-webkit-scrollbar { display: none; }
+.more-nav-group { display: none; margin: 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--tl-muted, #6b7794); }
+.more-nav button { display: inline-flex; align-items: center; gap: 10px; flex: 0 0 auto; width: auto; padding: 10px 14px; border: 0; border-radius: 12px; background: transparent; color: var(--tl-ink, #10204a); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+.more-nav button:hover { background: rgba(35, 73, 216, .07); }
+.more-nav button.on { background: rgba(35, 73, 216, .12); color: var(--tl-blue, #2349d8); font-weight: 600; }
+.more-nav .category-count { margin-left: auto; min-width: 20px; padding: 1px 8px; border-radius: 99px; background: var(--tl-blue, #2349d8); color: #fff; font-size: 11px; font-style: normal; text-align: center; }
+.more-nav .category-count[hidden] { display: none; }
+.more-content { min-width: 0; }
+.more-pane { display: grid; gap: 14px; }
+.more-pane[hidden] { display: none; }
+.more-pane > * { margin: 0; }
+.more-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.more-kpi { padding: 14px 16px; border: 1px solid var(--tl-line, #dfe6f5); border-radius: 16px; background: var(--tl-surface, #fff); }
+.more-kpi span { display: block; color: var(--tl-muted, #6b7794); font-size: 12px; }
+.more-kpi b { display: block; margin-top: 4px; font-size: 24px; }
 @media (min-width: 900px) {
-  .more-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; }
+  .more-layout { grid-template-columns: 240px minmax(0, 1fr); gap: 20px; }
+  .more-nav { flex-direction: column; overflow: visible; padding: 10px; }
+  .more-nav-group { display: block; margin: 12px 14px 4px; }
+  .more-nav-group:first-child { margin-top: 4px; }
+  .more-nav button { width: 100%; }
+  .more-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.social-link img.social-icon-img, .loc-field img.social-icon-img { width: 1.2em; height: 1.2em; object-fit: contain; display: inline-block; vertical-align: -.2em; }
-.social-link img.social-icon-img { width: 22px; height: 22px; }
+.more-nav .category-count { font-family: inherit; line-height: 1.5; }
+.more-empty { padding: 18px; border: 1px dashed var(--tl-line, #dfe6f5); border-radius: 16px; text-align: center; }
+.more-pane:has(#management-notifications-panel:not([hidden])) .more-empty { display: none; }
+
+/* Phones keep the original stacked More layout: no side menu, every panel shown in turn. */
+.more-mobile-tiles { display: none; }
+@media (max-width: 899px) {
+  .more-nav, .more-kpis, .more-empty { display: none !important; }
+  .more-content { display: grid; gap: 14px; }
+  .more-pane[hidden] { display: grid !important; }
+  .more-pane[data-pane="chat"] { order: 5; }
+  .more-mobile-tiles { display: block; order: 4; }
+  .more-mobile-tiles .more-group-title { margin: 15px 0 9px; }
+}

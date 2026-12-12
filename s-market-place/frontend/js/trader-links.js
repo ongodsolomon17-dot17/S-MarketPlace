@@ -21,11 +21,11 @@ const LINK_ICONS = {
    Leave a path as "" to keep the built-in icon. If a file is missing or fails to load,
    the built-in icon is shown instead, so nothing ever looks broken. */
 const LINK_ICON_PATHS = {
-  instagram: "icons\\social\\instagram.png",   // e.g. "icons/social/instagram.png"
-  facebook: "icons\\social\\facebook.png",    // e.g. "icons/social/facebook.png"
-  tiktok: "icons\\social\\tik-tok.png",      // e.g. "icons/social/tiktok.png"
-  whatsapp: "icons\\social\\whatsapp.png",    // e.g. "icons/social/whatsapp.png"
-  website: "icons\\social\\website.png"      // e.g. "icons/social/website.png"
+  instagram: "",   // e.g. "icons/social/instagram.png"
+  facebook: "",    // e.g. "icons/social/facebook.png"
+  tiktok: "",      // e.g. "icons/social/tiktok.png"
+  whatsapp: "",    // e.g. "icons/social/whatsapp.png"
+  website: ""      // e.g. "icons/social/website.png"
 };
 
 /** One icon: your image when a path is set (falls back to the built-in SVG if it can't load). */

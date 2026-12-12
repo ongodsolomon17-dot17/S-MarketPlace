@@ -158,6 +158,7 @@ async function loadTraderSummary() {
     tile.textContent = value;
     tile.hidden = value === 0;
   });
+  document.querySelectorAll("[data-kpi]").forEach(el => { el.textContent = traderSummary[el.dataset.kpi] ?? 0; });
   const verified = document.getElementById("dashboard-verified");
   if (verified) verified.hidden = !traderSummary.is_verified;
   if (currentUser) currentUser.is_verified = traderSummary.is_verified;
@@ -1211,4 +1212,14 @@ document.addEventListener("click", event => {
     traderDoneHasMore = data.has_more;
     renderTraderOrderLists();
   }).catch(error => { showToast(error.message); more.disabled = false; });
+});
+
+
+/* More tab: the left menu switches the panel on the right (its own scroll, nothing sticky). */
+document.addEventListener("click", event => {
+  const button = event.target.closest?.("[data-more-pane]");
+  if (!button) return;
+  const name = button.dataset.morePane;
+  document.querySelectorAll("[data-more-pane]").forEach(b => { const on = b === button; b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
+  document.querySelectorAll(".more-pane").forEach(p => { p.hidden = p.dataset.pane !== name; });
 });

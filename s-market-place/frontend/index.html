@@ -289,55 +289,79 @@
     <section class="page-panel trader-management-page" id="page-trader-management" data-page="trader-management" hidden>
       <button class="management-back-button page-back-button" type="button" data-page-link="trader-dashboard" aria-label="Back to account centre">←</button>
       <section class="page-intro"><p class="eyebrow">SHOP TOOLS</p><h1>Trade management</h1><p>Review shop updates, manage your listings, and keep orders moving through delivery.</p></section>
-      <div class="more-grid">
-      <div class="more-col more-col-insights">
+      <div class="more-layout">
+        <nav class="more-nav" aria-label="Trade management">
+          <p class="more-nav-group">Overview</p>
+          <button type="button" data-more-pane="summary" class="on" aria-current="true">Summary</button>
+          <button type="button" data-more-pane="stats">Statistics</button>
+          <button type="button" data-more-pane="visibility">Search visibility</button>
+          <p class="more-nav-group">Shop</p>
+          <button type="button" data-page-link="trader-products"><span>Products</span><em class="category-count" data-tile-count="products" hidden></em></button>
+          <button type="button" data-page-link="trader-orders"><span>Orders to fulfil</span><em class="category-count" data-tile-count="to_fulfil" hidden></em></button>
+          <button type="button" data-page-link="trader-fulfilled"><span>Fulfilled orders</span><em class="category-count" data-tile-count="fulfilled" hidden></em></button>
+          <p class="more-nav-group">Account</p>
+          <button type="button" data-page-link="trader-notifications"><span>Notifications</span><em class="category-count" data-tile-count="unread" hidden></em></button>
+          <button type="button" data-page-link="activity"><span>Activity</span></button>
+          <button type="button" data-page-link="orders"><span>My purchases</span></button>
+          <button type="button" data-more-pane="chat">Buyer chat</button>
+        </nav>
+        <div class="more-content">
+          <div class="more-pane" data-pane="summary">
+            <div class="more-kpis"><div class="more-kpi"><span>Orders to fulfil</span><b data-kpi="to_fulfil">–</b></div><div class="more-kpi"><span>Listed products</span><b data-kpi="products">–</b></div><div class="more-kpi"><span>Fulfilled orders</span><b data-kpi="fulfilled">–</b></div><div class="more-kpi"><span>Unread updates</span><b data-kpi="unread">–</b></div></div>
       <section class="panel-list tl-surface" id="management-notifications-panel" hidden aria-labelledby="management-notifications-title">
         <h3 class="tl-surface-head" id="management-notifications-title">Latest notifications <span class="notif-badge" hidden></span></h3>
         <div data-notification-list></div>
         <div class="tl-link-row"><button class="text-button" type="button" data-page-link="trader-notifications">View all notifications</button></div>
       </section>
+            <p class="muted more-empty">You are all caught up. New orders, payouts and ratings will appear here.</p>
+          </div>
+          <div class="more-pane" data-pane="stats" hidden>
       <section class="panel-list tl-surface" id="shop-stats-panel" aria-labelledby="shop-stats-title">
         <h3 class="tl-surface-head" id="shop-stats-title">Shop statistics</h3>
         <div class="stats-range" role="group" aria-label="Period"><button type="button" class="order-tab" data-stats-days="7" aria-pressed="false">7 days</button><button type="button" class="order-tab" data-stats-days="30" aria-pressed="true">30 days</button><button type="button" class="order-tab" data-stats-days="90" aria-pressed="false">90 days</button></div>
         <div id="shop-stats-body"><p class="muted">Loading…</p></div>
       </section>
+          </div>
+          <div class="more-pane" data-pane="visibility" hidden>
       <section class="panel-list" id="search-visibility" aria-labelledby="search-visibility-title">
         <div class="panel-title-row"><div><p class="eyebrow">SEARCH VISIBILITY</p><h2 id="search-visibility-title">How shoppers find you</h2></div><span class="panel-icon" aria-hidden="true">🔎</span></div>
         <div data-visibility-body><p class="muted">Loading…</p></div>
       </section>
-      </div>
-      <div class="more-col more-col-actions">
-      <h3 class="more-group-title">Products</h3>
-      <button type="button" class="more-category products-link" data-page-link="trader-products">
-        <span class="category-icon" aria-hidden="true">▣</span>
-        <span class="more-category-copy"><strong>Your listed products</strong><small>Edit, pause or delete</small></span>
-        <span class="category-count" data-tile-count="products" hidden></span>
-      </button>
-      <h3 class="more-group-title">Delivery management</h3>
-      <div class="two-up">
-        <button type="button" class="more-category delivery-link" data-page-link="trader-orders">
-          <span class="category-icon" aria-hidden="true">↗</span>
-          <span class="more-category-copy"><strong>Orders to fulfil</strong><small>Send QR and ship</small></span>
-          <span class="category-count" data-tile-count="to_fulfil" hidden></span>
-        </button>
-        <button type="button" class="more-category delivery-link" data-page-link="trader-fulfilled">
-          <span class="category-icon" aria-hidden="true">✓</span>
-          <span class="more-category-copy"><strong>Fulfilled orders</strong><small>Delivered and paid</small></span>
-          <span class="category-count" data-tile-count="fulfilled" hidden></span>
-        </button>
-      </div>
-      <h3 class="more-group-title">Your activity</h3>
-      <div class="two-up">
-        <button type="button" class="more-category" data-page-link="activity">
-          <span class="category-icon" aria-hidden="true">◷</span>
-          <span class="more-category-copy"><strong>Activity center</strong><small>Sales, likes, shares and more</small></span>
-        </button>
-        <button type="button" class="more-category" data-page-link="orders">
-          <span class="category-icon" aria-hidden="true">🛍</span>
-          <span class="more-category-copy"><strong>My purchases</strong><small>What you bought from other shops</small></span>
-        </button>
-      </div>
-      <!-- Buyer chat: the trader chooses the built-in chat or their own chat link -->
+          </div>
+          <div class="more-mobile-tiles">
+            <h3 class="more-group-title">Products</h3>
+            <button type="button" class="more-category products-link" data-page-link="trader-products">
+              <span class="category-icon" aria-hidden="true">▣</span>
+              <span class="more-category-copy"><strong>Your listed products</strong><small>Edit, pause or delete</small></span>
+              <span class="category-count" data-tile-count="products" hidden></span>
+            </button>
+            <h3 class="more-group-title">Delivery management</h3>
+            <div class="two-up">
+              <button type="button" class="more-category delivery-link" data-page-link="trader-orders">
+                <span class="category-icon" aria-hidden="true">↗</span>
+                <span class="more-category-copy"><strong>Orders to fulfil</strong><small>Send QR and ship</small></span>
+                <span class="category-count" data-tile-count="to_fulfil" hidden></span>
+              </button>
+              <button type="button" class="more-category delivery-link" data-page-link="trader-fulfilled">
+                <span class="category-icon" aria-hidden="true">✓</span>
+                <span class="more-category-copy"><strong>Fulfilled orders</strong><small>Delivered and paid</small></span>
+                <span class="category-count" data-tile-count="fulfilled" hidden></span>
+              </button>
+            </div>
+            <h3 class="more-group-title">Your activity</h3>
+            <div class="two-up">
+              <button type="button" class="more-category" data-page-link="activity">
+                <span class="category-icon" aria-hidden="true">◷</span>
+                <span class="more-category-copy"><strong>Activity center</strong><small>Sales, likes, shares and more</small></span>
+              </button>
+              <button type="button" class="more-category" data-page-link="orders">
+                <span class="category-icon" aria-hidden="true">🛍</span>
+                <span class="more-category-copy"><strong>My purchases</strong><small>What you bought from other shops</small></span>
+              </button>
+            </div>
+          </div>
+          <div class="more-pane" data-pane="chat" hidden>
+          <!-- Buyer chat: the trader chooses the built-in chat or their own chat link -->
       <section class="panel-list management-panel chat-settings" id="chat-settings-panel" aria-labelledby="chat-settings-title">
         <div class="panel-title-row"><h2 id="chat-settings-title">Buyer chat</h2></div>
         <p class="panel-supporting-copy">Choose how buyers message you from your shop page.</p>
@@ -354,7 +378,8 @@
         <p class="chat-feedback" id="chat-feedback" role="status" aria-live="polite"></p>
         <button type="button" class="primary-button" id="chat-save-button">Save chat setting</button>
       </section>
-      </div>
+          </div>
+        </div>
       </div>
       <button type="button" class="more-shop-link" data-open-my-store><span aria-hidden="true">◉</span>See my shop as buyers see it</button>
     </section>
