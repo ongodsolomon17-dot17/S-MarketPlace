@@ -10,6 +10,7 @@ from auth import current_user, visitor_id
 from categories import list_categories
 from database import db
 import smart_search
+from routes.discovery import record_search
 from hashtags import strip_hash
 from helpers import (TOO_MANY_MESSAGE, int_arg, json_body, like_term, public_product_dict, search_tokens, too_many_requests)
 
@@ -157,6 +158,19 @@ def smart_search_route():
                           'distance_km': round(d, 1) if d is not None else None, 'matched_products': s['matched'], 'product_count': s['total'],
                           'hashtags': list(s['shop_hashtags'] or [])[:5], 'sample': sample.get(s['id'], [])})
         out_sections.append({'key': sec['key'], 'title': sec['title'], 'shops': shops})
+    # Aggregated visibility counters for the traders shown (never the words searched, the shopper or their position)
+    geo_search = bool(parsed['near_me'] or place)
+    flat = [t.replace(' ', '') for t in terms]
+    def tag_hit(tags, name):
+        return any(f in t for f in flat for t in (tags or [])) and not any(w in norm_text(name) for w in terms)
+    norm_text = smart_search.norm
+    shop_hits = [(sh['id'], tag_hit(sh['shop_hashtags'], sh['store_name']), geo_search)
+                 for sec in shop_sections for sh in sec['shops'][:smart_search.MAX_SHOPS] if not (user and user['id'] == sh['id'])] if offset == 0 else []
+    product_hits = [(row['trader_id'], row['id'], tag_hit(row['hashtags'], row['name']), geo_search)
+                    for _, _, _, row, _, _ in page if not (user and user['id'] == row['trader_id'])]
+    if shop_hits or product_hits:
+        with db() as con:
+            record_search(con, shop_hits, product_hits)
     return jsonify(
         query={'text': text, 'terms': terms, 'near_me': parsed['near_me'], 'shops_intent': parsed['shops_intent'],
                'place': {'kind': place[0], 'name': place[1]} if place else None},

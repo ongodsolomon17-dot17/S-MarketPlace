@@ -431,3 +431,12 @@ document.addEventListener("click", event => {
   const label = open ? "Fold description" : "Show full description";
   btn.setAttribute("aria-label", label); btn.title = label;
 });
+
+/* A product opened from search results counts as a "click from search" for its shop (a counter only; nothing about the shopper). */
+document.addEventListener("click", event => {
+  if (!home.query) return;
+  const card = event.target.closest?.("#market-products [data-open-product]");
+  if (!card) return;
+  const id = Number(card.dataset.openProduct);
+  if (id) apiRequest("/api/discovery/click", { method: "POST", body: JSON.stringify({ product_id: id }) }).catch(() => {});
+});

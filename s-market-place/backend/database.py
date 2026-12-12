@@ -568,6 +568,21 @@ SCHEMA = [
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS shop_hashtags TEXT[] NOT NULL DEFAULT '{}'",
     "CREATE INDEX IF NOT EXISTS idx_products_hashtags ON products USING GIN (hashtags)",
     "CREATE INDEX IF NOT EXISTS idx_pickup_city_state ON trader_pickup_addresses (lower(state), lower(city))",
+    # ---- smart discovery phase 2: trader links and aggregated search analytics (counters only: no queries, users or locations)
+    """CREATE TABLE IF NOT EXISTS trader_links (
+        id BIGSERIAL PRIMARY KEY, trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind VARCHAR(12) NOT NULL CHECK (kind IN ('instagram','facebook','tiktok','whatsapp','website')),
+        url VARCHAR(300) NOT NULL CHECK (url LIKE 'https://%'), position INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (trader_id, url))""",
+    "CREATE INDEX IF NOT EXISTS idx_trader_links_trader ON trader_links(trader_id)",
+    """CREATE TABLE IF NOT EXISTS discovery_daily (
+        trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, day DATE NOT NULL,
+        shop_impressions INTEGER NOT NULL DEFAULT 0, product_impressions INTEGER NOT NULL DEFAULT 0,
+        product_clicks INTEGER NOT NULL DEFAULT 0, shop_visits INTEGER NOT NULL DEFAULT 0,
+        via_hashtag INTEGER NOT NULL DEFAULT 0, via_geo INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (trader_id, day))""",
+    """CREATE TABLE IF NOT EXISTS discovery_products (
+        product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE, day DATE NOT NULL,
+        impressions INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (product_id, day))""",
     # ---- delivery system, phase 3: shipping profiles, delivery mode, admin-set rates, route cache
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS ship_weight_kg NUMERIC(8,3) CHECK (ship_weight_kg IS NULL OR (ship_weight_kg > 0 AND ship_weight_kg <= 1000))",
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS ship_length_cm NUMERIC(6,1) CHECK (ship_length_cm IS NULL OR (ship_length_cm >= 1 AND ship_length_cm <= 300))",

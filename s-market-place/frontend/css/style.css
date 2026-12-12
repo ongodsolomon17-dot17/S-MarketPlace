@@ -943,7 +943,7 @@ html[data-theme="light"] .finance-balance-card { background: radial-gradient(ell
 /* buyer-facing shop page */
 .store-page { max-width: 1120px; margin: 0 auto; padding-bottom: 30px; }
 .store-profile { margin: 10px 0 20px; }
-.store-cover { height: 130px; border-radius: 22px 22px 0 0; background: radial-gradient(circle at 20% 20%, rgba(88,211,210,.55), transparent 55%), linear-gradient(135deg,#1e3a6b,#4b123e 70%,#e7b76b); }
+.store-cover { height: 130px; border-radius: 22px 22px 0 0; background: url(../images/default-banner.jpg) center 30% / cover no-repeat, radial-gradient(circle at 20% 20%, rgba(88,211,210,.55), transparent 55%), linear-gradient(135deg,#1e3a6b,#4b123e 70%,#e7b76b); }
 .store-card { position: relative; padding: 0 20px 20px; border: 1px solid var(--ui-border); border-top: 0; border-radius: 0 0 22px 22px; background: var(--ui-surface); }
 .store-avatar { display: grid; place-items: center; width: 84px; height: 84px; margin-top: -42px; overflow: hidden; border: 4px solid #151d33; border-radius: 50%; color: #fff; background: linear-gradient(135deg,#4d9ef4,#58d3d2); font-size: 2rem; font-weight: 800; }
 .store-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -1235,7 +1235,7 @@ body.trader-layout .badge-bad { color: #fff; background: var(--tl-red); }
 body.trader-layout .store-page { position: relative; max-width: none; padding: 0; }
 body.trader-layout .store-page .page-back-button { position: absolute; top: 10px; left: 10px; z-index: 2; margin: 0; color: #fff; background: rgba(8,14,40,.55); }
 body.trader-layout .store-profile { margin: 0; }
-body.trader-layout .store-cover { height: 94px; margin: -15px -15px 0; border-radius: 0; background: linear-gradient(120deg, var(--tl-blue), #7c3aed 60%, var(--tl-orange)); }
+body.trader-layout .store-cover { height: 94px; margin: -15px -15px 0; border-radius: 0; background: url(../images/default-banner.jpg) center 30% / cover no-repeat, linear-gradient(120deg, var(--tl-blue), #7c3aed 60%, var(--tl-orange)); }
 body.trader-layout .store-card { position: relative; margin-top: -30px; padding: 0 3px; border: 0; border-radius: 0; background: none; }
 body.trader-layout .store-avatar { width: 66px; height: 66px; margin-top: 0; border: 4px solid var(--tl-bg); font-size: 26px; }
 body.trader-layout .store-head { gap: 3px; margin-top: 7px; }

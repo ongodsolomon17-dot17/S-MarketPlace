@@ -148,9 +148,10 @@ window.renderSettings = function () {
   const holder = document.createElement("div");
   holder.innerHTML = `<section class="panel-form" id="notify-settings"><h3>Notifications</h3><div class="fold-body"><p class="muted">Loading…</p></div></section>
     ${currentUser.role === "trader" ? '<section class="panel-form" id="delivery-mode-settings"><h3>Delivery pricing</h3><div class="fold-body"><p class="muted">Loading…</p></div></section><section class="panel-form" id="sponsor-settings"><h3>Cover part of delivery</h3><div class="fold-body"><p class="muted">Loading…</p></div></section><section class="panel-form" id="pickup-settings"><h3>Collection address</h3><div class="fold-body"><p class="muted">Loading…</p></div></section>' : ""}
+    ${currentUser.role === "trader" ? '<section class="panel-form" id="links-settings"><h3>Social and business links</h3><div class="fold-body"><p class="muted">Loading…</p></div></section>' : ""}
     <section class="panel-form" id="address-settings"><h3>Saved addresses</h3><div class="fold-body"><p class="muted">Loading…</p></div></section>`;
   target.append(...holder.children);
-  loadNotifySettings(); loadAddressSettings(); if (currentUser.role === "trader") { loadPickupSettings(); loadDeliveryMode(); loadSponsorship(); }
+  loadNotifySettings(); loadAddressSettings(); if (currentUser.role === "trader") { loadPickupSettings(); loadDeliveryMode(); loadSponsorship(); loadLinksSettings(); }
 };
 async function loadNotifySettings() {
   const box = document.getElementById("notify-settings");

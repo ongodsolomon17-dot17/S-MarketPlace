@@ -11,6 +11,7 @@ from flask import Blueprint, g, jsonify, request
 import escrow_service
 from auth import current_user, require_login, require_role
 from database import db
+from routes.discovery import links_for, record_visit
 from helpers import (int_arg, iso, json_body)
 from routes.trader_tools import public_chat_settings
 
@@ -51,7 +52,11 @@ def shop_profile(username):
         following = bool(me and con.execute('SELECT 1 FROM follows WHERE follower_id=%s AND trader_id=%s',
                                             (me['id'], trader['id'])).fetchone())
         chat_mode, chat_url = public_chat_settings(con, trader['id'])
+        links = links_for(con, trader['id'])
+        if not (me and me['id'] == trader['id']):
+            record_visit(con, trader['id'])                     # a shop profile visit (a counter only)
     return jsonify(shop={
+        'links': links,
         'username': trader['username'],
         'store_name': trader['store_name'] or f"{trader['first_name']} {trader['last_name']}",
         'store_description': trader['store_description'], 'hashtags': list(trader['shop_hashtags'] or []),

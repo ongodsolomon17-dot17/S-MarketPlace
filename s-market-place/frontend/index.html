@@ -48,6 +48,7 @@
   <script src="js/admin.js" defer></script>
   <script src="js/admin-delivery.js" defer></script>
   <script src="js/trader-shipments.js" defer></script>
+  <script src="js/trader-links.js" defer></script>
   <script src="js/auth.js" defer></script>
   <script src="js/seller.js" defer></script>
   <script src="js/orders.js" defer></script>
@@ -227,6 +228,11 @@
           <span class="action-badge" data-tile-count="unread" hidden aria-label="Unread updates"></span>
         </button>
       </nav>
+
+      <section class="panel-list" id="search-visibility" aria-labelledby="search-visibility-title">
+        <div class="panel-title-row"><div><p class="eyebrow">SEARCH VISIBILITY</p><h2 id="search-visibility-title">How shoppers find you</h2></div><span class="panel-icon" aria-hidden="true">🔎</span></div>
+        <div data-visibility-body><p class="muted">Loading…</p></div>
+      </section>
 
       <section class="panel-list dashboard-products-panel" id="trader-products-panel" aria-labelledby="trader-products-title">
         <div class="list-tools" data-list-scope="products-account">

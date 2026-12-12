@@ -378,3 +378,40 @@ body.loc-full-open { overflow: hidden; }
 .hashtag-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 14px; }
 .hashtag-chip { padding: 3px 10px; border-radius: 99px; border: 1px solid rgba(216,183,122,.45); background: transparent; color: inherit; font-size: .85rem; cursor: pointer; }
 .hashtag-chip:hover { border-color: rgba(216,183,122,.95); }
+
+/* ---- shop / profile banner: tall cover that fades into the page, avatar overlapping its lower edge ---- */
+.store-profile { --cover-h: clamp(250px, 38vw, 380px); --avatar: clamp(84px, 13vw, 118px); }
+body .store-profile .store-cover, body.trader-layout .store-profile .store-cover {
+  height: var(--cover-h);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 38%, rgba(0,0,0,.55) 66%, transparent 100%);
+          mask-image: linear-gradient(to bottom, #000 0, #000 38%, rgba(0,0,0,.55) 66%, transparent 100%);
+}
+body .store-profile .store-card, body.trader-layout .store-profile .store-card {
+  position: relative; z-index: 1; border: 0; border-radius: 0; background: none; box-shadow: none;
+  margin-top: calc(-1 * (var(--avatar) + 66px));
+}
+body .store-profile .store-avatar, body.trader-layout .store-profile .store-avatar {
+  width: var(--avatar); height: var(--avatar); margin-top: 0; font-size: calc(var(--avatar) * .38);
+  border: 4px solid rgba(255,255,255,.95); box-shadow: 0 6px 22px rgba(10,6,40,.35);
+}
+body .store-profile .store-head { margin-top: 10px; }
+body .store-profile .store-head h1 { text-shadow: 0 1px 10px rgba(0,0,0,.25); }
+html[data-theme="light"] .store-profile .store-head h1 { text-shadow: 0 1px 10px rgba(255,255,255,.7); }
+/* the settings preview keeps its own shape */
+body .banner-preview.store-cover { height: auto !important; -webkit-mask-image: none; mask-image: none; }
+@media (min-width: 900px) { body .store-profile .store-card { padding-left: 24px; padding-right: 24px; } }
+
+/* Phase 2: social links, external-link warning, search visibility */
+.social-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.social-link { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #fff; text-decoration: none; background: #3b4a7a; }
+.social-link svg { width: 22px; height: 22px; }
+.social-instagram { background: linear-gradient(45deg, #f9a03f, #e1306c 55%, #7b3fe4); }
+.social-facebook { background: #1877f2; } .social-tiktok { background: #101010; } .social-whatsapp { background: #25d366; } .social-website { background: #4b5f99; }
+.social-link:hover, .social-link:focus-visible { transform: translateY(-1px); outline: 2px solid rgba(216,183,122,.9); outline-offset: 2px; }
+.external-domain { display: flex; gap: 8px; align-items: baseline; justify-content: center; flex-wrap: wrap; margin: 10px 0; padding: 8px 12px; border-radius: 10px; background: rgba(216,183,122,.12); overflow-wrap: anywhere; }
+#links-settings .loc-field svg { width: 18px; height: 18px; vertical-align: -3px; }
+.vis-range { display: flex; gap: 8px; margin: 8px 0; }
+.vis-bars { display: flex; align-items: flex-end; gap: 3px; height: 70px; margin: 12px 0; }
+.vis-bars span { flex: 1; min-width: 3px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #7c3aed, #2434b8); }
+.vis-top { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.vis-top li { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }

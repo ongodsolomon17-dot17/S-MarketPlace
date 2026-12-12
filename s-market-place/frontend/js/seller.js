@@ -69,7 +69,7 @@ async function loadTraderDashboard() {
   const subscriptionTask = traderSubscriptionUserId === currentUser.id && traderSubscriptionLoaded
     ? Promise.resolve()
     : loadTraderSubscription();
-  await Promise.all([subscriptionTask, loadOwnedProducts(), loadTraderSummary()]);
+  await Promise.all([subscriptionTask, loadOwnedProducts(), loadTraderSummary(), loadSearchVisibility()]);
 }
 
 function openTraderCreatePanel() {
