@@ -415,3 +415,32 @@ body .banner-preview.store-cover { height: auto !important; -webkit-mask-image: 
 .vis-bars span { flex: 1; min-width: 3px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #7c3aed, #2434b8); }
 .vis-top { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
 .vis-top li { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+/* ---- avatars keep their circle everywhere: never squeezed by a flex row, never stretched ---- */
+[class*="avatar"], .profile-picture, .avatar-image, .chat-row-pic { flex-shrink: 0; aspect-ratio: 1 / 1; border-radius: 50%; }
+img.profile-picture, img.avatar-image, [class*="avatar"] img { object-fit: cover; border-radius: 50%; }
+[class*="avatar"] > img, [class*="avatar"] .profile-picture, [class*="avatar"] .avatar-image { width: 100%; height: 100%; border: 0; aspect-ratio: auto; }
+.call-avatar { aspect-ratio: auto; }
+
+/* ---- phones: text boxes are 16px so iPhone Safari does not zoom in when one is tapped ---- */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; }
+}
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; }
+}
+
+/* ---- true edge-to-edge: the browser's default 8px page margin was leaving a gap around the header, banners and bars ---- */
+html, body { margin: 0; }
+
+/* ---- More tab: two balanced columns on wide screens, one stack on phones ---- */
+.more-grid { display: grid; gap: 14px; align-items: start; }
+.more-col { display: grid; gap: 14px; min-width: 0; align-content: start; }
+.more-col > * { margin-top: 0; margin-bottom: 0; }
+.more-col .more-group-title { margin: 6px 0 -4px; }
+.more-col .two-up { margin: 0; }
+@media (min-width: 900px) {
+  .more-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; }
+}
+.social-link img.social-icon-img, .loc-field img.social-icon-img { width: 1.2em; height: 1.2em; object-fit: contain; display: inline-block; vertical-align: -.2em; }
+.social-link img.social-icon-img { width: 22px; height: 22px; }

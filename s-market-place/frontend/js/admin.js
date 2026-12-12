@@ -386,7 +386,7 @@ async function saveAdminSubscriptionPlan(plan) {
 
   if (!Number.isInteger(price) || price < 1 || price > 100000000) {
     message.textContent = "Enter a whole-number price from ₦1 to ₦100,000,000.";
-    input.focus();
+    focusIfDesktop(input);
     return;
   }
 
@@ -446,7 +446,7 @@ async function startAdminMfa() {
 
   if (!passwordInput.value) {
     message.textContent = "Enter your password to continue.";
-    passwordInput.focus();
+    focusIfDesktop(passwordInput);
     return;
   }
 
@@ -478,7 +478,7 @@ async function confirmAdminMfa() {
 
   if (!/^\d{6}$/.test(code)) {
     message.textContent = "Enter the six-digit code from your authenticator app.";
-    codeInput.focus();
+    focusIfDesktop(codeInput);
     return;
   }
 

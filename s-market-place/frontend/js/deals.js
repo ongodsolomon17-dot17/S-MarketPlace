@@ -245,7 +245,7 @@ function toggleDealCustomCategory() {
   const typing = select.value === NEW_CATEGORY_VALUE;
   custom.hidden = !typing;
   custom.required = typing;
-  if (typing) custom.focus();
+  if (typing) focusIfDesktop(custom);
 }
 document.addEventListener("change", event => { if (event.target.id === "deal-category") toggleDealCustomCategory(); });
 

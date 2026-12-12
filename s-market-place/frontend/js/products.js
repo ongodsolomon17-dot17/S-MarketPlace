@@ -336,7 +336,7 @@ async function loadTraders() {
     traderFinderOpen = !traderFinderOpen;
     panel.hidden = !traderFinderOpen;
     toggle.setAttribute("aria-expanded", String(traderFinderOpen));
-    if (traderFinderOpen) { loadTraders(); input.focus({ preventScroll: true }); }
+    if (traderFinderOpen) { loadTraders(); focusIfDesktop(input); }
   });
   input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(loadTraders, 250); });
 })();

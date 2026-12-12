@@ -229,11 +229,6 @@
         </button>
       </nav>
 
-      <section class="panel-list" id="search-visibility" aria-labelledby="search-visibility-title">
-        <div class="panel-title-row"><div><p class="eyebrow">SEARCH VISIBILITY</p><h2 id="search-visibility-title">How shoppers find you</h2></div><span class="panel-icon" aria-hidden="true">🔎</span></div>
-        <div data-visibility-body><p class="muted">Loading…</p></div>
-      </section>
-
       <section class="panel-list dashboard-products-panel" id="trader-products-panel" aria-labelledby="trader-products-title">
         <div class="list-tools" data-list-scope="products-account">
           <h2 id="trader-products-title">Products</h2>
@@ -294,6 +289,8 @@
     <section class="page-panel trader-management-page" id="page-trader-management" data-page="trader-management" hidden>
       <button class="management-back-button page-back-button" type="button" data-page-link="trader-dashboard" aria-label="Back to account centre">←</button>
       <section class="page-intro"><p class="eyebrow">SHOP TOOLS</p><h1>Trade management</h1><p>Review shop updates, manage your listings, and keep orders moving through delivery.</p></section>
+      <div class="more-grid">
+      <div class="more-col more-col-insights">
       <section class="panel-list tl-surface" id="management-notifications-panel" hidden aria-labelledby="management-notifications-title">
         <h3 class="tl-surface-head" id="management-notifications-title">Latest notifications <span class="notif-badge" hidden></span></h3>
         <div data-notification-list></div>
@@ -304,6 +301,12 @@
         <div class="stats-range" role="group" aria-label="Period"><button type="button" class="order-tab" data-stats-days="7" aria-pressed="false">7 days</button><button type="button" class="order-tab" data-stats-days="30" aria-pressed="true">30 days</button><button type="button" class="order-tab" data-stats-days="90" aria-pressed="false">90 days</button></div>
         <div id="shop-stats-body"><p class="muted">Loading…</p></div>
       </section>
+      <section class="panel-list" id="search-visibility" aria-labelledby="search-visibility-title">
+        <div class="panel-title-row"><div><p class="eyebrow">SEARCH VISIBILITY</p><h2 id="search-visibility-title">How shoppers find you</h2></div><span class="panel-icon" aria-hidden="true">🔎</span></div>
+        <div data-visibility-body><p class="muted">Loading…</p></div>
+      </section>
+      </div>
+      <div class="more-col more-col-actions">
       <h3 class="more-group-title">Products</h3>
       <button type="button" class="more-category products-link" data-page-link="trader-products">
         <span class="category-icon" aria-hidden="true">▣</span>
@@ -351,6 +354,8 @@
         <p class="chat-feedback" id="chat-feedback" role="status" aria-live="polite"></p>
         <button type="button" class="primary-button" id="chat-save-button">Save chat setting</button>
       </section>
+      </div>
+      </div>
       <button type="button" class="more-shop-link" data-open-my-store><span aria-hidden="true">◉</span>See my shop as buyers see it</button>
     </section>
 

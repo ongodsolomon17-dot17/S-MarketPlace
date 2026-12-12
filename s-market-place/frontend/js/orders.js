@@ -306,7 +306,7 @@ document.addEventListener("submit", event => {
   event.preventDefault();
   buyerOrderSearch = document.getElementById("orders-search").value.trim();
   document.getElementById("orders-content").innerHTML = '<p class="muted">Searching…</p>';
-  fetchBuyerOrders(false).then(drawBuyerOrders).then(() => { const box = document.getElementById("orders-search"); if (box) box.focus(); }).catch(error => showToast(error.message));
+  fetchBuyerOrders(false).then(drawBuyerOrders).then(() => { const box = document.getElementById("orders-search"); if (box) focusIfDesktop(box); }).catch(error => showToast(error.message));
 });
 
 /** Draw the buyer's order history. */

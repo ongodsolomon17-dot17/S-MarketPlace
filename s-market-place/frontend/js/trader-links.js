@@ -16,6 +16,33 @@ const LINK_ICONS = {
   website: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
 };
 
+/* ---- Your own icon images ----
+   Put the image files in frontend/icons/social/ and write their paths here.
+   Leave a path as "" to keep the built-in icon. If a file is missing or fails to load,
+   the built-in icon is shown instead, so nothing ever looks broken. */
+const LINK_ICON_PATHS = {
+  instagram: "icons\\social\\instagram.png",   // e.g. "icons/social/instagram.png"
+  facebook: "icons\\social\\facebook.png",    // e.g. "icons/social/facebook.png"
+  tiktok: "icons\\social\\tiktok.png",      // e.g. "icons/social/tiktok.png"
+  whatsapp: "icons\\social\\whatsapp.png",    // e.g. "icons/social/whatsapp.png"
+  website: "icons\\social\\website.png"      // e.g. "icons/social/website.png"
+};
+
+/** One icon: your image when a path is set (falls back to the built-in SVG if it can't load). */
+function linkIconHTML(kind) {
+  const svg = LINK_ICONS[kind] || LINK_ICONS.website;
+  const path = LINK_ICON_PATHS[kind];
+  if (!path) return svg;
+  return `<img class="social-icon-img" src="${escapeHTML(path)}" alt="" width="24" height="24" loading="lazy" decoding="async" data-icon-fallback="${escapeHTML(kind)}">`;
+}
+document.addEventListener("error", event => {
+  const img = event.target;
+  if (!img || img.tagName !== "IMG" || !img.dataset.iconFallback) return;
+  const holder = document.createElement("span");
+  holder.innerHTML = LINK_ICONS[img.dataset.iconFallback] || LINK_ICONS.website;
+  img.replaceWith(holder.firstElementChild);
+}, true);
+
 /** Only https links with a real host are ever opened (the server checks too). Returns the URL, or null. */
 function safeExternalUrl(raw) {
   try {
@@ -31,7 +58,7 @@ function linksRowHTML(links) {
     const url = safeExternalUrl(link.url);
     if (!url) return "";
     const label = link.kind === "website" ? `Website (${link.domain})` : (LINK_KINDS.find(k => k.kind === link.kind)?.label || "Link");
-    return `<a class="social-link social-${escapeHTML(link.kind)}" href="${escapeHTML(url)}" data-external-link rel="noopener noreferrer nofollow" target="_blank" aria-label="${escapeHTML(label)}" title="${escapeHTML(label)}">${LINK_ICONS[link.kind] || LINK_ICONS.website}</a>`;
+    return `<a class="social-link social-${escapeHTML(link.kind)}" href="${escapeHTML(url)}" data-external-link rel="noopener noreferrer nofollow" target="_blank" aria-label="${escapeHTML(label)}" title="${escapeHTML(label)}">${linkIconHTML(link.kind)}</a>`;
   }).join("");
   return items ? `<div class="social-links" aria-label="Shop links">${items}</div>` : "";
 }
@@ -66,8 +93,8 @@ async function loadLinksSettings(message = "") {
     const websites = byKind("website");
     body.innerHTML = `<p class="muted">Shown with their icons on your public shop page. Only secure https:// links are accepted. Leave a box empty to remove that link.</p>
       <form id="links-form" novalidate>
-        ${LINK_KINDS.map(k => `<label class="loc-field" for="link-${k.kind}">${LINK_ICONS[k.kind]} ${k.label}<input id="link-${k.kind}" data-link-kind="${k.kind}" type="text" maxlength="300" autocomplete="off" placeholder="${escapeHTML(k.placeholder)}" value="${escapeHTML(byKind(k.kind)[0]?.url || "")}"></label>`).join("")}
-        ${[0, 1, 2].map(i => `<label class="loc-field" for="link-website-${i}">${LINK_ICONS.website} Website ${i + 1}<input id="link-website-${i}" data-link-kind="website" type="text" maxlength="300" autocomplete="off" placeholder="https://yourbusiness.com" value="${escapeHTML(websites[i]?.url || "")}"></label>`).join("")}
+        ${LINK_KINDS.map(k => `<label class="loc-field" for="link-${k.kind}">${linkIconHTML(k.kind)} ${k.label}<input id="link-${k.kind}" data-link-kind="${k.kind}" type="text" maxlength="300" autocomplete="off" placeholder="${escapeHTML(k.placeholder)}" value="${escapeHTML(byKind(k.kind)[0]?.url || "")}"></label>`).join("")}
+        ${[0, 1, 2].map(i => `<label class="loc-field" for="link-website-${i}">${linkIconHTML("website")} Website ${i + 1}<input id="link-website-${i}" data-link-kind="website" type="text" maxlength="300" autocomplete="off" placeholder="https://yourbusiness.com" value="${escapeHTML(websites[i]?.url || "")}"></label>`).join("")}
         <p class="form-feedback" id="links-feedback" role="status">${escapeHTML(message)}</p>
         <button type="submit" class="primary-button">Save links</button>
       </form>`;

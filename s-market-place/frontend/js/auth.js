@@ -124,7 +124,7 @@ async function submitAuth(event) {
       document.getElementById("auth-title").textContent = "Verify it's you";
       submitButton.textContent = "Verify code";
       feedback.textContent = result.message;
-      document.getElementById("admin-mfa-login-code").focus();
+      focusIfDesktop(document.getElementById("admin-mfa-login-code"));
       return;
     }
 

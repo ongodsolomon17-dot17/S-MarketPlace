@@ -46,7 +46,7 @@ function toggleCustomCategory() {
   const typing = select.value === NEW_CATEGORY_VALUE;
   custom.hidden = !typing;
   custom.required = typing;
-  if (typing) custom.focus();
+  if (typing) focusIfDesktop(custom);
 }
 
 /* ----------------------------------------------------------------------------
@@ -69,7 +69,7 @@ async function loadTraderDashboard() {
   const subscriptionTask = traderSubscriptionUserId === currentUser.id && traderSubscriptionLoaded
     ? Promise.resolve()
     : loadTraderSubscription();
-  await Promise.all([subscriptionTask, loadOwnedProducts(), loadTraderSummary(), loadSearchVisibility()]);
+  await Promise.all([subscriptionTask, loadOwnedProducts(), loadTraderSummary()]);
 }
 
 function openTraderCreatePanel() {
@@ -132,7 +132,7 @@ async function loadTraderFinance() {
 
 async function loadTraderManagement() {
   if (!currentUser || currentUser.role !== "trader") { openAuth("trader"); return; }
-  await Promise.all([loadTraderSummary(), loadNotifications(document.getElementById("management-notifications-panel"), 3), loadChatSettings()]);
+  await Promise.all([loadTraderSummary(), loadNotifications(document.getElementById("management-notifications-panel"), 3), loadChatSettings(), loadSearchVisibility()]);
 }
 
 /** The whole notifications list (More → Notifications). */
@@ -425,7 +425,7 @@ function handleListToolClick(target) {
     const input = tools.querySelector("[data-list-search]");
     input.value = "";
     handleListSearchInput(input);
-    input.focus();
+    focusIfDesktop(input);
     return true;
   }
   if (!target.closest(".sort-wrap")) closeSortMenus();

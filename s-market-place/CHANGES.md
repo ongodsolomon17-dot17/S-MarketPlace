@@ -481,3 +481,12 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 - **"Leaving Stech Mart?"** warning with the destination domain, Cancel / Continue; Continue opens a new tab with `noopener,noreferrer`.
 - **Search visibility** card on the trader dashboard (7/30/90 days): shop and product appearances in search, product clicks from search, profile visits, discovery through hashtags and through location search, a daily bar chart and most-shown products. Counters only (`discovery_daily`, `discovery_products`): no search words, shopper ids or positions are stored; a trader's own searches and visits are not counted; analytics failures never break search. Old rows are cleaned after 180 days.
 - Database (additive): `trader_links`, `discovery_daily`, `discovery_products`. Cache v16.
+
+## v9.7 — front-end fixes
+- Edge-to-edge: the browser's default 8px page margin is reset (`html, body { margin: 0 }`), so the header, shop banner and bars touch both viewport edges.
+- No keyboard auto-launch on touch devices: dialogs and screens focus a text field only on desktop (`focusIfDesktop`); phones/tablets focus buttons only.
+- iPhone zoom: every text input/select/textarea is 16px on touch devices (viewport stays zoomable for accessibility).
+- Profile pictures stay circular (`flex-shrink:0; aspect-ratio:1/1; object-fit:cover`).
+- Search visibility moved from the products dashboard to the More tab; the More tab is now two balanced columns (stacked on phones).
+- Social icons: `LINK_ICON_PATHS` in js/trader-links.js lets you use your own images (folder frontend/icons/social/); falls back to the built-in icons.
+- Service worker cache v17.

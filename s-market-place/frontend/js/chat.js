@@ -561,9 +561,9 @@
   }
   async function menuAction(action, id) {
     const m = S.messages.find((x) => x.id === id); if (!m) return;
-    if (action === "reply") { S.replyTo = m; S.editing = null; renderReplyBar(); $("chat-input").focus(); }
+    if (action === "reply") { S.replyTo = m; S.editing = null; renderReplyBar(); focusIfDesktop($("chat-input")); }
     else if (action === "copy") { try { await navigator.clipboard.writeText(m.body); toast("Copied."); } catch (_) { toast("Could not copy."); } }
-    else if (action === "edit") { S.editing = m; S.replyTo = null; $("chat-input").value = m.body; autosize(); renderReplyBar(); $("chat-input").focus(); }
+    else if (action === "edit") { S.editing = m; S.replyTo = null; $("chat-input").value = m.body; autosize(); renderReplyBar(); focusIfDesktop($("chat-input")); }
     else if (action === "translate") translateOne(id, (S.settings && S.settings.translate_to) || "en");
     else if (action === "delete") { if (await confirmDanger({ title: "Delete this message?", message: "It will be deleted for everyone in this chat." })) { try { await api(`/api/chat/messages/${id}`, { method: "DELETE" }); await syncNow(); } catch (error) { toast(error.message); } } }
     else if (action === "report") reportDialog(id);
@@ -706,7 +706,7 @@
     if (t.closest("[data-load-older]")) { loadOlder(); return; }
     if ((el = t.closest("[data-jump]"))) { ensureAndHighlight(Number(el.dataset.jump)); return; }
     if ((el = t.closest("[data-view-image]"))) { uiDialog(`<img class="cm-preview" src="${escapeHTML(el.dataset.viewImage)}" alt="Picture"><div class="ui-actions"><button type="button" class="primary-button" data-ui-cancel data-autofocus>Close</button></div>`); return; }
-    if ((el = t.closest("[data-suggest]"))) { const i = $("chat-input"); i.value = el.dataset.suggest; autosize(); i.focus(); return; }
+    if ((el = t.closest("[data-suggest]"))) { const i = $("chat-input"); i.value = el.dataset.suggest; autosize(); focusIfDesktop(i); return; }
     if ((el = t.closest("[data-translate]"))) { translateOne(Number(el.dataset.translate), (S.settings && S.settings.translate_to) || "en"); return; }
     if (t.closest("[data-cancel-reply]")) { const wasEditing = !!S.editing; S.replyTo = null; S.editing = null; if (wasEditing && $("chat-input")) { $("chat-input").value = ""; autosize(); } renderReplyBar(); return; }
     if (t.closest("#chat-offer-btn")) { (S.active && S.active.my_role === "trader" ? traderOfferDialog() : offerDialog(null)); return; }

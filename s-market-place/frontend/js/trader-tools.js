@@ -40,6 +40,10 @@ function finishUiModal(value) {
 }
 
 /** Show a dialog. Resolves with whatever collect() returns (return undefined to keep it open), or null if cancelled. */
+/** True on a computer with a mouse. On touch screens a script must not focus a text box: that opens the keyboard uninvited. */
+function canAutoKeyboard() { return window.matchMedia("(hover: hover) and (pointer: fine)").matches; }
+function focusIfDesktop(element) { if (element && canAutoKeyboard()) element.focus({ preventScroll: true }); }
+
 function uiDialog(html, collect = () => true) {
   if (uiModalDone) finishUiModal(null);
   return new Promise(resolve => {
@@ -49,7 +53,8 @@ function uiDialog(html, collect = () => true) {
     root.querySelector(".ui-modal-card").innerHTML = html;
     root.hidden = false;
     document.body.classList.add("modal-open");
-    const first = root.querySelector("[data-autofocus]") || root.querySelector("input, textarea, button");
+    // Phones and tablets: never pop the keyboard open by itself. Focus a button (or the card) instead; the shopper taps the field they want.
+    const first = root.querySelector("[data-autofocus]") || (canAutoKeyboard() ? root.querySelector("input, textarea, button") : root.querySelector("button"));
     if (first) first.focus({ preventScroll: true });
   });
 }
