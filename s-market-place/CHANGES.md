@@ -496,3 +496,6 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 
 ## v9.9 — More tab rows (desktop)
 - Desktop More tab is three full-width rows (Overview, Shop, Account) with icon pills, then the Summary (clickable count cards that open Products / Orders / Fulfilled / Notifications, and the 3 newest notifications that tap to open). Statistics, Search visibility and Buyer chat open as their own screen; the back arrow returns to the rows. All other pills open their existing pages with the usual back button. Phones keep the stacked layout. Service worker cache v19.
+
+## v9.10 — More tab layout bug
+- Cause of the More tab sitting on the right: old desktop rules in trader-responsive.css put everything except the notifications panel into a third grid column (and pushed it right whenever notifications existed). Those rules are replaced by one simple rule (back arrow + title row, everything else full width). Count badges use the body font. Service worker cache v20.
