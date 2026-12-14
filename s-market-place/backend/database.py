@@ -574,6 +574,20 @@ SCHEMA = [
         kind VARCHAR(12) NOT NULL CHECK (kind IN ('instagram','facebook','tiktok','whatsapp','website')),
         url VARCHAR(300) NOT NULL CHECK (url LIKE 'https://%'), position INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (trader_id, url))""",
+    "ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS changed_at TIMESTAMPTZ",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS price_alert_at TIMESTAMPTZ",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS price_alerts BOOLEAN NOT NULL DEFAULT TRUE",
+    """CREATE TABLE IF NOT EXISTS user_sessions (
+        id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        sid VARCHAR(32) NOT NULL UNIQUE, device_label VARCHAR(80) NOT NULL DEFAULT '', ip VARCHAR(60) NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(), revoked_at TIMESTAMPTZ)""",
+    "CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id, revoked_at)",
+    """CREATE TABLE IF NOT EXISTS user_mfa (
+        user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, secret_encrypted TEXT NOT NULL,
+        enabled_at TIMESTAMPTZ, last_used_step BIGINT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS user_mfa_recovery_codes (
+        id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        code_hash CHAR(64) NOT NULL, used_at TIMESTAMPTZ, UNIQUE (user_id, code_hash))""",
     "ALTER TABLE trader_links DROP CONSTRAINT IF EXISTS trader_links_kind_check",
     "ALTER TABLE trader_links DROP CONSTRAINT IF EXISTS trader_links_kind_allowed",
     "ALTER TABLE trader_links ADD CONSTRAINT trader_links_kind_allowed CHECK (kind IN ('instagram','facebook','tiktok','whatsapp','schat','website'))",

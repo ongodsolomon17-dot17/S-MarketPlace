@@ -43,9 +43,9 @@ def list_banks():
 @require_role('trader')
 def get_payout_account():
     with db() as con:
-        account = con.execute('SELECT bank_code, bank_name, account_number, account_name FROM payout_accounts WHERE trader_id=%s',
+        account = con.execute('SELECT bank_code, bank_name, account_number, account_name, changed_at FROM payout_accounts WHERE trader_id=%s',
                               (g.user['id'],)).fetchone()
-    return jsonify(account=dict(account) if account else None)
+    return jsonify(account=dict(account) if account else None, hold_hours=PAYOUT_HOLD_HOURS)
 
 
 @bp.post('/api/trader/payout-account')
@@ -75,12 +75,22 @@ def save_payout_account():
     if not account_name:
         return jsonify(error='We could not find that account. Check the bank and the account number.'), 400
     with db() as con:
+        before = con.execute('SELECT bank_code, account_number FROM payout_accounts WHERE trader_id=%s', (g.user['id'],)).fetchone()
+        changed = bool(before) and (before['bank_code'], before['account_number']) != (bank_code, number)
         con.execute(
             """INSERT INTO payout_accounts(trader_id, bank_code, bank_name, account_number, account_name)
                VALUES(%s,%s,%s,%s,%s)
                ON CONFLICT (trader_id) DO UPDATE SET bank_code=EXCLUDED.bank_code, bank_name=EXCLUDED.bank_name,
-                   account_number=EXCLUDED.account_number, account_name=EXCLUDED.account_name, verified_at=NOW()""",
-            (g.user['id'], bank_code, bank['name'], number, account_name))
+                   account_number=EXCLUDED.account_number, account_name=EXCLUDED.account_name, verified_at=NOW(),
+                   changed_at=CASE WHEN %s THEN NOW() ELSE payout_accounts.changed_at END""",
+            (g.user['id'], bank_code, bank['name'], number, account_name, changed))
+        if changed:                       # swapping the account is what a thief does first, so the owner is told and payouts pause for a day
+            escrow_service.notify(con, g.user['id'], 'Your payout bank account was changed',
+                                  f'Payouts are paused for {PAYOUT_HOLD_HOURS} hours for your safety. If this was not you, change your password and use "Log out of all devices".', 'settings')
+    if changed:
+        return jsonify(message=f'Saved: {account_name}, {bank["name"]}. For your safety, payouts are paused for {PAYOUT_HOLD_HOURS} hours after a bank change.',
+                       hold_hours=PAYOUT_HOLD_HOURS,
+                       account=dict(bank_code=bank_code, bank_name=bank['name'], account_number=number, account_name=account_name))
     return jsonify(message=f'Saved: {account_name}, {bank["name"]}.',
                    account=dict(bank_code=bank_code, bank_name=bank['name'], account_number=number, account_name=account_name))
 
@@ -127,6 +137,7 @@ def earnings():
                  for row in history])
 
 
+PAYOUT_HOLD_HOURS = 24                  # payouts pause for this long after the bank account is swapped for a different one
 PAYOUT_MIN_SHARE = Decimal('0.40')      # a payout must be at least 40% of the available balance
 
 
@@ -143,10 +154,16 @@ def request_payout():
         err = check_pin(con, g.user['id'], data.get('pin'), required=True)
         if err:
             return err
-        account = con.execute('SELECT bank_name, account_number, account_name FROM payout_accounts WHERE trader_id=%s',
+        account = con.execute('SELECT bank_name, account_number, account_name, changed_at FROM payout_accounts WHERE trader_id=%s',
                               (g.user['id'],)).fetchone()
         if not account:
             return jsonify(error='Add your bank details first (Settings → Payout account).'), 400
+        if account['changed_at']:
+            left = con.execute("SELECT EXTRACT(EPOCH FROM (%s + make_interval(hours => %s) - NOW())) AS s", (account['changed_at'], PAYOUT_HOLD_HOURS)).fetchone()['s']
+            if left and left > 0:
+                hours = int(left // 3600) + 1
+                return jsonify(error=f'For your safety, payouts are paused after a bank account change. You can request a payout in about {hours} hour{"" if hours == 1 else "s"}.',
+                               hold_hours_left=hours), 403
         balances = escrow_service.trader_balances(con, g.user['id'])
         if balances['requested'] > 0:
             return jsonify(error='You already have a payout waiting to be paid.'), 409

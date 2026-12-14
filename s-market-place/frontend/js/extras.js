@@ -160,7 +160,8 @@ async function loadNotifySettings() {
     const s = await apiRequest("/api/account/notification-settings");
     box.querySelector(".fold-body").innerHTML = `
       <label class="check-row"><input type="checkbox" data-notify-key="email_updates" ${s.email_updates ? "checked" : ""}> Email me reminders (subscription and account news). Security emails are always sent.</label>
-      <label class="check-row"><input type="checkbox" data-notify-key="stock_alerts" ${s.stock_alerts ? "checked" : ""}> Stock alerts (low stock for traders, back in stock for shoppers)</label>`;
+      <label class="check-row"><input type="checkbox" data-notify-key="stock_alerts" ${s.stock_alerts ? "checked" : ""}> Stock alerts (low stock for traders, back in stock for shoppers)</label>
+      <label class="check-row"><input type="checkbox" data-notify-key="price_alerts" ${s.price_alerts === false ? "" : "checked"}> Price-drop alerts for products I liked</label>`;
   } catch (e) { box.querySelector(".fold-body").innerHTML = `<p class="muted">${escapeHTML(e.message)}</p>`; }
 }
 document.addEventListener("change", async event => {

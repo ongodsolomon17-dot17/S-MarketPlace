@@ -332,6 +332,7 @@
     else if (m.meta && m.meta.shared_product) body = sharedProductHTML(m.meta.shared_product);
     else {
       body = `<p class="cm-text">${escapeHTML(m.body)}</p>`;
+      if (m.safety === "off_platform") body += '<p class="cm-safety" role="note"><b>Stay protected.</b> Pay only inside STECH MART. Money sent outside cannot be protected by escrow or recovered.</p>';
       const tr = S.translations.get(m.id);
       if (tr) body += `<p class="cm-translation" lang="">🌐 ${escapeHTML(tr)}</p>`;
       else if (!m.mine && S.config && S.config.ai) body += `<button type="button" class="cm-translate" data-translate="${m.id}">Translate</button>`;

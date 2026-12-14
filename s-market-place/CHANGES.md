@@ -502,3 +502,11 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 
 ## v9.11 — Shop links
 - Websites reduced from 3 to 2. New **S-Chat** link (one per shop, https only) with the S-Chat logo (`frontend/icons/social/schat.png`, set in `LINK_ICON_PATHS`; falls back to a chat icon). Database constraint updated automatically on start. Service worker cache v21.
+
+## v9.12 — Security and experience upgrades
+- **Chat safety notice**: a message that tries to move payment outside the app (pay me directly, account numbers with a bank name, crypto, gift cards...) now shows a gentle "Pay only inside STECH MART" note under it for both people (`safety: off_platform` on the message). Admin flagging is unchanged.
+- **Payout hold**: changing the payout bank account to a *different* one pauses payouts for 24 hours (`PAYOUT_HOLD_HOURS`), tells the trader by notification, and says so in the answer. First-time setup and re-saving the same account start no hold.
+- **Two-step sign-in for everyone (optional)**: Settings → "Two-step sign-in" (marked Recommended, starts open while it is off) plus a skippable bar ("Later" hides it for 7 days). Authenticator app (TOTP), 10 one-time recovery codes, replay protection, rate limits, turn off with password + code. Admins keep their own existing MFA. Needs `MFA_ENCRYPTION_KEY` (already required in production); without it the card and bar simply do not appear. New tables: `user_mfa`, `user_mfa_recovery_codes`. Endpoints: `/api/account/mfa*`, `/api/auth/mfa/login`.
+- **Where you're signed in**: Settings → "Where you're signed in" lists devices (browser and system, masked IP, last active) with a Sign out button each. Signing a device out works at once. Logout-all, password change and password reset end all listed devices. New table `user_sessions`; tokens carry a session id (older tokens keep working until they expire).
+- **Price-drop alerts**: shoppers who liked a product are notified when its price goes down (once per product per 24 h, also for bulk price changes). Switch in Settings → Notifications (`users.price_alerts`).
+- Service worker cache v22.

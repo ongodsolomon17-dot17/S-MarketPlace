@@ -267,6 +267,8 @@ def update_product(product_id):
                           (*fields.values(), product_id, g.user['id'])).fetchone()
         if row and 'stock' in fields:
             stock_alerts.after_restock(con, row['id'], current['stock'])
+        if row and 'price' in fields:
+            stock_alerts.after_price_change(con, row['id'], current['price'])
         if row:                                                          # pictures this product no longer shows
             before = [current['image'], *current['extra_images']]
             after = {row['image'], *row['extra_images']}

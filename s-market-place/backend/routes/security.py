@@ -8,7 +8,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import config
 import email_service
 import security_service as sec
-from auth import make_token, public_user, require_admin, require_login, USER_COLUMNS
+from auth import make_token, public_user, require_admin, require_login, revoke_all_sessions, USER_COLUMNS
 from database import db
 from helpers import TOO_MANY_MESSAGE, iso, json_body, too_many_requests
 
@@ -58,6 +58,7 @@ def reset_password():
         con.execute('UPDATE users SET password_hash=%s, token_version=token_version+1, failed_logins=0, locked_until=NULL, '
                     'email_verified_at=COALESCE(email_verified_at, NOW()) WHERE id=%s',      # the code reached their inbox
                     (generate_password_hash(new), user['id']))
+        revoke_all_sessions(con, user['id'])
         sec.log_event(con, user['id'], 'password_reset')
         import escrow_service
         escrow_service.notify(con, user['id'], 'Your password was reset',
@@ -149,6 +150,7 @@ def logout_all_devices():
     """Every token issued so far stops working, including this one; the answer carries a fresh token for this device."""
     with db() as con:
         row = con.execute('UPDATE users SET token_version=token_version+1 WHERE id=%s RETURNING password_hash', (g.user['id'],)).fetchone()
+        revoke_all_sessions(con, g.user['id'])
         sec.log_event(con, g.user['id'], 'logout_all')
     return jsonify(message='Every other device has been signed out.',
                    token=make_token(g.user['id'], row['password_hash'], admin_mfa_verified=bool(g.user.get('_admin_mfa_verified'))))

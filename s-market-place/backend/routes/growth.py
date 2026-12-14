@@ -159,6 +159,7 @@ def bulk_products():
                 if row['original_price'] is not None and row['original_price'] <= value:
                     continue                                   # the old "was" price would no longer be higher: skip, never break the slash rule
                 con.execute('UPDATE products SET price=%s WHERE id=%s', (value, row['id']))
+                stock_alerts.after_price_change(con, row['id'], row['price'])
             elif action == 'weight':
                 con.execute('UPDATE products SET ship_weight_kg=%s WHERE id=%s', (value.quantize(Decimal('0.001')), row['id']))
             elif action == 'duplicate':
@@ -265,15 +266,15 @@ def default_address(address_id):
 @require_login
 def get_notification_settings():
     with db() as con:
-        row = con.execute('SELECT email_updates, stock_alerts FROM users WHERE id=%s', (g.user['id'],)).fetchone()
-    return jsonify(email_updates=row['email_updates'], stock_alerts=row['stock_alerts'])
+        row = con.execute('SELECT email_updates, stock_alerts, price_alerts FROM users WHERE id=%s', (g.user['id'],)).fetchone()
+    return jsonify(email_updates=row['email_updates'], stock_alerts=row['stock_alerts'], price_alerts=row['price_alerts'])
 
 
 @bp.put('/api/account/notification-settings')
 @require_login
 def save_notification_settings():
     data = json_body()
-    updates = {k: data[k] for k in ('email_updates', 'stock_alerts') if isinstance(data.get(k), bool)}
+    updates = {k: data[k] for k in ('email_updates', 'stock_alerts', 'price_alerts') if isinstance(data.get(k), bool)}
     if not updates:
         return jsonify(error='Nothing to change.'), 400
     with db() as con:

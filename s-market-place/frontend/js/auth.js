@@ -11,6 +11,7 @@
 
 let activeAuthRole = "buyer";
 let adminMfaChallenge = null;
+let mfaEndpoint = "/api/admin/mfa/login";     // admins and everyone else use different endpoints; the server says which
 
 /* ----------------------------------------------------------------------------
    The sign-up / log-in window
@@ -104,7 +105,7 @@ async function submitAuth(event) {
   const endpoint = mode === "signup"
     ? "/api/register"
     : adminMfaChallenge
-      ? "/api/admin/mfa/login"
+      ? mfaEndpoint
       : "/api/login";
 
   submitButton.disabled = true;
@@ -118,6 +119,7 @@ async function submitAuth(event) {
 
     if (result.mfa_required) {
       adminMfaChallenge = result.challenge;
+      mfaEndpoint = result.mfa_endpoint || "/api/admin/mfa/login";
       document.getElementById("login-fields").hidden = true;
       document.getElementById("admin-mfa-login-fields").hidden = false;
       document.getElementById("admin-mfa-login-code").required = true;

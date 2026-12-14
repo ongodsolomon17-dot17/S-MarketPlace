@@ -21,6 +21,7 @@ from auth import (
     USER_COLUMNS,
     current_user,
     make_admin_mfa_challenge,
+    revoke_all_sessions,
     make_token,
     public_user,
     require_login,
@@ -144,6 +145,11 @@ def login():
                 challenge=make_admin_mfa_challenge(row['id'], row['password_hash'])
             )
 
+    with db() as con:
+        has_mfa = con.execute('SELECT 1 FROM user_mfa WHERE user_id=%s AND enabled_at IS NOT NULL', (row['id'],)).fetchone()
+    if has_mfa:                                                   # optional two-step sign-in turned on by the user
+        from routes.account_security import start_mfa_challenge
+        return jsonify(start_mfa_challenge(row))
     with db() as con:
         sec.note_login(con, row)
     return jsonify(
@@ -619,6 +625,7 @@ def change_password():
             return jsonify(error='Your current password is incorrect.'), 400
         new_hash = generate_password_hash(new)
         con.execute('UPDATE users SET password_hash=%s, token_version=token_version+1 WHERE id=%s', (new_hash, g.user['id']))
+        revoke_all_sessions(con, g.user['id'])
         sec.log_event(con, g.user['id'], 'password_changed')
         escrow_service.notify(con, g.user['id'], 'Your password was changed', 'If this was not you, reset your password now and contact support.', 'settings')
     return jsonify(message='Password changed. Other devices have been signed out.',

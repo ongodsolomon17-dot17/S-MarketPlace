@@ -33,3 +33,27 @@ def after_restock(con, product_id, old_stock):
                 notify(con, w['user_id'], 'Back in stock', f"{row['name']} is available again.", 'home')
         return len(waiting)
     return 0
+
+
+PRICE_ALERT_COOLDOWN_HOURS = 24
+PRICE_ALERT_MAX_PEOPLE = 500
+
+
+def after_price_change(con, product_id, old_price):
+    """Call after a trader changed a price. When it went DOWN, tell the shoppers who liked the product (once a day at most)."""
+    row = con.execute('SELECT id, name, price, trader_id, is_active, price_alert_at FROM products WHERE id=%s AND deleted_at IS NULL', (product_id,)).fetchone()
+    if not row or not row['is_active'] or old_price is None or row['price'] >= old_price:
+        return 0
+    recent = con.execute("SELECT 1 FROM products WHERE id=%s AND price_alert_at > NOW() - make_interval(hours => %s)",
+                         (product_id, PRICE_ALERT_COOLDOWN_HOURS)).fetchone()
+    if recent:
+        return 0
+    fans = con.execute(
+        """SELECT u.id FROM product_likes l JOIN users u ON u.id = l.user_id
+           WHERE l.product_id=%s AND u.id <> %s AND u.price_alerts ORDER BY l.created_at DESC LIMIT %s""",
+        (product_id, row['trader_id'], PRICE_ALERT_MAX_PEOPLE)).fetchall()
+    for fan in fans:
+        notify(con, fan['id'], 'Price drop on a product you liked',
+               f"{row['name']} dropped from ₦{old_price:,.2f} to ₦{row['price']:,.2f}.", 'home')
+    con.execute('UPDATE products SET price_alert_at=NOW() WHERE id=%s', (product_id,))
+    return len(fans)

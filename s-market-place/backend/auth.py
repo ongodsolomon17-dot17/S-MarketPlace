@@ -2,11 +2,12 @@
 import hashlib
 import hmac
 import re
+import secrets
 from datetime import datetime
 from decimal import Decimal
 from functools import wraps
 
-from flask import g, jsonify, request
+from flask import g, has_request_context, jsonify, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 import config
@@ -37,6 +38,22 @@ def _fingerprint(password_hash):
     return hashlib.sha256(password_hash.encode()).hexdigest()[:16]
 
 
+def revoke_all_sessions(con, user_id):
+    """Mark every signed-in device of this account as signed out (used with a token-version bump)."""
+    con.execute('UPDATE user_sessions SET revoked_at=NOW() WHERE user_id=%s AND revoked_at IS NULL', (user_id,))
+
+
+def _open_session(con, user_id):
+    """Record this sign-in as a device in the user's "where you're signed in" list; the token carries its id."""
+    import security_service                      # (imported here: it needs the database module, which needs nothing from this file)
+    ip, _fingerprint_, label = security_service._device()
+    sid = secrets.token_hex(16)
+    con.execute('INSERT INTO user_sessions(user_id, sid, device_label, ip) VALUES(%s,%s,%s,%s)', (user_id, sid, label[:80], ip))
+    con.execute("""DELETE FROM user_sessions WHERE user_id=%s AND id NOT IN
+                   (SELECT id FROM user_sessions WHERE user_id=%s ORDER BY created_at DESC LIMIT 30)""", (user_id, user_id))
+    return sid
+
+
 def make_token(user_id, password_hash, admin_mfa_verified=False):
     """Create a signed login token; optionally mark admin MFA as verified.
 
@@ -44,11 +61,13 @@ def make_token(user_id, password_hash, admin_mfa_verified=False):
     which makes every token issued before it stop working."""
     with db() as con:
         row = con.execute('SELECT token_version FROM users WHERE id=%s', (user_id,)).fetchone()
+        sid = _open_session(con, user_id) if row and has_request_context() else None     # (scripts and tests make tokens without a browser)
     return serializer.dumps([
         user_id,
         _fingerprint(password_hash),
         bool(admin_mfa_verified),
-        int(row['token_version']) if row else 0
+        int(row['token_version']) if row else 0,
+        sid or ''
     ])
 
 def make_admin_mfa_challenge(user_id, password_hash):
@@ -78,18 +97,27 @@ def current_user():
                 max_age=config.TOKEN_MAX_AGE
             )
 
-            if not isinstance(payload, list) or len(payload) not in (2, 3, 4):
+            if not isinstance(payload, list) or len(payload) not in (2, 3, 4, 5):
                 return g._user
 
             user_id, fingerprint = payload[:2]
             admin_mfa_verified = bool(payload[2]) if len(payload) >= 3 else False
-            version = payload[3] if len(payload) == 4 else 0           # older tokens count as version 0
+            version = payload[3] if len(payload) >= 4 else 0           # older tokens count as version 0
+            sid = str(payload[4]) if len(payload) == 5 and payload[4] else ''
 
             with db() as con:
                 row = con.execute(
                     f'SELECT {USER_COLUMNS},password_hash,token_version FROM users WHERE id=%s',
                     (user_id,)
                 ).fetchone()
+                if row and sid:                                   # a device that was signed out from the devices list stops working at once
+                    session_row = con.execute(
+                        "SELECT revoked_at, last_seen < NOW() - INTERVAL '10 minutes' AS stale FROM user_sessions WHERE sid=%s AND user_id=%s",
+                        (sid, user_id)).fetchone()
+                    if not session_row or session_row['revoked_at']:
+                        row = None
+                    elif session_row['stale']:
+                        con.execute('UPDATE user_sessions SET last_seen=NOW() WHERE sid=%s', (sid,))
 
             if row and row['token_version'] == version and hmac.compare_digest(
                 _fingerprint(row['password_hash']),
@@ -97,6 +125,7 @@ def current_user():
             ):
                 g._user = public_user(row)
                 g._user['_admin_mfa_verified'] = admin_mfa_verified
+                g._user['_sid'] = sid
 
         except (BadSignature, SignatureExpired, TypeError, ValueError):
             pass                     # bad or expired token: treat as a guest

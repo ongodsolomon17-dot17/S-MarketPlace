@@ -240,6 +240,15 @@ def preview_text(kind, body, deleted=False):
         return _KIND_LABEL[kind]
     return (body or _KIND_LABEL.get(kind, ''))[:80]
 
+_BANK_DETAILS = re.compile(
+    r"(\b(account|acct|a/c)\b[^\d]{0,25}\d{10}\b)|(\b\d{10}\b[^\d]{0,20}\b(gtb|gtbank|zenith|access|uba|first\s?bank|fcmb|opay|palmpay|kuda|moniepoint|sterling|wema|union)\b)", re.IGNORECASE)
+
+
+def safety_notice(text):
+    """'off_platform' when a message tries to move payment outside STECH MART (so the browser can show a gentle warning to both people)."""
+    text = text or ''
+    return 'off_platform' if (_OFF_PLATFORM.search(text) or _BANK_DETAILS.search(text)) else ''
+
 
 def public_message(row, viewer_id, staff_view=False, show_flags=False):
     """One message, shaped for the browser."""
@@ -261,6 +270,10 @@ def public_message(row, viewer_id, staff_view=False, show_flags=False):
                         'made_by': row['o_made_by'], 'product_id': row['o_product'], 'expires_at': iso(row['o_expires']),
                         'buyer_id': row['o_buyer'], 'product_name': row['o_name'], 'list_price': float(row['o_list']) if row['o_list'] is not None else None,
                         'delivery_fee': float(row['o_dfee'] or 0), 'buyer_countered': bool(row['o_bc']), 'trader_id': row['o_trader']}
+    if row['kind'] == 'text' and not deleted:
+        notice = safety_notice(row['body'])
+        if notice:
+            out['safety'] = notice
     if show_flags:
         out['flagged'] = bool(row['flagged'])
     return out
