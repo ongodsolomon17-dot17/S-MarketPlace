@@ -574,6 +574,9 @@ SCHEMA = [
         kind VARCHAR(12) NOT NULL CHECK (kind IN ('instagram','facebook','tiktok','whatsapp','website')),
         url VARCHAR(300) NOT NULL CHECK (url LIKE 'https://%'), position INTEGER NOT NULL DEFAULT 0,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (trader_id, url))""",
+    "ALTER TABLE trader_links DROP CONSTRAINT IF EXISTS trader_links_kind_check",
+    "ALTER TABLE trader_links DROP CONSTRAINT IF EXISTS trader_links_kind_allowed",
+    "ALTER TABLE trader_links ADD CONSTRAINT trader_links_kind_allowed CHECK (kind IN ('instagram','facebook','tiktok','whatsapp','schat','website'))",
     "CREATE INDEX IF NOT EXISTS idx_trader_links_trader ON trader_links(trader_id)",
     """CREATE TABLE IF NOT EXISTS discovery_daily (
         trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, day DATE NOT NULL,

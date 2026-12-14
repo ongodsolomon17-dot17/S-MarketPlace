@@ -477,7 +477,7 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 
 ## Smart Discovery — Phase 2: trader links, link warning, search visibility (+ banner redesign)
 - **Shop banner redesign** (all shops/profiles): much taller cover that fades softly into the page, round profile picture overlapping its lower edge, name, badge, rating and description readable over the fade; responsive (phone, tablet, desktop). New default banner `frontend/images/default-banner.jpg`, with the old colour gradient as the fallback if the image can't load.
-- **Social and business links**: Settings → "Social and business links" (Instagram, Facebook, TikTok, WhatsApp, up to 3 websites; add, edit, remove in one save). Shown as brand icons on the public shop page. Handles (@name) and WhatsApp numbers with country code are accepted and turned into https links. Strict HTTPS-only validation (`backend/links.py`): no http, javascript:, data:, file:, credentials, ports, IP addresses, localhost, look-alike (punycode) hosts or link shorteners; social links must really be on that network's domain.
+- **Social and business links**: Settings → "Social and business links" (Instagram, Facebook, TikTok, WhatsApp, S-Chat, up to 2 websites; add, edit, remove in one save). Shown as brand icons on the public shop page. Handles (@name) and WhatsApp numbers with country code are accepted and turned into https links. Strict HTTPS-only validation (`backend/links.py`): no http, javascript:, data:, file:, credentials, ports, IP addresses, localhost, look-alike (punycode) hosts or link shorteners; social links must really be on that network's domain.
 - **"Leaving Stech Mart?"** warning with the destination domain, Cancel / Continue; Continue opens a new tab with `noopener,noreferrer`.
 - **Search visibility** card on the trader dashboard (7/30/90 days): shop and product appearances in search, product clicks from search, profile visits, discovery through hashtags and through location search, a daily bar chart and most-shown products. Counters only (`discovery_daily`, `discovery_products`): no search words, shopper ids or positions are stored; a trader's own searches and visits are not counted; analytics failures never break search. Old rows are cleaned after 180 days.
 - Database (additive): `trader_links`, `discovery_daily`, `discovery_products`. Cache v16.
@@ -499,3 +499,6 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 
 ## v9.10 — More tab layout bug
 - Cause of the More tab sitting on the right: old desktop rules in trader-responsive.css put everything except the notifications panel into a third grid column (and pushed it right whenever notifications existed). Those rules are replaced by one simple rule (back arrow + title row, everything else full width). Count badges use the body font. Service worker cache v20.
+
+## v9.11 — Shop links
+- Websites reduced from 3 to 2. New **S-Chat** link (one per shop, https only) with the S-Chat logo (`frontend/icons/social/schat.png`, set in `LINK_ICON_PATHS`; falls back to a chat icon). Database constraint updated automatically on start. Service worker cache v21.

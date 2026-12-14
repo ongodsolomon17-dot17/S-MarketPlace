@@ -477,3 +477,4 @@ html, body { margin: 0; }
   .more-mobile-tiles .more-group-title { margin: 15px 0 9px; }
 }
 body.trader-layout .more-pill .category-count { color: #fff; font: 600 11px/1.5 "DM Sans", system-ui, sans-serif; }
+.social-link.social-schat img.social-icon-img, .loc-field img.social-icon-img[src*="schat"] { border-radius: 22%; object-fit: cover; }

@@ -6,13 +6,15 @@ const LINK_KINDS = [
   { kind: "instagram", label: "Instagram", placeholder: "@yourshop or https://instagram.com/yourshop" },
   { kind: "facebook", label: "Facebook", placeholder: "https://facebook.com/yourshop" },
   { kind: "tiktok", label: "TikTok", placeholder: "@yourshop or https://tiktok.com/@yourshop" },
-  { kind: "whatsapp", label: "WhatsApp", placeholder: "+2348012345678 (with country code)" }
+  { kind: "whatsapp", label: "WhatsApp", placeholder: "+2348012345678 (with country code)" },
+  { kind: "schat", label: "S-Chat", placeholder: "https://your S-Chat link" }
 ];
 const LINK_ICONS = {
   instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.3" fill="currentColor"/></svg>',
   facebook: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.5 21v-8h2.7l.5-3.2h-3.2V7.7c0-.9.4-1.7 1.8-1.7h1.5V3.2C16.5 3.1 15.6 3 14.6 3 12.2 3 10.5 4.5 10.5 7.2v2.6H7.8V13h2.7v8z"/></svg>',
   tiktok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.6 3h-3.2v11.6a2.6 2.6 0 1 1-2.6-2.6c.3 0 .5 0 .8.1V8.8a5.8 5.8 0 1 0 5 5.8V8.9a7 7 0 0 0 4 1.3V7a4.1 4.1 0 0 1-4-4z"/></svg>',
   whatsapp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5a9.4 9.4 0 0 0-8 14.3L2.6 21.5l4.8-1.3A9.4 9.4 0 1 0 12 2.5zm0 17a7.6 7.6 0 0 1-3.9-1.1l-.3-.2-2.8.8.8-2.7-.2-.3A7.6 7.6 0 1 1 12 19.5zm4.2-5.6c-.2-.1-1.4-.7-1.6-.8s-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6.2 6.2 0 0 1-3.1-2.7c-.2-.4.2-.4.6-1.2.1-.2 0-.3 0-.4l-.7-1.6c-.2-.4-.3-.4-.5-.4h-.4a.8.8 0 0 0-.6.3 2.5 2.5 0 0 0-.8 1.9c0 1.1.8 2.2.9 2.3s1.6 2.5 4 3.5c1.5.6 2 .7 2.7.6.4-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.5-.2z"/></svg>',
+  schat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.600 2 11c0 2.200 1.100 4.200 3 5.600V21l4.200-2.300c.9.200 1.800.3 2.800.3 5.500 0 10-3.600 10-8s-4.500-8-10-8z"/></svg>',
   website: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18M12 3c2.6 2.7 3.9 5.7 3.9 9s-1.3 6.3-3.9 9c-2.6-2.7-3.9-5.7-3.9-9S9.4 5.7 12 3z" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
 };
 
@@ -25,6 +27,7 @@ const LINK_ICON_PATHS = {
   facebook: "",    // e.g. "icons/social/facebook.png"
   tiktok: "",      // e.g. "icons/social/tiktok.png"
   whatsapp: "",    // e.g. "icons/social/whatsapp.png"
+  schat: "icons/social/schat.png",
   website: ""      // e.g. "icons/social/website.png"
 };
 
@@ -94,7 +97,7 @@ async function loadLinksSettings(message = "") {
     body.innerHTML = `<p class="muted">Shown with their icons on your public shop page. Only secure https:// links are accepted. Leave a box empty to remove that link.</p>
       <form id="links-form" novalidate>
         ${LINK_KINDS.map(k => `<label class="loc-field" for="link-${k.kind}">${linkIconHTML(k.kind)} ${k.label}<input id="link-${k.kind}" data-link-kind="${k.kind}" type="text" maxlength="300" autocomplete="off" placeholder="${escapeHTML(k.placeholder)}" value="${escapeHTML(byKind(k.kind)[0]?.url || "")}"></label>`).join("")}
-        ${[0, 1, 2].map(i => `<label class="loc-field" for="link-website-${i}">${linkIconHTML("website")} Website ${i + 1}<input id="link-website-${i}" data-link-kind="website" type="text" maxlength="300" autocomplete="off" placeholder="https://yourbusiness.com" value="${escapeHTML(websites[i]?.url || "")}"></label>`).join("")}
+        ${[0, 1].map(i => `<label class="loc-field" for="link-website-${i}">${linkIconHTML("website")} Website ${i + 1}<input id="link-website-${i}" data-link-kind="website" type="text" maxlength="300" autocomplete="off" placeholder="https://yourbusiness.com" value="${escapeHTML(websites[i]?.url || "")}"></label>`).join("")}
         <p class="form-feedback" id="links-feedback" role="status">${escapeHTML(message)}</p>
         <button type="submit" class="primary-button">Save links</button>
       </form>`;

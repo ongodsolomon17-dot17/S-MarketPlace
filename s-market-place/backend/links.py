@@ -1,15 +1,15 @@
-"""Trader public links (Instagram, Facebook, TikTok, WhatsApp, business website): strict HTTPS-only validation."""
+"""Trader public links (Instagram, Facebook, TikTok, WhatsApp, S-Chat, business websites): strict HTTPS-only validation."""
 import re
 from urllib.parse import urlsplit, urlunsplit
 
-KINDS = ('instagram', 'facebook', 'tiktok', 'whatsapp', 'website')
+KINDS = ('instagram', 'facebook', 'tiktok', 'whatsapp', 'schat', 'website')
 HOSTS = {
     'instagram': ('instagram.com',),
     'facebook': ('facebook.com', 'fb.com', 'fb.me'),
     'tiktok': ('tiktok.com',),
     'whatsapp': ('wa.me', 'whatsapp.com'),
 }
-MAX_WEBSITES, MAX_URL = 3, 300
+MAX_WEBSITES, MAX_URL = 2, 300
 # Link shorteners hide where a link really goes, so they are not accepted as a business website.
 SHORTENERS = {'bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'cutt.ly', 'is.gd', 'ow.ly', 'rebrand.ly', 'shorturl.at', 'tiny.cc', 'rb.gy',
               'lnkd.in', 'buff.ly', 'bitly.com', 'shorte.st', 'adf.ly', 'v.gd', 't.ly'}
@@ -58,11 +58,11 @@ def clean_link(kind, raw):
         return None, 'Only secure https:// links are allowed.'
     if not host.isascii() or not _host_ok(host) or re.fullmatch(r'[0-9.]+', host) or host in ('localhost',):
         return None, 'Enter a valid website address.'
-    if kind != 'website':
+    if kind in HOSTS:
         if not _matches(host, HOSTS[kind]):
             return None, f'That does not look like a {kind.capitalize()} link.'
     elif host in SHORTENERS or any(host.endswith('.' + s) for s in SHORTENERS):
-        return None, 'Shortened links are not accepted. Use the full address of your website.'
+        return None, 'Shortened links are not accepted. Use the full address of your page.'
     path = parts.path.rstrip('/') if not parts.query else parts.path
     return urlunsplit(('https', host, path, parts.query, '')), None
 
@@ -73,7 +73,7 @@ def clean_link_list(items):
         return [], None
     if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
         return None, 'The links were not understood.'
-    if len(items) > len(HOSTS) + MAX_WEBSITES:
+    if len(items) > len(HOSTS) + 1 + MAX_WEBSITES:      # the social links, one S-Chat link and the websites
         return None, 'Too many links.'
     out, seen, websites = [], set(), 0
     for item in items:
