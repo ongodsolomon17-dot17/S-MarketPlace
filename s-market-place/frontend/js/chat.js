@@ -283,7 +283,7 @@
   }
 
   function tickHTML(m) {
-    if (!m.mine || m.pending) return m.pending ? '<span class="cm-tick"><img src="icons/clock.png" height="20" width="20" alt="🕓"></span>' : "";
+    if (!m.mine || m.pending) return m.pending ? '<span class="cm-tick"><img src="icons/clock.png" height="5" width="5" alt="🕓"></span>' : "";
     const r = S.receipts || {};
     if (r.read_id != null && m.id <= r.read_id) return '<span class="cm-tick is-read" title="Read">✓✓</span>';
     if (r.delivered_id != null && m.id <= r.delivered_id) return '<span class="cm-tick" title="Delivered">✓✓</span>';
