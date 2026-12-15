@@ -125,7 +125,7 @@
             <button type="button" class="management-back-button page-back-button chat-leave" data-page-link="home" aria-label="Back">←</button>
             <h1>Messages</h1>
             <div class="chat-side-actions">
-              <button type="button" class="cm-icon-btn" id="chat-assistant-btn" aria-label="AI assistant" title="AI assistant"><img src="icons/botf.png" height="20" width="20" alt="✨"></button>
+              <button type="button" class="cm-icon-btn" id="chat-assistant-btn" aria-label="AI assistant" title="AI assistant"><img src="icons/botf.png" height="35" width="35" alt="✨"></button>
               <button type="button" class="cm-icon-btn" id="chat-settings-btn" aria-label="Chat settings" title="Chat settings"><img src="icons/settings.png" height="20" width="20" alt="⚙️"></button>
             </div>
           </header>
