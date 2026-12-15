@@ -624,10 +624,22 @@ def make_offer(conversation_id):
             return guard
         if cs.offer_rate_exceeded(con, user['id']):
             return _err(TOO_MANY_MESSAGE, 429)
+        data = _body()
+        wanted = None
+        try:
+            wanted = int(data.get('product_id')) if data.get('product_id') not in (None, '') else None
+        except (TypeError, ValueError):
+            return _err('Choose a product.')
+        if wanted and wanted != conv['product_id']:      # an offer on a product card shared earlier in this chat: that shop's product only, and it becomes the pinned one
+            moved = con.execute('UPDATE chat_conversations c SET product_id=p.id FROM products p WHERE c.id=%s AND p.id=%s AND p.trader_id=c.trader_id AND p.is_active RETURNING c.product_id',
+                                (conversation_id, wanted)).fetchone()
+            if not moved:
+                return _err('That product is not available from this shop.')
+            conv = dict(conv, product_id=wanted)
         product = con.execute('SELECT id, price, stock, is_active FROM products WHERE id=%s FOR UPDATE', (conv['product_id'],)).fetchone()
         if not product or not product['is_active'] or product['stock'] < 1:
             return _err('This product is no longer available.')
-        amount, quantity, problem = _offer_numbers(_body(), product)
+        amount, quantity, problem = _offer_numbers(data, product)
         if problem:
             return _err(problem)
         offer_id, mid = _create_offer(con, conv, user, amount, quantity)

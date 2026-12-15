@@ -503,6 +503,15 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 ## v9.11 — Shop links
 - Websites reduced from 3 to 2. New **S-Chat** link (one per shop, https only) with the S-Chat logo (`frontend/icons/social/schat.png`, set in `LINK_ICON_PATHS`; falls back to a chat icon). Database constraint updated automatically on start. Service worker cache v21.
 
+## v9.13 – Chat redesign
+- The 💰 button is gone from the message box. "Make an offer" (buyer) / "Make a special offer" (trader) now lives in the "…" menu of each shared product card, next to Reply and Report.
+- Pressing and holding a message or shared product card (about half a second) opens the same menu. The offer dialog opens prefilled with that product.
+- The pinned product bar under the chat header keeps a View button and an offer button.
+- The menu opens upward when there is no room below, so it is never cut off.
+- Long words and links wrap inside bubbles; product cards, images and the composer no longer overflow on phones.
+- Backend: the offer route accepts an optional `product_id` (same shop only) and re-pins the chat to it. No database changes.
+- Service worker cache: stech-mart-v23.
+
 ## v9.12 — Security and experience upgrades
 - **Chat safety notice**: a message that tries to move payment outside the app (pay me directly, account numbers with a bank name, crypto, gift cards...) now shows a gentle "Pay only inside STECH MART" note under it for both people (`safety: off_platform` on the message). Admin flagging is unchanged.
 - **Payout hold**: changing the payout bank account to a *different* one pauses payouts for 24 hours (`PAYOUT_HOLD_HOURS`), tells the trader by notification, and says so in the answer. First-time setup and re-saving the same account start no hold.

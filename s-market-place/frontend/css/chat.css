@@ -193,3 +193,14 @@
 @media (max-width: 899px) { .ac-split { grid-template-columns: 1fr; } }
 
 .chat-search { flex: none; }
+
+/* v9.13 chat polish */
+.cm-context-actions { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 46%; }
+.cm-context-actions .outline-button { white-space: nowrap; }
+.cm-context img { flex: none; }
+.chat-shell, .chat-main, #chat-messages { min-width: 0; }
+.cm-bubble { -webkit-touch-callout: none; -webkit-user-select: text; word-break: break-word; }
+.cm-bubble img, .cm-bubble video { max-width: 100%; height: auto; }
+.cm-product-card, .cm-bubble [data-open-product] { max-width: 100%; box-sizing: border-box; }
+.chat-composer > * { min-width: 0; }
+.cm-menu { max-width: calc(100vw - 32px); }

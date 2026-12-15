@@ -245,7 +245,7 @@
     if (c.product) {
       const p = c.product, img = safeMedia(p.image);
       html += `<div class="cm-context cm-product">${img ? `<img src="${escapeHTML(img)}" alt="">` : ""}<div class="cm-context-main"><strong>${escapeHTML(p.name)}</strong><span>${money(p.price)} · ${p.available ? "In stock" : "Unavailable"} · ${escapeHTML(p.store_name)}</span></div>
-        <button type="button" class="outline-button" data-open-product="${p.id}">View</button></div>`;
+        <span class="cm-context-actions"><button type="button" class="outline-button" data-open-product="${p.id}">View</button>${c.can_offer ? `<button type="button" class="outline-button" id="chat-offer-btn" title="${c.my_role === "trader" ? "Make a special offer for this buyer" : "Make an offer"}">${c.my_role === "trader" ? "Special offer" : "Make offer"}</button>` : ""}</span></div>`;
     }
     return html;
   }
@@ -272,7 +272,6 @@
         ${c.blocked ? `<div class="chat-blocked">You blocked this person. <button type="button" class="link-button" data-unblock="${c.other.id}">Unblock</button></div>` : c.status === "closed" && c.kind === "support" ? '<div class="chat-blocked">This conversation was closed. Send a message to reopen it.</div>' : ""}
         <form class="chat-composer" id="chat-composer" autocomplete="off">
           <label class="cm-icon-btn cm-attach" title="Send a picture" aria-label="Send a picture"><span aria-hidden="true">📷</span><input type="file" id="chat-file" accept="image/jpeg,image/png,image/webp" hidden></label>
-          ${c.can_offer ? `<button type="button" class="cm-icon-btn" id="chat-offer-btn" aria-label="${c.my_role === "trader" ? "Make a special offer" : "Make an offer"}" title="${c.my_role === "trader" ? "Make a special offer for this buyer" : "Make an offer"}">💰</button>` : ""}
           <textarea id="chat-input" rows="1" maxlength="2000" placeholder="Type a message" aria-label="Message" ${c.blocked ? "disabled" : ""}></textarea>
           <button type="button" class="cm-icon-btn" id="chat-mic" aria-label="Record a voice message" title="Voice message">🎤</button>
           <button type="submit" class="cm-send" id="chat-send" aria-label="Send" hidden>➤</button>
@@ -486,11 +485,11 @@
   }
 
   /* ---------------------------------------------------------------- offers */
-  async function offerDialog(existingOfferId) {
+  async function offerDialog(existingOfferId, product) {
     const c = S.active;
     // A counter-offer is about the product of the offer being answered, which may not be the pinned one.
     const countered = existingOfferId && S.messages.map((m) => m.offer).find((o) => o && o.id === Number(existingOfferId));
-    const p = countered ? { name: countered.product_name, price: countered.list_price } : c && c.product; if (!p) return;
+    const p = countered ? { name: countered.product_name, price: countered.list_price } : (product || (c && c.product)); if (!p) return;
     const html = `<div class="ui-icon" aria-hidden="true">💰</div><h2 id="ui-modal-title">${existingOfferId ? "Counter-offer" : "Make an offer"}</h2>
       <p class="ui-message">${escapeHTML(p.name)} · list price <strong>${money(p.price)}</strong></p>
       <label class="payout-label" for="offer-amount">Price for each (₦)</label><input id="offer-amount" class="payout-amount" type="number" inputmode="decimal" min="1" max="${p.price}" step="0.01" data-autofocus placeholder="${Math.round(p.price * 0.85)}">
@@ -506,13 +505,13 @@
     if (!values) return;
     try {
       if (existingOfferId) await post(`/api/chat/offers/${existingOfferId}/respond`, { action: "counter", ...values });
-      else await post(`/api/chat/conversations/${S.activeId}/offers`, values);
+      else await post(`/api/chat/conversations/${S.activeId}/offers`, product ? { ...values, product_id: product.id } : values);
       await syncNow();
     } catch (error) { toast(error.message); }
   }
   /* The TRADER prices the pinned product for this one buyer: price, quantity, delivery and how long it lasts. */
-  async function traderOfferDialog() {
-    const c = S.active, p = c && c.product; if (!p) { toast("Open a product in this chat first."); return; }
+  async function traderOfferDialog(product) {
+    const c = S.active, p = product || (c && c.product); if (!p) { toast("Open a product in this chat first."); return; }
     const html = `<div class="ui-icon" aria-hidden="true">🎁</div><h2 id="ui-modal-title">Special offer for ${escapeHTML(c.other.name)}</h2>
       <p class="ui-message">${escapeHTML(p.name)} · list price <strong>${money(p.price)}</strong>. Only this buyer can use it.</p>
       <label class="payout-label" for="so-amount">Price for each (₦)</label><input id="so-amount" class="payout-amount" type="number" inputmode="decimal" min="1" max="${p.price}" step="0.01" data-autofocus placeholder="${Math.round(p.price * 0.85)}">
@@ -546,6 +545,27 @@
     } catch (error) { toast(error.message); }
   }
 
+  /* Press and hold a message (or the product card inside it) to open the same menu as the three dots. */
+  (function () {
+    let timer = null, start = null, fired = null;
+    const clear = () => { clearTimeout(timer); timer = null; };
+    document.addEventListener("pointerdown", (event) => {
+      if (event.button > 0 && event.pointerType === "mouse") return;
+      const bubble = event.target.closest && event.target.closest("#chat-messages .cm-bubble");
+      if (!bubble || event.target.closest("a, button.cm-more, audio, input, textarea, [data-offer-respond], [data-offer-counter], [data-offer-withdraw], [data-offer-buy]")) return;
+      const row = bubble.closest(".cm-row"), id = row && Number(row.dataset.messageId); if (!id) return;
+      start = [event.clientX, event.clientY];
+      timer = setTimeout(() => { timer = null; fired = row; setTimeout(() => { fired = null; }, 700); if (navigator.vibrate) navigator.vibrate(10); openMessageMenu(id, bubble); }, 450);
+    });
+    document.addEventListener("pointermove", (event) => { if (timer && start && Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 8) clear(); });
+    ["pointerup", "pointercancel", "pointerleave", "scroll"].forEach((name) => document.addEventListener(name, clear, true));
+    document.addEventListener("contextmenu", (event) => { if (event.target.closest && event.target.closest("#chat-messages .cm-bubble")) event.preventDefault(); });
+    document.addEventListener("click", (event) => {         // the tap that ends a long press must not also open the product
+      if (fired && event.target.closest && !event.target.closest(".cm-menu") && fired.contains(event.target)) { event.stopPropagation(); event.preventDefault(); }
+      fired = null;
+    }, true);
+  })();
+
   /* ---------------------------------------------------------------- message menu, block, report */
   function openMessageMenu(id, anchor) {
     document.querySelectorAll(".cm-menu").forEach((n) => n.remove());
@@ -554,10 +574,20 @@
     if (m.kind === "text") items.push(["copy", "⧉ Copy"]);
     if (m.mine && m.kind === "text" && !(m.meta && m.meta.shared_product) && Date.now() - new Date(m.created_at) < 15 * 60 * 1000) items.push(["edit", "✎ Edit"]);
     if (m.kind === "text" && !m.mine && S.config && S.config.ai) items.push(["translate", "🌐 Translate"]);
+    if (m.meta && m.meta.shared_product && S.active && S.active.kind === "direct" && !S.active.order && !S.active.blocked && !m.deleted)
+      items.push(["offer", S.active.my_role === "trader" ? "🎁 Make a special offer" : "💰 Make an offer"]);
     if (m.mine) items.push(["delete", "🗑 Delete for everyone"]); else if (S.active && S.active.kind === "direct") items.push(["report", "⚑ Report"]);
     const menu = document.createElement("div"); menu.className = "cm-menu"; menu.setAttribute("role", "menu");
     menu.innerHTML = items.map(([k, label]) => `<button type="button" role="menuitem" data-menu-action="${k}" data-id="${id}">${label}</button>`).join("");
     anchor.closest(".cm-row").appendChild(menu);
+    menu._t = Date.now();
+    // keep the menu fully visible: open upward when there is no room below
+    const box = $("chat-messages"), mr = menu.getBoundingClientRect(), br = box ? box.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+    if (mr.bottom > br.bottom - 4) {
+      const ar = anchor.getBoundingClientRect();
+      if (ar.top - mr.height > br.top + 4) { menu.style.top = "auto"; menu.style.bottom = "calc(100% - 8px)"; }
+      else menu.scrollIntoView({ block: "nearest" });
+    }
     setTimeout(() => document.addEventListener("click", () => { menu.remove(); if (S.dirty) renderMessages(); }, { once: true }), 0);
   }
   async function menuAction(action, id) {
@@ -568,6 +598,10 @@
     else if (action === "translate") translateOne(id, (S.settings && S.settings.translate_to) || "en");
     else if (action === "delete") { if (await confirmDanger({ title: "Delete this message?", message: "It will be deleted for everyone in this chat." })) { try { await api(`/api/chat/messages/${id}`, { method: "DELETE" }); await syncNow(); } catch (error) { toast(error.message); } } }
     else if (action === "report") reportDialog(id);
+    else if (action === "offer" && m.meta && m.meta.shared_product) {
+      const sp = m.meta.shared_product, product = { id: Number(sp.id), name: sp.name, price: Number(sp.price) };
+      if (S.active && S.active.my_role === "trader") traderOfferDialog(product); else offerDialog(null, product);
+    }
   }
   async function reportDialog(messageId) {
     const c = S.active; if (!c) return;
