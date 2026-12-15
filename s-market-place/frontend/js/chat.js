@@ -271,9 +271,9 @@
         <div class="chat-reply-bar" id="chat-reply-bar" hidden></div>
         ${c.blocked ? `<div class="chat-blocked">You blocked this person. <button type="button" class="link-button" data-unblock="${c.other.id}">Unblock</button></div>` : c.status === "closed" && c.kind === "support" ? '<div class="chat-blocked">This conversation was closed. Send a message to reopen it.</div>' : ""}
         <form class="chat-composer" id="chat-composer" autocomplete="off">
-          <label class="cm-icon-btn cm-attach" title="Send a picture" aria-label="Send a picture"><span aria-hidden="true">📷</span><input type="file" id="chat-file" accept="image/jpeg,image/png,image/webp" hidden></label>
+          <label class="cm-icon-btn cm-attach" title="Send a picture" aria-label="Send a picture"><span aria-hidden="true"><img src="camera.png" height="20" width="20" alt="📷"></span><input type="file" id="chat-file" accept="image/jpeg,image/png,image/webp" hidden></label>
           <textarea id="chat-input" rows="1" maxlength="2000" placeholder="Type a message" aria-label="Message" ${c.blocked ? "disabled" : ""}></textarea>
-          <button type="button" class="cm-icon-btn" id="chat-mic" aria-label="Record a voice message" title="Voice message">🎤</button>
+          <button type="button" class="cm-icon-btn" id="chat-mic" aria-label="Record a voice message" title="Voice message"><img src="mic.png" height="20" width="20" alt="🎤"></button>
           <button type="submit" class="cm-send" id="chat-send" aria-label="Send" hidden>➤</button>
         </form>
       </div>`;
@@ -283,7 +283,7 @@
   }
 
   function tickHTML(m) {
-    if (!m.mine || m.pending) return m.pending ? '<span class="cm-tick">🕓</span>' : "";
+    if (!m.mine || m.pending) return m.pending ? '<span class="cm-tick"><img src="clock.png" height="20" width="20" alt="🕓"></span>' : "";
     const r = S.receipts || {};
     if (r.read_id != null && m.id <= r.read_id) return '<span class="cm-tick is-read" title="Read">✓✓</span>';
     if (r.delivered_id != null && m.id <= r.delivered_id) return '<span class="cm-tick" title="Delivered">✓✓</span>';
