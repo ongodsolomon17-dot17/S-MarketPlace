@@ -12,6 +12,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
+from cloudflare import check_turnstile
 import email_service
 import escrow_service
 import image_service
@@ -50,6 +51,9 @@ def register():
     if too_many_requests('register', 8, 600):
         return _too_many()
     data = json_body()
+    human = check_turnstile(data, request.remote_addr)
+    if human:
+        return jsonify(error=human[0], captcha=True), human[1]
     role = str(data.get('role', '')).lower()
     first, last = str(data.get('first_name', '')).strip(), str(data.get('last_name', '')).strip()
     username, email = str(data.get('username', '')).strip(), str(data.get('email', '')).strip().lower()
@@ -101,6 +105,9 @@ def login():
         return _too_many()
 
     data = json_body()
+    human = check_turnstile(data, request.remote_addr)
+    if human:
+        return jsonify(error=human[0], captcha=True), human[1]
     identity = str(data.get('identity', '')).strip()
     password = str(data.get('password', ''))
 

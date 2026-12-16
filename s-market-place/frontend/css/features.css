@@ -500,3 +500,11 @@ body.trader-layout .more-pill .category-count { color: #fff; font: 600 11px/1.5 
 .mfa-prompt-actions { display: inline-flex; gap: 8px; }
 .mfa-prompt .primary-button, .mfa-prompt .outline-button { padding: 6px 14px; min-height: 0; }
 .rec-badge[hidden] { display: none; }
+
+/* v9.13 sign-in extras (Turnstile / Google) */
+.auth-turnstile:empty { display: none; }
+.auth-turnstile { display: flex; justify-content: center; margin: 8px 0; min-height: 0; }
+.auth-external { margin-top: 10px; }
+.auth-or { display: flex; align-items: center; gap: 10px; color: var(--muted, #6b7280); font-size: .85rem; margin: 6px 0 10px; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .25; }
+.auth-google-btn { display: flex; justify-content: center; min-height: 44px; }

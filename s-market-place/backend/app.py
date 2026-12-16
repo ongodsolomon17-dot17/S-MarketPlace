@@ -24,13 +24,15 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import config
 from database import db, ensure_schema
-from routes import accounts, admin, chat, chat_admin, community, deals, delivery, orders, seller, shop, social, trader_tools, wallet, security, growth, locations, shipping_admin, shipments, discovery, account_security
+from routes import accounts, admin, chat, chat_admin, community, deals, delivery, orders, seller, shop, social, trader_tools, wallet, security, growth, locations, shipping_admin, shipments, discovery, account_security, external_auth
 import maintenance
+from cloudflare import CloudflareRealIP
 
 def create_app():
     """Build and configure the Flask application."""
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024               # reject uploads over 5 MB
+    app.wsgi_app = CloudflareRealIP(app.wsgi_app)                     # (does nothing unless TRUST_CLOUDFLARE=1) real visitor IP behind Cloudflare
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)         # trust Render's proxy for the real visitor IP
 
     # Only the Vercel site(s) listed in FRONTEND_ORIGIN may call this API from a browser.
@@ -41,7 +43,7 @@ def create_app():
     cloudinary.config(cloud_name=os.environ.get('CLOUDINARY_CLOUD_NAME'), api_key=os.environ.get('CLOUDINARY_API_KEY'),
                       api_secret=os.environ.get('CLOUDINARY_API_SECRET'), secure=True)
 
-    for blueprint in (accounts.bp, shop.bp, orders.bp, seller.bp, deals.bp, delivery.bp, wallet.bp, community.bp, admin.bp, trader_tools.bp, chat.bp, chat_admin.bp, social.bp, security.bp, growth.bp, locations.bp, shipping_admin.bp, shipments.bp, discovery.bp, account_security.bp):
+    for blueprint in (accounts.bp, shop.bp, orders.bp, seller.bp, deals.bp, delivery.bp, wallet.bp, community.bp, admin.bp, trader_tools.bp, chat.bp, chat_admin.bp, social.bp, security.bp, growth.bp, locations.bp, shipping_admin.bp, shipments.bp, discovery.bp, account_security.bp, external_auth.bp):
         app.register_blueprint(blueprint)
 
     register_hooks(app)

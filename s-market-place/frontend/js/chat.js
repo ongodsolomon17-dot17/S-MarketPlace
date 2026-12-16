@@ -125,8 +125,8 @@
             <button type="button" class="management-back-button page-back-button chat-leave" data-page-link="home" aria-label="Back">←</button>
             <h1>Messages</h1>
             <div class="chat-side-actions">
-              <button type="button" class="cm-icon-btn" id="chat-assistant-btn" aria-label="AI assistant" title="AI assistant"><img src="icons/botf.png" height="35" width="35" alt="✨"></button>
-              <button type="button" class="cm-icon-btn" id="chat-settings-btn" aria-label="Chat settings" title="Chat settings"><img src="icons/settings.png" height="20" width="20" alt="⚙️"></button>
+              <button type="button" class="cm-icon-btn" id="chat-assistant-btn" aria-label="AI assistant" title="AI assistant">✨</button>
+              <button type="button" class="cm-icon-btn" id="chat-settings-btn" aria-label="Chat settings" title="Chat settings">⚙</button>
             </div>
           </header>
           <label class="list-search chat-search"><span aria-hidden="true">⌕</span><input id="chat-search" type="search" placeholder="Search chats and messages" autocomplete="off" aria-label="Search chats and messages"></label>
@@ -260,8 +260,8 @@
         ${avatarHTML(c.other)}
         <div class="chat-head-copy"><strong>${escapeHTML(c.other.name)}${c.other.is_verified && direct ? verifiedBadgeHTML(true, true) : ""}</strong><span id="chat-head-status">${statusLine()}</span></div>
         <div class="chat-head-actions">
-          ${direct ? `<button type="button" class="cm-icon-btn" data-call="voice" aria-label="Voice call" title="Voice call">📞</button><button type="button" class="cm-icon-btn" data-call="video" aria-label="Video call" title="Video call">📹</button>` : ""}
-          ${direct ? `<button type="button" class="cm-icon-btn" id="chat-menu-btn" aria-label="More options" aria-haspopup="menu">⋮</button>` : ""}
+          ${direct ? `<button type="button" class="cm-icon-btn" data-call="voice" aria-label="Voice call" title="Voice call"><img src="icons/phone-call.png" height="20" width="20" alt="📞"></button><button type="button" class="cm-icon-btn" data-call="video" aria-label="Video call" title="Video call"><img src="icons/video-call.png" height="20" width="20" alt="📹"></button>` : ""}
+          ${direct ? `<button type="button" class="cm-icon-btn" id="chat-menu-btn" aria-label="More options" aria-haspopup="menu"><img src="icons/menu.png" height="20" width="20" alt="⋮"></button>` : ""}
         </div>
       </header>
       <div class="chat-context" id="chat-context">${contextBarHTML()}</div>
@@ -273,7 +273,7 @@
         <form class="chat-composer" id="chat-composer" autocomplete="off">
           <label class="cm-icon-btn cm-attach" title="Send a picture" aria-label="Send a picture"><span aria-hidden="true"><img src="icons/camera.png" height="20" width="20" alt="📷"></span><input type="file" id="chat-file" accept="image/jpeg,image/png,image/webp" hidden></label>
           <textarea id="chat-input" rows="1" maxlength="2000" placeholder="Type a message" aria-label="Message" ${c.blocked ? "disabled" : ""}></textarea>
-          <button type="button" class="cm-icon-btn" id="chat-mic" aria-label="Record a voice message" title="Voice message"><img src="icons/mic.png" height="20" width="20" alt="🎤"></button>
+          <button type="button" class="cm-icon-btn" id="chat-mic" aria-label="Record a voice message" title="Voice message"><img src="icons/microphone.png" height="20" width="20" alt="🎤"></button>
           <button type="submit" class="cm-send" id="chat-send" aria-label="Send" hidden>➤</button>
         </form>
       </div>`;
@@ -544,6 +544,20 @@
       addOfferToCart(id, qty); toast("Added to your cart at the agreed price."); showPage("cart");
     } catch (error) { toast(error.message); }
   }
+
+
+  /* Keep the open conversation exactly as tall as the visible screen (so the keyboard never pushes the message box away). */
+  (function () {
+    const vv = window.visualViewport; if (!vv) return;
+    const sync = () => {
+      if (document.body.classList.contains("chat-thread-open") && window.scrollY) window.scrollTo(0, 0);
+      const root = document.documentElement.style;
+      root.setProperty("--vv-h", vv.height + "px"); root.setProperty("--vv-top", vv.offsetTop + "px");
+      if (document.body.classList.contains("chat-thread-open")) { const box = $("chat-scroll"); if (box && vv.height < innerHeight - 80 && box.scrollHeight - box.scrollTop - box.clientHeight < 400) box.scrollTop = box.scrollHeight; window.scrollTo(0, 0); }
+    };
+    vv.addEventListener("resize", sync); vv.addEventListener("scroll", sync); sync();
+    new MutationObserver(() => requestAnimationFrame(sync)).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  })();
 
   /* Press and hold a message (or the product card inside it) to open the same menu as the three dots. */
   (function () {

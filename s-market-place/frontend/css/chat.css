@@ -204,3 +204,17 @@
 .cm-product-card, .cm-bubble [data-open-product] { max-width: 100%; box-sizing: border-box; }
 .chat-composer > * { min-width: 0; }
 .cm-menu { max-width: calc(100vw - 32px); }
+
+/* v9.13 WhatsApp-style thread on phones: the conversation fills the screen, only the messages scroll,
+   and the message box stays pinned above the keyboard. */
+@media (max-width: 899px) {
+  body.chat-thread-open { overflow: hidden; overscroll-behavior: none; }
+  body.chat-thread-open .chat-shell { position: fixed; top: var(--vv-top, 0px); left: 0; right: 0; height: var(--vv-h, 100dvh); min-height: 0; grid-template-rows: minmax(0, 1fr); z-index: 70; border-radius: 0; }
+  html:has(body.chat-thread-open) { overflow: hidden; }
+  body.chat-thread-open #page-chat { animation: none !important; transform: none !important; }
+  body.chat-thread-open .chat-main { height: 100%; }
+  body.chat-thread-open .chat-scroll { overscroll-behavior: contain; }
+  body.chat-thread-open .chat-main > * { flex: none; }
+  body.chat-thread-open .chat-main > .chat-scroll { flex: 1 1 auto; }
+  body.chat-thread-open .chat-composer-wrap { flex: none; }
+}

@@ -503,6 +503,15 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 ## v9.11 — Shop links
 - Websites reduced from 3 to 2. New **S-Chat** link (one per shop, https only) with the S-Chat logo (`frontend/icons/social/schat.png`, set in `LINK_ICON_PATHS`; falls back to a chat icon). Database constraint updated automatically on start. Service worker cache v21.
 
+## v9.14 – Cloudflare and Google sign-in (all off until configured)
+- Turnstile human check on sign up, log in and forgot password. Verified on the server; needs `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
+- `TRUST_CLOUDFLARE=1` reads the real visitor IP from `CF-Connecting-IP`, only for requests that come from Cloudflare's published ranges.
+- "Continue with Google" (`POST /api/auth/google`, needs `GOOGLE_CLIENT_ID`): sign in, sign up, link by verified email; two-step sign-in still applies; admins refused.
+- `GET /api/public-config` gives the page its public keys.
+- Database: `users.google_sub` (unique when set). Automatic.
+- vercel.json CSP allows challenges.cloudflare.com and accounts.google.com/gsi. See CLOUDFLARE-GOOGLE-SETUP.md.
+- Service worker cache: stech-mart-v25.
+
 ## v9.13 – Chat redesign
 - The 💰 button is gone from the message box. "Make an offer" (buyer) / "Make a special offer" (trader) now lives in the "…" menu of each shared product card, next to Reply and Report.
 - Pressing and holding a message or shared product card (about half a second) opens the same menu. The offer dialog opens prefilled with that product.
@@ -510,7 +519,8 @@ Tests: `p8.py` (switch), `p9.py` (deals). Cache v9.
 - The menu opens upward when there is no room below, so it is never cut off.
 - Long words and links wrap inside bubbles; product cards, images and the composer no longer overflow on phones.
 - Backend: the offer route accepts an optional `product_id` (same shop only) and re-pins the chat to it. No database changes.
-- Service worker cache: stech-mart-v23.
+- Phones: an open conversation fills the screen like WhatsApp. Only the messages scroll; the message box stays pinned at the bottom and rides above the keyboard (visualViewport).
+- Service worker cache: stech-mart-v24.
 
 ## v9.12 — Security and experience upgrades
 - **Chat safety notice**: a message that tries to move payment outside the app (pay me directly, account numbers with a bank name, crypto, gift cards...) now shows a gentle "Pay only inside STECH MART" note under it for both people (`safety: off_platform` on the message). Admin flagging is unchanged.

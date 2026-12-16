@@ -136,3 +136,17 @@ DEFAULT_CATEGORIES = [
     'Health & Wellness', 'Baby & Kids', 'Sports & Fitness', 'Books & Stationery',
     'Art & Crafts', 'Automotive & Parts', 'Gifts & Occasions', 'General',
 ]
+
+# ----------------------------------------------------------------- Cloudflare (all OFF until you set these on Render)
+# Turnstile = the "are you human?" check on sign up / log in / forgot password. Both keys come from the Cloudflare dashboard.
+# The site key is public (it is shown in the page); the secret key stays on Render only. Leave both empty = check is off.
+TURNSTILE_SITE_KEY = os.environ.get('TURNSTILE_SITE_KEY', '').strip()
+TURNSTILE_SECRET_KEY = os.environ.get('TURNSTILE_SECRET_KEY', '').strip()
+TURNSTILE_ENABLED = bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY)
+# Set to 1 ONLY after the API address really goes through Cloudflare. Then the visitor's real address is read from the
+# CF-Connecting-IP header, and only when the request truly came from a Cloudflare server (so nobody can fake it).
+TRUST_CLOUDFLARE = os.environ.get('TRUST_CLOUDFLARE', '') == '1'
+CLOUDFLARE_EXTRA_RANGES = [r.strip() for r in os.environ.get('CLOUDFLARE_EXTRA_RANGES', '').split(',') if r.strip()]
+
+# ----------------------------------------------------------------- Sign in with Google (OFF until GOOGLE_CLIENT_ID is set)
+GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '').strip()

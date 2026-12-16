@@ -6,6 +6,7 @@ from flask import Blueprint, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
+from cloudflare import check_turnstile
 import email_service
 import security_service as sec
 from auth import make_token, public_user, require_admin, require_login, revoke_all_sessions, USER_COLUMNS
@@ -26,7 +27,11 @@ def forgot_password():
     """Email a 6-digit code. The answer is the same whether or not the email has an account (so it cannot be used to find accounts)."""
     if too_many_requests('forgot', 5, 900):
         return _too_many()
-    email = str(json_body().get('email', '')).strip().lower()
+    data = json_body()
+    human = check_turnstile(data, request.remote_addr)
+    if human:
+        return jsonify(error=human[0], captcha=True), human[1]
+    email = str(data.get('email', '')).strip().lower()
     reply = jsonify(message='If that email has an account, a 6-digit code is on its way. It works for 15 minutes.')
     if not EMAIL_PATTERN.match(email) or len(email) > 255:
         return reply
