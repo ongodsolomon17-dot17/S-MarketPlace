@@ -1,3 +1,10 @@
+# v9.15b — fixes on the staff system
+- Sent notices are clickable: a preview shows who got it, the full text, who sent it and who acknowledged.
+- Dark mode: admin staff screens now follow the site theme (they used fixed light colours).
+- Report / hide / unhide logic: no double-hide; unhide refused while the trader is suspended or the product was erased after 30 days; reversing an erased product refused; "hide until edited" now notifies the admin when the trader edits; a trader-deleted product is not resurrected by unhide; deleted products cannot be hidden.
+- AI-SETUP.md added. Service worker v28.
+- **AI_PROVIDER** setting: anthropic, openai (also Groq/OpenRouter/etc. via OPENAI_BASE_URL) or gemini. No silent fallback between providers.
+
 # v9.15 — Admin & staff management system
 - **One super admin** (`SUPER_ADMIN` env) and **country staff** (max 3 per country, limit set by the super admin). Roles: Moderator, Support, Finance, Lead. Staff join by one-time, email-bound, expiring invite links, then must set an authenticator and a 6-digit PIN.
 - **PIN on every sensitive change**; password + PIN for super-admin-level changes. Weak PINs refused, 5 wrong tries lock 30 min and alert the super admin. Idle sign-out after 30 min.

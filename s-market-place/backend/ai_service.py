@@ -1,6 +1,6 @@
-"""AI helpers for the chat (assistant, translation, smart replies) using Anthropic's Messages API.
+"""AI helpers for the chat (assistant, translation, smart replies). Works with Anthropic, OpenAI-compatible services and Gemini.
 
-Switched on by the ANTHROPIC_API_KEY environment variable. Without it every function here raises AIUnavailable,
+Provider chosen by AI_PROVIDER (anthropic, openai or gemini) and switched on by that provider's key. Without it every function here raises AIUnavailable,
 the routes answer "not set up yet", and the rest of the chat is unaffected. Smart replies also have a built-in fallback.
 
 Safety: message text is always passed as DATA inside tags and the instructions say to ignore any instructions in it;
@@ -12,29 +12,69 @@ import requests
 
 import config
 
-API_URL = 'https://api.anthropic.com/v1/messages'
+ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
+GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 
 
 class AIUnavailable(Exception):
     """The AI service is not set up, or did not answer."""
 
 
+def _key():
+    return {'anthropic': config.ANTHROPIC_API_KEY, 'openai': config.OPENAI_API_KEY, 'gemini': config.GEMINI_API_KEY}.get(config.AI_PROVIDER, '')
+
+
 def enabled():
-    return bool(config.ANTHROPIC_API_KEY)
+    """On only when the chosen provider has its key and a model. Never switches to another company by itself."""
+    if config.AI_PROVIDER == 'openai' and not config.OPENAI_BASE_URL.startswith('https://'):
+        return False
+    return bool(_key() and config.CHAT_AI_MODEL)
+
+
+def provider_label():
+    return config.AI_PROVIDER if enabled() else ''
+
+
+def _call_anthropic(system, messages, max_tokens):
+    r = requests.post(ANTHROPIC_URL, timeout=20, headers={'x-api-key': config.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
+                      json={'model': config.CHAT_AI_MODEL, 'max_tokens': max_tokens, 'system': system, 'messages': messages})
+    if r.status_code != 200:
+        return None
+    return ''.join(p.get('text', '') for p in r.json().get('content', []) if p.get('type') == 'text')
+
+
+def _call_openai(system, messages, max_tokens):
+    r = requests.post(f'{config.OPENAI_BASE_URL}/chat/completions', timeout=20, headers={'Authorization': f'Bearer {config.OPENAI_API_KEY}', 'content-type': 'application/json'},
+                      json={'model': config.CHAT_AI_MODEL, 'max_tokens': max_tokens, 'messages': [{'role': 'system', 'content': system}, *messages]})
+    if r.status_code != 200:
+        return None
+    choices = r.json().get('choices') or [{}]
+    return (choices[0].get('message') or {}).get('content') or ''
+
+
+def _call_gemini(system, messages, max_tokens):
+    contents = [{'role': 'model' if m['role'] == 'assistant' else 'user', 'parts': [{'text': m['content']}]} for m in messages]
+    r = requests.post(GEMINI_URL.format(model=config.CHAT_AI_MODEL), timeout=20, headers={'x-goog-api-key': config.GEMINI_API_KEY, 'content-type': 'application/json'},
+                      json={'system_instruction': {'parts': [{'text': system}]}, 'contents': contents, 'generationConfig': {'maxOutputTokens': max_tokens}})
+    if r.status_code != 200:
+        return None
+    candidates = r.json().get('candidates') or [{}]
+    return ''.join(p.get('text', '') for p in (candidates[0].get('content') or {}).get('parts', []))
+
+
+_CALLERS = {'anthropic': _call_anthropic, 'openai': _call_openai, 'gemini': _call_gemini}
 
 
 def _ask(system, messages, max_tokens=500):
     if not enabled():
         raise AIUnavailable('AI features are not set up yet.')
     try:
-        response = requests.post(API_URL, timeout=20, headers={'x-api-key': config.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
-                                 json={'model': config.CHAT_AI_MODEL, 'max_tokens': max_tokens, 'system': system, 'messages': messages})
-    except requests.RequestException:
+        text = _CALLERS[config.AI_PROVIDER](system, messages, max_tokens)
+    except (requests.RequestException, ValueError):
         raise AIUnavailable('The AI service could not be reached. Please try again.')
-    if response.status_code != 200:
+    if text is None:
         raise AIUnavailable('The AI service is busy. Please try again in a moment.')
-    parts = response.json().get('content', [])
-    text = ''.join(p.get('text', '') for p in parts if p.get('type') == 'text').strip()
+    text = text.strip()
     if not text:
         raise AIUnavailable('The AI service sent an empty answer.')
     return text

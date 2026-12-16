@@ -39,7 +39,7 @@ def act_on_product(con, p, user, product_id, action, reason, data, strike=False)
     """Do one moderation action on a reported product. Returns a Flask response."""
     if action not in ('warn', 'hide', 'require_edits', 'remove', 'unhide', 'dismiss'):
         return jsonify(error='Choose a valid action.'), 400
-    row = con.execute('SELECT p.*, u.id AS tid, u.store_name, u.username, u.country FROM products p JOIN users u ON u.id=p.trader_id WHERE p.id=%s FOR UPDATE OF p', (product_id,)).fetchone()
+    row = con.execute('SELECT p.*, u.id AS tid, u.store_name, u.username, u.country, u.suspended_at FROM products p JOIN users u ON u.id=p.trader_id WHERE p.id=%s FOR UPDATE OF p', (product_id,)).fetchone()
     if not row or not ss.can_see_country(p, row['country']):
         return jsonify(error='Product not found.'), 404
     if action == 'remove' and 'product.remove' not in p['perms']:
@@ -57,6 +57,17 @@ def act_on_product(con, p, user, product_id, action, reason, data, strike=False)
         hidden_action = con.execute('SELECT * FROM mod_actions WHERE id=%s', (row['admin_hidden_action'],)).fetchone() if row['admin_hidden_action'] else None
         if hidden_action and hidden_action['created_by'] != p['id'] and 'action.reverse_others' not in p['perms']:
             return jsonify(error="Only the admin who hid it (or someone allowed to reverse others' actions) can unhide it.", missing_permission='action.reverse_others'), 403
+    if action in ('hide', 'require_edits') and row['admin_hidden_at']:
+        return jsonify(error='An admin already hid this product. Unhide it first, or remove it.'), 400
+    if action == 'remove' and row['deleted_at'] and row['admin_hidden_at']:
+        return jsonify(error='This product was already removed.'), 400
+    if action in ('hide', 'require_edits', 'remove', 'warn') and row['deleted_at'] and not row['admin_hidden_at']:
+        return jsonify(error='The trader already deleted this product.'), 400
+    if action == 'unhide':
+        if row['purged_at']:
+            return jsonify(error='This product was erased permanently (30 days after removal) and cannot be restored.'), 409
+        if row['suspended_at'] and not (hidden_action and hidden_action['kind'] == 'suspension'):
+            return jsonify(error="The trader's shop is suspended. Reactivate the trader first; the product would stay hidden otherwise."), 409
     needed = ss.confirm(con, data)
     if needed:
         return needed
@@ -75,7 +86,8 @@ def act_on_product(con, p, user, product_id, action, reason, data, strike=False)
         con.execute('UPDATE products SET is_active=FALSE, is_paused=FALSE, deleted_at=NOW(), admin_hidden_at=NOW(), admin_hidden_action=%s WHERE id=%s', (action_id, product_id))
         _tell_trader(con, trader['id'], 'A product was removed', f"{row['name']} was removed. {text}" + _appeal_hint(action_id))
     elif action == 'unhide':
-        con.execute('UPDATE products SET is_active=TRUE, is_paused=FALSE, deleted_at=NULL, admin_hidden_at=NULL, admin_hidden_action=NULL WHERE id=%s', (product_id,))
+        con.execute('UPDATE products SET is_active=TRUE, is_paused=FALSE, deleted_at=CASE WHEN %s THEN NULL ELSE deleted_at END, admin_hidden_at=NULL, admin_hidden_action=NULL WHERE id=%s',
+                    (bool(hidden_action and hidden_action['kind'] == 'product_removed') or bool(row['deleted_at'] and not hidden_action), product_id))
         if hidden_action:
             con.execute("UPDATE mod_actions SET status='reversed', reversed_by=%s, reversed_at=NOW(), reverse_reason=%s WHERE id=%s AND status='active'", (p['id'], text, hidden_action['id']))
         _tell_trader(con, trader['id'], 'Your product is visible again', f"{row['name']} is back on the shop. {text}")
@@ -99,6 +111,15 @@ def lift_suspension(con, trader_id, action_id):
     con.execute("UPDATE users SET suspended_at=NULL, suspended_until=NULL, suspend_reason='' WHERE id=%s", (trader_id,))
     con.execute('UPDATE products SET is_active=TRUE, is_paused=FALSE, admin_hidden_at=NULL, admin_hidden_action=NULL '
                 'WHERE trader_id=%s AND admin_hidden_action=%s AND deleted_at IS NULL', (trader_id, action_id))
+
+
+def reverse_blocker(con, action):
+    """A reason this action can no longer be undone (or None). A removed product is erased for good 30 days later."""
+    if action['status'] == 'active' and action['kind'] in ('product_hidden', 'edits_required', 'product_removed') and action['product_id']:
+        row = con.execute('SELECT purged_at FROM products WHERE id=%s', (action['product_id'],)).fetchone()
+        if not row or row['purged_at']:
+            return 'The product was erased permanently, so this cannot be undone.'
+    return None
 
 
 def reverse_effect(con, action, by_id, reason):

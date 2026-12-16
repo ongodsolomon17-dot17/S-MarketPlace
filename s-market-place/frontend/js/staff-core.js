@@ -120,7 +120,7 @@
     else if (type === "appeal") { S.goto("appeals"); setTimeout(() => S.openAppeal && S.openAppeal(id), 150); }
     else if (type === "dispute") S.goto("disputes");
     else if (type === "payout") S.goto("payouts");
-    else if (type === "notice") S.goto("notices");
+    else if (type === "notice") { S.goto("notices"); setTimeout(() => S.openNotice && S.openNotice(id), 150); }
     else S.goto("audit");
   };
 

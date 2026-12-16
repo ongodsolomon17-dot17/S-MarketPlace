@@ -574,6 +574,9 @@ def reverse_from_audit(audit_id):
             return jsonify(error='Your role cannot reverse this kind of action.', missing_permission=needs), 403
         if act['created_by'] != g.user['id'] and 'action.reverse_others' not in g.staff['perms']:
             return jsonify(error="Only the admin who took the action, or someone allowed to reverse others' actions, can reverse it.", missing_permission='action.reverse_others'), 403
+        blocked = moderation.reverse_blocker(con, act)
+        if blocked:
+            return jsonify(error=blocked), 409
         needed = ss.confirm(con, data)
         if needed:
             return needed
@@ -816,6 +819,24 @@ def list_notices():
                              'acks': r['acks'], 'created_at': iso(r['created_at'])} for r in rows])
 
 
+@bp.get('/api/staff/notices/<int:notice_id>')
+@require_perm('notice.send')
+def notice_detail(notice_id):
+    cc_sql, cc_args = ss.country_clause(g.staff, 'n.country')
+    with db() as con:
+        n = con.execute(f"""SELECT n.*, COALESCE(NULLIF(TRIM(CONCAT(s.first_name,' ',s.last_name)),''), s.username) AS sender,
+                                   t.username AS target_username, COALESCE(t.store_name, t.username) AS target_name
+                            FROM admin_notices n LEFT JOIN users s ON s.id=n.created_by LEFT JOIN users t ON t.id=n.target_user_id
+                            WHERE n.id=%s {cc_sql}""", (notice_id, *cc_args)).fetchone()
+        if not n:
+            return jsonify(error='Notice not found.'), 404
+        acks = con.execute("""SELECT COALESCE(u.store_name, u.username) AS name, a.acked_at FROM admin_notice_acks a JOIN users u ON u.id=a.user_id
+                              WHERE a.notice_id=%s ORDER BY a.acked_at DESC LIMIT 50""", (notice_id,)).fetchall()
+    return jsonify(notice={'id': n['id'], 'audience': n['audience'], 'country': n['country'].upper(), 'title': n['title'], 'message': n['message'], 'require_ack': n['require_ack'],
+                           'important': n['important'], 'recipients': n['recipients'], 'sender': n['sender'], 'target': n['target_name'] if n['audience'] == 'user' else None,
+                           'created_at': iso(n['created_at']), 'acks': [{'name': a['name'], 'at': iso(a['acked_at'])} for a in acks]})
+
+
 # ---- what a member sees
 def _my_notices(con, user, only_pending=False):
     rows = con.execute("""SELECT n.id, n.title, n.message, n.require_ack, n.important, n.created_at, (a.user_id IS NOT NULL) AS acked
@@ -989,6 +1010,9 @@ def decide_appeal(appeal_id):
             return jsonify(error='A final review is decided by the super admin.'), 403
         if action['created_by'] == g.user['id'] and g.staff['kind'] != 'super':
             return jsonify(error='You took the original action, so another admin must decide this appeal.'), 403
+        blocked = moderation.reverse_blocker(con, action) if outcome in ('reversed', 'partly_reversed') else None
+        if blocked:
+            return jsonify(error=blocked + ' Choose "upheld", or restore it another way.'), 409
         needed = ss.confirm(con, data)
         if needed:
             return needed

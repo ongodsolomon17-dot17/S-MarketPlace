@@ -6,6 +6,7 @@ from flask import Blueprint, g, jsonify, request
 from psycopg.types.json import Jsonb
 
 import chat_service
+import escrow_service
 import image_service
 import stock_alerts
 from auth import require_role
@@ -267,6 +268,11 @@ def update_product(product_id):
         row = con.execute('UPDATE products SET ' + ', '.join(f'{key}=%s' for key in fields)
                           + ' WHERE id=%s AND trader_id=%s AND deleted_at IS NULL RETURNING *',
                           (*fields.values(), product_id, g.user['id'])).fetchone()
+        if row and row['admin_hidden_action']:                           # edited while an admin is waiting for changes: tell that admin
+            waiting = con.execute("SELECT id, created_by FROM mod_actions WHERE id=%s AND kind='edits_required' AND status='active'", (row['admin_hidden_action'],)).fetchone()
+            if waiting:
+                escrow_service.notify(con, waiting['created_by'], 'A trader edited a product you asked them to change',
+                                      f"{row['name']} was edited (case #{waiting['id']}). Review it and unhide it if it is fixed.", 'admin')
         if row and 'stock' in fields:
             stock_alerts.after_restock(con, row['id'], current['stock'])
         if row and 'price' in fields:

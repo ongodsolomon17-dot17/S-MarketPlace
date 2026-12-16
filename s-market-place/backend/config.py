@@ -79,9 +79,17 @@ PIN_PEPPER = os.environ.get('PIN_PEPPER', '') or SECRET_KEY
 CHAT_ALLOWED_HOSTS = [h.strip().lower() for h in os.environ.get('CHAT_ALLOWED_HOSTS', '').split(',') if h.strip()]
 
 # --------------------------------------------------------------------------- built-in chat
-# AI features (assistant, translation, smart replies). Leave ANTHROPIC_API_KEY empty to switch them off: the rest of the chat works without it.
+# AI features (assistant, translation, smart replies). Choose the company with AI_PROVIDER: anthropic, openai or gemini.
+#   anthropic: ANTHROPIC_API_KEY            openai: OPENAI_API_KEY (+ OPENAI_BASE_URL for Groq, OpenRouter, Together... any OpenAI-compatible service)
+#   gemini:    GEMINI_API_KEY               CHAT_AI_MODEL (optional) picks the model, otherwise a cheap default for that company is used.
+# Leave AI_PROVIDER empty and it uses Anthropic when ANTHROPIC_API_KEY is set. A chosen provider without its key is OFF; it never falls back to another company.
 ANTHROPIC_API_KEY = os.environ.get('ANTHROPIC_API_KEY', '')
-CHAT_AI_MODEL = os.environ.get('CHAT_AI_MODEL', 'claude-haiku-5-5')
+OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
+OPENAI_BASE_URL = os.environ.get('OPENAI_BASE_URL', 'https://api.openai.com/v1').rstrip('/')
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
+AI_PROVIDER = os.environ.get('AI_PROVIDER', '').strip().lower() or ('anthropic' if ANTHROPIC_API_KEY else '')
+AI_DEFAULT_MODELS = {'anthropic': 'claude-haiku-5-5', 'openai': 'gpt-4o-mini', 'gemini': 'gemini-2.0-flash'}
+CHAT_AI_MODEL = os.environ.get('CHAT_AI_MODEL', '').strip() or AI_DEFAULT_MODELS.get(AI_PROVIDER, '')
 # WebRTC servers for voice/video calls, as JSON, e.g. [{"urls":"stun:stun.l.google.com:19302"},{"urls":"turn:turn.example.com:3478","username":"u","credential":"p"}]
 # A TURN server is needed for calls to work on every network; the free Google STUN default works on many.
 import json as _json

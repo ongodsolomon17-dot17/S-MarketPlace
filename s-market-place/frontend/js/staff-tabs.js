@@ -158,7 +158,7 @@
         ${has("notice.send") ? `<section class="panel-list"><h3>Send a notice to this trader</h3><label class="payout-label" for="st-tr-ntitle">Title</label><input id="st-tr-ntitle" maxlength="160">
           <label class="payout-label" for="st-tr-nmsg">Message</label><textarea id="st-tr-nmsg" rows="3" maxlength="2000"></textarea><label class="st-check"><input type="checkbox" id="st-tr-nack"> They must acknowledge it</label>
           <button type="button" class="primary-button" data-st-tr-act="notice">Send notice</button></section>` : ""}
-        <section class="panel-list"><h3>History</h3>${historyBlock(d.history)}${d.notices.length ? `<h3>Notices sent</h3>${d.notices.map(n => `<p>${esc(n.title)} <span class="muted">${esc(S.when(n.created_at))}</span> ${n.require_ack ? (n.acked ? tag("Acknowledged", "ok") : tag("Not acknowledged yet", "warn")) : ""}</p>`).join("")}` : ""}</section>`;
+        <section class="panel-list"><h3>History</h3>${historyBlock(d.history)}${d.notices.length ? `<h3>Notices sent</h3>${d.notices.map(n => `<p><button type="button" class="st-link" data-st-notice="${n.id}">${esc(n.title)}</button> <span class="muted">${esc(S.when(n.created_at))}</span> ${n.require_ack ? (n.acked ? tag("Acknowledged", "ok") : tag("Not acknowledged yet", "warn")) : ""}</p>`).join("")}` : ""}</section>`;
       host.dataset.trader = id; host.dataset.verified = t.verified ? "1" : "";
     } catch (e) { host.innerHTML = `${back("All traders", "data-st-tr-back")}<p class="muted">${esc(e.message)}</p>`; }
   }
@@ -198,9 +198,22 @@
     };
     try {
       const d = await apiRequest("/api/staff/notices");
-      document.getElementById("st-n-list").innerHTML = d.notices.length ? `<div class="st-table">${d.notices.map(n => `<div class="st-trow"><span class="st-grow"><b>${esc(n.title)}</b><small>${esc(n.audience)}${n.country ? " · " + esc(n.country) : ""} · ${n.recipients} recipients</small></span><span class="muted">${esc(S.when(n.created_at))}</span><span>${n.require_ack ? tag(n.acks + " acknowledged") : ""}</span></div>`).join("")}</div>` : '<p class="muted">None yet.</p>';
+      document.getElementById("st-n-list").innerHTML = d.notices.length ? `<div class="st-table">${d.notices.map(n => `<button type="button" class="st-trow" data-st-notice="${n.id}"><span class="st-grow"><b>${esc(n.title)}</b><small>${esc(n.audience)}${n.country ? " · " + esc(n.country) : ""} · ${n.recipients} recipient${n.recipients === 1 ? "" : "s"}</small></span><span class="muted">${esc(S.when(n.created_at))}</span><span>${n.require_ack ? tag(n.acks + " acknowledged") : ""}</span></button>`).join("")}</div>` : '<p class="muted">None yet.</p>';
     } catch (err) { document.getElementById("st-n-list").innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
   });
+
+  async function openNotice(id) {
+    try {
+      const n = (await apiRequest(`/api/staff/notices/${id}`)).notice;
+      const who = n.audience === "user" ? `One member: ${esc(n.target || "")}` : ({ traders: "All traders", buyers: "All buyers", everyone: "Everyone" }[n.audience] + (n.country ? " in " + esc(n.country) : " in every country"));
+      S.openDrawer(`<h2>${esc(n.title)}</h2>${S.kv([["To", who], ["Recipients", String(n.recipients)], ["Sent by", esc(n.sender || "")], ["Sent", esc(S.when(n.created_at))], ["Acknowledgement", n.require_ack ? `Required · ${n.acks.length} so far` : "Not required"]])}
+        <h3>What members read</h3><p class="st-quote">${esc(n.message)}</p>
+        ${n.require_ack ? `<h3>Acknowledged by</h3>${n.acks.length ? n.acks.map(a => `<p>${esc(a.name)} <span class="muted">${esc(S.when(a.at))}</span></p>`).join("") : '<p class="muted">Nobody yet.</p>'}` : ""}
+        <div class="st-row"><button type="button" class="primary-button" data-st-close>Close</button></div>`);
+    } catch (err) { fail(err); }
+  }
+  S.openNotice = openNotice;
+  document.addEventListener("click", e => { const b = e.target.closest?.("[data-st-notice]"); if (b) openNotice(b.dataset.stNotice); });
 
   /* ================================================================ Staff (super admin) */
   S.register("staff", async pane => {
