@@ -1,7 +1,7 @@
 """Delivery settings: the administrator's rate table, and each trader's choice between flat and dynamic delivery."""
 from flask import Blueprint, g, jsonify
 
-from auth import require_admin, require_role
+from auth import require_perm, require_role
 import platform_settings
 from database import db
 from helpers import json_body
@@ -26,7 +26,7 @@ def _public_rates(row):
 
 
 @bp.get('/api/admin/delivery/rates')
-@require_admin()
+@require_perm('delivery.manage')
 def get_rates():
     with db() as con:
         row = con.execute('SELECT * FROM delivery_rate_config WHERE is_active LIMIT 1').fetchone()
@@ -36,7 +36,7 @@ def get_rates():
 
 
 @bp.put('/api/admin/delivery/rates')
-@require_admin()
+@require_perm('delivery.manage')
 def save_rates():
     """Saving never edits an old row: it adds a new version and makes it the active one, so past orders keep their numbers."""
     try:
@@ -58,14 +58,14 @@ def save_rates():
 
 
 @bp.get('/api/admin/delivery/platform')
-@require_admin()
+@require_perm('delivery.manage')
 def get_platform_delivery():
     with db() as con:
         return jsonify(enabled=platform_settings.platform_delivery_on(con), engine=pricing.active_engine_name())
 
 
 @bp.put('/api/admin/delivery/platform')
-@require_admin()
+@require_perm('delivery.manage')
 def set_platform_delivery():
     """ON: Stech Mart collects, ships and delivers, and dynamic-delivery sellers are priced by distance and weight.
     OFF: every seller delivers on their own and is paid the delivery fee they set. Orders already placed keep the way they were priced."""

@@ -41,6 +41,8 @@ def run_periodically(force=False, background=True):
             product_service.purge_deleted_products(con)
             escrow_service.auto_release(con)
             subscription_service.create_due_subscription_in_app_notices(con)
+            import moderation
+            moderation.expire_suspensions(con)
             if now - _last_purge > 3600:
                 _last_purge = now
                 feed.purge_old_interactions(con)

@@ -7,9 +7,10 @@ import hashlib
 import secrets
 from flask import Blueprint, current_app, g, jsonify, request
 import config
+import staff_service
 import payment_service
 import escrow_service
-from auth import require_admin
+from auth import require_perm, require_admin
 from database import db
 from helpers import (TOO_MANY_MESSAGE, iso, json_body, too_many_requests)
 from routes.delivery import DISPUTE_REASONS
@@ -111,7 +112,7 @@ def verify_admin_mfa_setup():
     return jsonify(message='Authenticator MFA is now enabled for this admin account.')
 
 @bp.post('/api/admin/mfa/recovery-codes')
-@require_admin
+@require_perm('overview.view')
 def create_admin_mfa_recovery_codes():
     if too_many_requests(f'admin-mfa-recovery:{g.user["id"]}', 5, 600):
         return jsonify(error=TOO_MANY_MESSAGE), 429
@@ -172,7 +173,7 @@ def create_admin_mfa_recovery_codes():
     )
 
 @bp.get('/api/admin/overview')
-@require_admin
+@require_perm('overview.view')
 def overview():
     """Where all the money is, so it can be matched against the Paystack balance.
     The heavy totals are cached for 60 seconds (add ?fresh=1 to recalculate); the counters are always live."""
@@ -187,12 +188,14 @@ def overview():
         waiting = con.execute("SELECT COUNT(*) AS n FROM payouts WHERE status='requested'").fetchone()['n']
         open_disputes = con.execute("SELECT COUNT(*) AS n FROM disputes WHERE status='open'").fetchone()['n']
         con2_reports = con.execute("SELECT COUNT(*) AS n FROM product_reports WHERE status='open'").fetchone()['n']
+    counts = dict(payouts_waiting=waiting, open_disputes=open_disputes, open_reports=con2_reports)
+    if 'payout.manage' not in g.staff['perms']:                       # money totals are for finance and the owners only
+        return jsonify(**counts)
     return jsonify(
         held_in_escrow=float(sales['held']), disputed=float(sales['disputed']),
         owed_to_traders=float(sales['released'] - paid),          # released to traders but not yet paid out
         paid_out=float(paid), commission_earned=float(sales['commission_earned']),
-        payouts_waiting=waiting, open_disputes=open_disputes,
-        open_reports=con2_reports)
+        **counts)
 
 
 _overview_cache = {}
@@ -211,7 +214,7 @@ def _overview_totals(con):
 
 
 @bp.get('/api/admin/subscription-plans')
-@require_admin
+@require_perm('plan.manage')
 def subscription_plans():
     with db() as con:
         rows = con.execute(
@@ -222,7 +225,7 @@ def subscription_plans():
 
 
 @bp.patch('/api/admin/subscription-plans')
-@require_admin
+@require_perm('plan.manage')
 def update_subscription_plan():
     if not config.PAYSTACK_SECRET_KEY:
         return jsonify(
@@ -230,6 +233,10 @@ def update_subscription_plan():
         ), 503
 
     data = json_body()
+    with db() as con:
+        needed = staff_service.confirm(con, data, password=True)
+    if needed:
+        return needed
     plan = str(data.get('plan', '')).strip()
 
     if plan not in ('monthly', 'yearly'):
@@ -302,7 +309,7 @@ def _page_args(default=20):
 
 
 @bp.get('/api/admin/disputes')
-@require_admin
+@require_perm('dispute.manage')
 def list_disputes():
     from helpers import like_term
     page, per = _page_args()
@@ -333,17 +340,19 @@ def list_disputes():
 def _staff_list():
     """The people who can be given a dispute: every account listed in ADMIN_USER_IDS."""
     with db() as con:
-        rows = con.execute('SELECT id, first_name, username FROM users WHERE id = ANY(%s) ORDER BY id', (sorted(config.ADMIN_USER_IDS),)).fetchall()
+        ids = set(staff_service.admin_ids(con))
+        ids |= {r['user_id'] for r in con.execute("SELECT user_id FROM staff_members WHERE status='active' AND role IN ('support','finance','lead')")}
+        rows = con.execute('SELECT id, first_name, username FROM users WHERE id = ANY(%s) ORDER BY id', (sorted(ids),)).fetchall()
     return [{'id': r['id'], 'name': r['first_name'] or r['username']} for r in rows]
 
 
 @bp.post('/api/admin/disputes/<int:dispute_id>/assign')
-@require_admin
+@require_perm('dispute.manage')
 def assign_dispute(dispute_id):
     """Give an open dispute to one staff member (or null to un-assign) so two people never work on the same case."""
     raw = json_body().get('admin_id')
     admin_id = None if raw in (None, '', 0) else raw
-    if admin_id is not None and (not isinstance(admin_id, int) or admin_id not in config.ADMIN_USER_IDS):
+    if admin_id is not None and (not isinstance(admin_id, int) or admin_id not in {a['id'] for a in _staff_list()}):
         return jsonify(error='Choose one of the admin team.'), 400
     with db() as con:
         row = con.execute("UPDATE disputes SET assigned_to=%s WHERE id=%s AND status='open' RETURNING id", (admin_id, dispute_id)).fetchone()
@@ -355,15 +364,16 @@ def assign_dispute(dispute_id):
 
 
 @bp.get('/api/admin/product-reports')
-@require_admin
+@require_perm('report.view')
 def list_product_reports():
     """Moderation queue: products that shoppers reported."""
     from routes.growth import REPORT_REASONS
     page, per = _page_args()
     status = request.args.get('status', 'open')
-    where, args = '', []
+    cc_sql, cc_args = staff_service.country_clause(g.staff, 't.country')
+    where, args = f'WHERE TRUE {cc_sql}', list(cc_args)
     if status in ('open', 'resolved', 'dismissed'):
-        where, args = 'WHERE r.status = %s', [status]
+        where, args = where + ' AND r.status = %s', args + [status]
     with db() as con:
         rows = con.execute(
             f"""SELECT r.id, r.status, r.reason, r.details, r.created_at, r.resolution, p.id AS product_id, p.name AS product_name, p.is_active,
@@ -376,25 +386,23 @@ def list_product_reports():
 
 
 @bp.post('/api/admin/product-reports/<int:report_id>/resolve')
-@require_admin
+@require_perm('report.act')
 def resolve_product_report(report_id):
-    action = str(json_body().get('action', ''))
+    """Quick action from the older reports list. The full case page is /api/staff/cases/product/<id>."""
+    import moderation
+    data = json_body()
+    action = str(data.get('action', ''))
     if action not in ('dismiss', 'hide'):
         return jsonify(error='Choose dismiss or hide the product.'), 400
     with db() as con:
-        report = con.execute("UPDATE product_reports SET status=%s, resolution=%s, resolved_at=NOW() WHERE id=%s AND status='open' RETURNING product_id",
-                             ('dismissed' if action == 'dismiss' else 'resolved', action, report_id)).fetchone()
+        report = con.execute('SELECT product_id FROM product_reports WHERE id=%s AND status=\'open\'', (report_id,)).fetchone()
         if not report:
             return jsonify(error='This report is not open.'), 404
-        if action == 'hide':
-            product = con.execute('UPDATE products SET is_paused=TRUE, is_active=FALSE WHERE id=%s RETURNING name, trader_id', (report['product_id'],)).fetchone()
-            if product:
-                escrow_service.notify(con, product['trader_id'], 'A product was hidden', f"{product['name']} was hidden after a report. Contact support if you think this is a mistake.", 'trader-dashboard')
-    return jsonify(message='Report closed.' + (' The product was hidden.' if action == 'hide' else ''))
+        return moderation.act_on_product(con, g.staff, g.user, report['product_id'], action, str(data.get('reason', '')), data, strike=bool(data.get('strike')))
 
 
 @bp.post('/api/admin/disputes/<int:dispute_id>/resolve')
-@require_admin
+@require_perm('dispute.manage')
 def resolve_dispute(dispute_id):
     """Decide a dispute: "release" pays the trader; "refund" sides with the buyer (refund them in the Paystack dashboard)."""
     data = json_body()
@@ -402,9 +410,13 @@ def resolve_dispute(dispute_id):
     if decision not in ('release', 'refund'):
         return jsonify(error='Choose release or refund.'), 400
     with db() as con:
+        needed = staff_service.confirm(con, data)
+        if needed:
+            return needed
         dispute = con.execute('SELECT id, order_item_id, buyer_id, status FROM disputes WHERE id=%s FOR UPDATE', (dispute_id,)).fetchone()
         if not dispute or dispute['status'] != 'open':
             return jsonify(error='This dispute is not open.'), 404
+        staff_service.log(con, g.staff, 'dispute.' + decision, 'money', target_type='dispute', target_id=dispute_id, target_label=f'Dispute #{dispute_id}', reason=note, impact=True)
         if decision == 'release':
             escrow_service.release_item(con, dispute['order_item_id'])
         else:
@@ -420,7 +432,7 @@ def resolve_dispute(dispute_id):
 
 # ----------------------------------------------------------------------------- payouts
 @bp.get('/api/admin/payouts')
-@require_admin
+@require_perm('payout.manage')
 def list_payouts():
     from helpers import like_term
     page, per = _page_args()
@@ -457,30 +469,47 @@ def _finish_payout(payout_id, status, reference, note, title, body):
 
 
 @bp.post('/api/admin/payouts/<int:payout_id>/paid')
-@require_admin
+@require_perm('payout.manage')
 def mark_payout_paid(payout_id):
     """Record that you have sent the money to the trader's bank account."""
-    reference = str((json_body()).get('reference', '')).strip()[:120]
+    data = json_body()
+    reference = str(data.get('reference', '')).strip()[:120]
+    with db() as con:
+        row = con.execute("SELECT amount, trader_id FROM payouts WHERE id=%s AND status='requested'", (payout_id,)).fetchone()
+        if row and float(row['amount']) > staff_service.HIGH_PAYOUT_LIMIT and 'payout.high' not in g.staff['perms'] and g.staff['kind'] != 'legacy':
+            return jsonify(error=f'Payouts above ₦{staff_service.HIGH_PAYOUT_LIMIT:,} need the high-value payout permission.', missing_permission='payout.high'), 403
+        needed = staff_service.confirm(con, data)
+        if needed:
+            return needed
+        if row:
+            staff_service.log(con, g.staff, 'payout.paid', 'money', target_type='payout', target_id=payout_id, target_label=f"₦{float(row['amount']):,.2f}", reason=reference, impact=float(row['amount']) > staff_service.HIGH_PAYOUT_LIMIT)
     return _finish_payout(payout_id, 'paid', reference, '', 'Payout sent', '{amount} was sent to your bank account.')
 
 
 @bp.post('/api/admin/payouts/<int:payout_id>/reject')
-@require_admin
+@require_perm('payout.manage')
 def reject_payout(payout_id):
     """Refuse a payout request; the money goes back to the trader's available balance."""
-    note = str((json_body()).get('note', '')).strip()[:500]
+    data = json_body()
+    note = str(data.get('note', '')).strip()[:500]
+    with db() as con:
+        needed = staff_service.confirm(con, data)
+        if needed:
+            return needed
+        staff_service.log(con, g.staff, 'payout.rejected', 'money', target_type='payout', target_id=payout_id, target_label=f'Payout #{payout_id}', reason=note)
     return _finish_payout(payout_id, 'rejected', '', note, 'Payout request declined',
                           'Your request for {amount} was declined' + (f': {note}' if note else '.'))
 
 
 # ----------------------------------------------------------------------------- verified traders
 @bp.get('/api/admin/traders')
-@require_admin
+@require_perm('trader.view')
 def admin_traders():
     """Find traders by shop name, username, email or name, to give or remove the Verified badge."""
     from helpers import like_term
     term = like_term(request.args.get('q', '').strip())
     page, per = _page_args()
+    cc_sql, cc_args = staff_service.country_clause(g.staff, 'u.country')
     with db() as con:
         rows = con.execute(
             """SELECT u.id, u.username, u.email, u.first_name, u.last_name, u.store_name, u.profile_image,
@@ -490,15 +519,15 @@ def admin_traders():
                       (SELECT COUNT(*) FROM trader_ratings r WHERE r.trader_id = u.id)::int AS rating_count
                FROM users u
                WHERE u.role = 'trader' AND (u.store_name ILIKE %s OR u.username ILIKE %s OR u.email ILIKE %s
-                                            OR u.first_name ILIKE %s OR u.last_name ILIKE %s)
-               ORDER BY u.is_verified DESC, u.store_name, u.id LIMIT %s OFFSET %s""",
-            (term, term, term, term, term, per + 1, (page - 1) * per)).fetchall()
+                                            OR u.first_name ILIKE %s OR u.last_name ILIKE %s) {cc}
+               ORDER BY u.is_verified DESC, u.store_name, u.id LIMIT %s OFFSET %s""".replace('{cc}', cc_sql),
+            (term, term, term, term, term, *cc_args, per + 1, (page - 1) * per)).fetchall()
     return jsonify(has_more=len(rows) > per, page=page, traders=[{**dict(r), 'rating': float(r['rating']) if r['rating'] is not None else None,
                              'verified_at': iso(r['verified_at']), 'created_at': iso(r['created_at'])} for r in rows[:per]])
 
 
 @bp.get('/api/admin/subscriptions')
-@require_admin
+@require_perm('plan.manage')
 def admin_subscriptions():
     """Every trader's subscription: filter by status, search by shop, page through."""
     from helpers import like_term
@@ -521,11 +550,18 @@ def admin_subscriptions():
 
 
 @bp.post('/api/admin/traders/<int:trader_id>/verify')
-@require_admin
+@require_perm('trader.verify')
 def admin_verify_trader(trader_id):
     """Give (verified: true) or remove (verified: false) a trader's Verified badge. The change is logged."""
-    verified = bool((json_body()).get('verified'))
+    data = json_body()
+    verified = bool(data.get('verified'))
     with db() as con:
+        needed = staff_service.confirm(con, data)
+        if needed:
+            return needed
+        trader_country = con.execute("SELECT country FROM users WHERE id=%s AND role='trader'", (trader_id,)).fetchone()
+        if trader_country and not staff_service.can_see_country(g.staff, trader_country['country']):
+            return jsonify(error='This trader belongs to another country.'), 403
         row = con.execute(
             "UPDATE users SET is_verified=%s, verified_at = CASE WHEN %s THEN NOW() ELSE NULL END "
             "WHERE id=%s AND role='trader' RETURNING id, store_name, username, is_verified",
@@ -536,6 +572,8 @@ def admin_verify_trader(trader_id):
             """INSERT INTO admin_audit_log(admin_user_id, action, target_type, target_id, details)
                VALUES (%s, %s, 'trader', %s, jsonb_build_object('username', %s::text))""",
             (g.user['id'], 'trader_verified' if verified else 'trader_unverified', trader_id, row['username']))
+        staff_service.log(con, g.staff, 'trader.verified' if verified else 'trader.unverified', 'member', target_type='trader', target_id=trader_id,
+                          target_label=row['store_name'] or row['username'], country=trader_country['country'] if trader_country else '')
         escrow_service.notify(
             con, trader_id,
             'Your shop is now verified' if verified else 'Verified badge removed',

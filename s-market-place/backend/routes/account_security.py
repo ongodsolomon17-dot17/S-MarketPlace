@@ -8,6 +8,7 @@ from itsdangerous import BadSignature, SignatureExpired
 from werkzeug.security import check_password_hash
 
 import config
+import staff_service
 import escrow_service
 import mfa_service
 import security_service as sec
@@ -185,7 +186,7 @@ def mfa_login():
         return _too_many()
     with db() as con:
         user = con.execute(f'SELECT {USER_COLUMNS},password_hash FROM users WHERE id=%s', (user_id,)).fetchone()
-        if not user or _fingerprint(user['password_hash']) != str(payload[1]) or user_id in config.ADMIN_USER_IDS:
+        if not user or _fingerprint(user['password_hash']) != str(payload[1]) or staff_service.is_admin_id(user_id):
             return jsonify(error='Your sign-in is invalid. Sign in again.'), 401
         if not _code_ok(con, user_id, code, recovery):
             sec.log_event(con, user_id, 'mfa_failed')

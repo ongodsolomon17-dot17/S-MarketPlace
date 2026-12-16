@@ -1,3 +1,14 @@
+# v9.15 — Admin & staff management system
+- **One super admin** (`SUPER_ADMIN` env) and **country staff** (max 3 per country, limit set by the super admin). Roles: Moderator, Support, Finance, Lead. Staff join by one-time, email-bound, expiring invite links, then must set an authenticator and a 6-digit PIN.
+- **PIN on every sensitive change**; password + PIN for super-admin-level changes. Weak PINs refused, 5 wrong tries lock 30 min and alert the super admin. Idle sign-out after 30 min.
+- **Extra permissions** for one admin (password + PIN, optional expiry, reversible).
+- **Live activity feed** (clickable to the full record, "Open the main data", Reverse) and a **smart audit log** (monthly, by country, by admin, search, filters, CSV export, hash-chained with tamper check).
+- **Reports** grouped per product with a case page; each report opens its own detail.
+- **Traders**: suspend/reactivate (shop hidden, payouts and new listings paused, can still sign in), strikes, hide/unhide/remove products, notices (optional acknowledgement), **appeals** (50–1500 characters, up to 5 evidence pictures, 7-day window, 72 h reply target, reviewed by a different admin, final review by the super admin).
+- Members see an **Account standing** card and banner (notices, decisions, appeal form).
+- New files: backend `staff_service.py`, `moderation.py`, `routes/staff_admin.py`; frontend `js/staff-core.js`, `js/staff-tabs.js`, `js/account-standing.js`, `css/staff.css`. Many new tables/columns (all idempotent). Service worker cache v27. Public product JSON no longer carries `admin_hidden_*`.
+- See STAFF-SETUP.md.
+
 # Delivery system, Phase 2 of 7 (locations) — work in progress
 - **Real coordinates**: saved addresses now store latitude, longitude, area, landmark, country and how the spot was chosen (GPS, search or pin). Old addresses keep working without coordinates.
 - **Location picker** (Settings > Saved addresses and Collection address): search suggestions, "Use my location" (GPS), a map with a pin you can drag, and editable address fields. The server finds the address and nearest landmark for a pin.

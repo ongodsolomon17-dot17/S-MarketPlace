@@ -124,6 +124,67 @@ SCHEMA = [
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT",
+    # ---- staff system: roles, countries, invites, PIN, grants, moderation cases, appeals, notices, chained audit log ----
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS country VARCHAR(2) NOT NULL DEFAULT 'ng'",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_at TIMESTAMPTZ",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_until TIMESTAMPTZ",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS suspend_reason VARCHAR(500) NOT NULL DEFAULT ''",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS admin_hidden_at TIMESTAMPTZ",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS admin_hidden_action BIGINT",
+    """CREATE TABLE IF NOT EXISTS country_settings (
+        country VARCHAR(2) PRIMARY KEY, name VARCHAR(80) NOT NULL DEFAULT '',
+        admin_limit SMALLINT NOT NULL DEFAULT 3 CHECK (admin_limit BETWEEN 1 AND 3),
+        launched BOOLEAN NOT NULL DEFAULT TRUE)""",
+    """CREATE TABLE IF NOT EXISTS staff_members (
+        user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
+        role VARCHAR(12) NOT NULL CHECK (role IN ('moderator','support','finance','lead')),
+        country VARCHAR(2) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),
+        invited_by BIGINT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), suspended_at TIMESTAMPTZ, suspend_reason VARCHAR(500) NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS staff_invites (
+        id BIGSERIAL PRIMARY KEY, token_hash CHAR(64) NOT NULL UNIQUE, email VARCHAR(160) NOT NULL,
+        role VARCHAR(12) NOT NULL CHECK (role IN ('moderator','support','finance','lead')), country VARCHAR(2) NOT NULL,
+        expires_at TIMESTAMPTZ NOT NULL, created_by BIGINT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        used_at TIMESTAMPTZ, used_by BIGINT, revoked_at TIMESTAMPTZ)""",
+    """CREATE TABLE IF NOT EXISTS staff_grants (
+        id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT, permission VARCHAR(40) NOT NULL,
+        reason VARCHAR(300) NOT NULL DEFAULT '', granted_by BIGINT NOT NULL, granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ, revoked_by BIGINT)""",
+    "CREATE INDEX IF NOT EXISTS idx_staff_grants_user ON staff_grants(user_id)",
+    """CREATE TABLE IF NOT EXISTS staff_pins (
+        user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, pin_hash TEXT NOT NULL,
+        set_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), failed SMALLINT NOT NULL DEFAULT 0, locked_until TIMESTAMPTZ)""",
+    """CREATE TABLE IF NOT EXISTS staff_audit (
+        id BIGSERIAL PRIMARY KEY, actor_id BIGINT, actor_name VARCHAR(120) NOT NULL DEFAULT '', actor_role VARCHAR(20) NOT NULL DEFAULT '',
+        country VARCHAR(2) NOT NULL DEFAULT '', category VARCHAR(12) NOT NULL, action VARCHAR(60) NOT NULL, impact BOOLEAN NOT NULL DEFAULT FALSE,
+        target_type VARCHAR(30) NOT NULL DEFAULT '', target_id BIGINT, target_label VARCHAR(160) NOT NULL DEFAULT '',
+        reason VARCHAR(600) NOT NULL DEFAULT '', before JSONB, after JSONB, case_id BIGINT,
+        ip VARCHAR(60) NOT NULL DEFAULT '', device VARCHAR(160) NOT NULL DEFAULT '',
+        prev_hash CHAR(64) NOT NULL, hash CHAR(64) NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_staff_audit_created ON staff_audit(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_staff_audit_actor ON staff_audit(actor_id, created_at DESC)",
+    """CREATE TABLE IF NOT EXISTS mod_actions (
+        id BIGSERIAL PRIMARY KEY, kind VARCHAR(20) NOT NULL, trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        product_id BIGINT, product_name VARCHAR(160) NOT NULL DEFAULT '', strike BOOLEAN NOT NULL DEFAULT FALSE,
+        reason VARCHAR(600) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'active', country VARCHAR(2) NOT NULL DEFAULT 'ng',
+        created_by BIGINT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        reversed_by BIGINT, reversed_at TIMESTAMPTZ, reverse_reason VARCHAR(600) NOT NULL DEFAULT '')""",
+    "CREATE INDEX IF NOT EXISTS idx_mod_actions_trader ON mod_actions(trader_id, created_at DESC)",
+    """CREATE TABLE IF NOT EXISTS mod_appeals (
+        id BIGSERIAL PRIMARY KEY, action_id BIGINT NOT NULL REFERENCES mod_actions(id) ON DELETE CASCADE,
+        trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, level SMALLINT NOT NULL DEFAULT 1,
+        statement VARCHAR(1500) NOT NULL, evidence JSONB NOT NULL DEFAULT '[]'::jsonb, contact_pref VARCHAR(10) NOT NULL DEFAULT 'app',
+        status VARCHAR(12) NOT NULL DEFAULT 'submitted', outcome VARCHAR(20), decision_reason VARCHAR(1000) NOT NULL DEFAULT '',
+        reviewer_id BIGINT, country VARCHAR(2) NOT NULL DEFAULT 'ng', due_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), decided_at TIMESTAMPTZ, UNIQUE(action_id, level))""",
+    """CREATE TABLE IF NOT EXISTS admin_notices (
+        id BIGSERIAL PRIMARY KEY, audience VARCHAR(10) NOT NULL CHECK (audience IN ('user','traders','buyers','everyone')),
+        target_user_id BIGINT, country VARCHAR(2) NOT NULL DEFAULT '', title VARCHAR(160) NOT NULL, message VARCHAR(2000) NOT NULL,
+        require_ack BOOLEAN NOT NULL DEFAULT FALSE, important BOOLEAN NOT NULL DEFAULT FALSE, created_by BIGINT NOT NULL,
+        recipients INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS admin_notice_acks (
+        notice_id BIGINT NOT NULL REFERENCES admin_notices(id) ON DELETE CASCADE, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        acked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(notice_id, user_id))""",
+    "INSERT INTO country_settings(country, name) VALUES ('ng','Nigeria') ON CONFLICT DO NOTHING",
     "CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub_idx ON users(google_sub) WHERE google_sub IS NOT NULL",
     """CREATE TABLE IF NOT EXISTS security_codes (
         id BIGSERIAL PRIMARY KEY,

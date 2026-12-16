@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from flask import Blueprint, g, jsonify, request
 
-from auth import require_admin, require_role
+from auth import require_perm, require_role
 from database import db
 from helpers import int_arg, iso, json_body
 from shipping import sponsorship
@@ -86,7 +86,7 @@ def _promo_view(p):
 
 
 @bp.get('/api/admin/delivery/promos')
-@require_admin()
+@require_perm('delivery.manage')
 def list_promos():
     with db() as con:
         rows = con.execute("""SELECT d.*, COALESCE(NULLIF(u.store_name, ''), u.username) AS trader_name
@@ -95,7 +95,7 @@ def list_promos():
 
 
 @bp.post('/api/admin/delivery/promos')
-@require_admin()
+@require_perm('delivery.manage')
 def create_promo():
     data = json_body()
     name = str(data.get('name', '')).strip()
@@ -129,7 +129,7 @@ def create_promo():
 
 
 @bp.patch('/api/admin/delivery/promos/<int:promo_id>')
-@require_admin()
+@require_perm('delivery.manage')
 def toggle_promo(promo_id):
     active = bool(json_body().get('is_active'))
     with db() as con:
@@ -145,7 +145,7 @@ ADMIN_SHIPMENTS = ("""SELECT s.*, COALESCE(NULLIF(t.store_name, ''), t.username)
 
 
 @bp.get('/api/admin/shipments/summary')
-@require_admin()
+@require_perm('delivery.manage')
 def shipments_summary():
     """Money picture for deliveries where the courier cost has been entered (margin only makes sense for those)."""
     with db() as con:
@@ -162,7 +162,7 @@ def shipments_summary():
 
 
 @bp.get('/api/admin/shipments')
-@require_admin()
+@require_perm('delivery.manage')
 def all_shipments():
     page = int_arg('page', 1, 1, 10000)
     status = request.args.get('status', '')
@@ -175,7 +175,7 @@ def all_shipments():
 
 
 @bp.patch('/api/admin/shipments/<int:shipment_id>')
-@require_admin()
+@require_perm('delivery.manage')
 def update_shipment(shipment_id):
     """Fulfilment details only (status, courier, tracking, actual cost). Pricing columns are frozen by the database."""
     data = json_body()

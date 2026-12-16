@@ -218,3 +218,5 @@
   body.chat-thread-open .chat-main > .chat-scroll { flex: 1 1 auto; }
   body.chat-thread-open .chat-composer-wrap { flex: none; }
 }
+.cm-icon-btn img { display: block; object-fit: contain; pointer-events: none; }
+.cm-tick img { display: inline-block; vertical-align: middle; }

@@ -14,7 +14,7 @@ import config
 from database import db
 
 # Columns of the users table that are safe to send to the browser (never the password hash).
-USER_COLUMNS = 'id,role,first_name,last_name,username,email,phone,store_name,store_description,profile_image,bio,banner_image,is_verified,created_at,email_verified_at,shop_hashtags'
+USER_COLUMNS = 'id,role,first_name,last_name,username,email,phone,store_name,store_description,profile_image,bio,banner_image,is_verified,created_at,email_verified_at,shop_hashtags,suspended_at,suspend_reason'
 
 serializer = URLSafeTimedSerializer(config.SECRET_KEY, salt='smp-auth-v1')
 admin_mfa_challenge_serializer = URLSafeTimedSerializer(
@@ -30,7 +30,10 @@ def public_user(row):
         return None
     user = {k: (str(v) if isinstance(v, (datetime, Decimal)) else v) for k, v in dict(row).items()
             if k not in ('password_hash', 'token_version', 'failed_logins', 'locked_until')}
-    user['is_admin'] = user['id'] in config.ADMIN_USER_IDS      # set in the ADMIN_USER_IDS environment variable
+    user['is_admin'] = user['id'] in config.ADMIN_USER_IDS or user['id'] == config.SUPER_ADMIN_ID
+    if not user['is_admin']:
+        import staff_service
+        user['is_admin'] = staff_service.is_admin_id(user['id'])           # invited staff members
     return user
 
 
@@ -151,11 +154,13 @@ def require_login(fn):
     return wrapped
 
 
-def require_admin(fn=None, *, allow_setup=False):
-    """Allow only listed admins. Two-step login is compulsory: an admin who has not set up an authenticator yet can
-    reach ONLY the set-up routes (allow_setup=True) until they have. Afterwards every admin call needs the code."""
+def require_admin(fn=None, *, allow_setup=False, perm=None):
+    """Allow only admins. Two-step login is compulsory: an admin who has not set up an authenticator yet can reach ONLY the
+    set-up routes (allow_setup=True) until they have. Afterwards every admin call needs the code.
+    Plain @require_admin = the super admin and older admins only. Staff members get in only where a permission is named
+    (see require_perm), and only if their role (or an extra grant) includes it."""
     if fn is None:
-        return lambda f: require_admin(f, allow_setup=allow_setup)
+        return lambda f: require_admin(f, allow_setup=allow_setup, perm=perm)
 
     @wraps(fn)
     def wrapped(*args, **kwargs):
@@ -183,10 +188,33 @@ def require_admin(fn=None, *, allow_setup=False):
                 mfa_required=True
             ), 403
 
+        import staff_service
+        who = staff_service.principal(user)
+        if not who:
+            return jsonify(error='This admin account is not active.'), 403
+        if who['kind'] == 'staff' and not perm and not allow_setup:
+            return jsonify(error='Your role does not include this tool.'), 403
+        if perm and perm not in who['perms']:
+            return jsonify(error='Your role does not include this action.', missing_permission=perm), 403
+        sid = user.get('_sid')
+        if sid and who['kind'] != 'legacy':                       # staff and the super admin are signed out after a quiet spell
+            with db() as con:
+                seen = con.execute("SELECT last_seen < NOW() - make_interval(mins => %s) AS idle FROM user_sessions WHERE sid=%s", (config.ADMIN_IDLE_MINUTES, sid)).fetchone()
+                if seen and seen['idle']:
+                    con.execute('UPDATE user_sessions SET revoked_at=NOW() WHERE sid=%s', (sid,))
+                    return jsonify(error='You were signed out after a quiet spell. Please sign in again.', needs_auth=True), 401
+                con.execute('UPDATE user_sessions SET last_seen=NOW() WHERE sid=%s', (sid,))
+
         g.user = user
+        g.staff = who
         return fn(*args, **kwargs)
 
     return wrapped
+
+
+def require_perm(perm):
+    """Route decorator: an admin whose role (or extra grant) includes this permission. The super admin has them all."""
+    return require_admin(perm=perm)
 
 
 def require_role(role):

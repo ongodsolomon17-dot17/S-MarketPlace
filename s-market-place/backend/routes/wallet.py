@@ -149,6 +149,8 @@ def request_payout():
     The body may hold {"amount": 7500.00, "pin": "1234"}. Without an amount the whole available balance is requested.
     """
     data = json_body()
+    if g.user.get('suspended_at'):
+        return jsonify(error='Payouts are paused while your account is suspended. Open Account → Moderation to see why and to appeal.'), 403
     with db() as con:
         con.execute('SELECT id FROM users WHERE id=%s FOR UPDATE', (g.user['id'],))       # one request at a time per trader
         err = check_pin(con, g.user['id'], data.get('pin'), required=True)

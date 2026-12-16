@@ -9,7 +9,7 @@ from flask import Blueprint, g, jsonify, request
 
 import chat_service as cs
 import escrow_service
-from auth import require_admin
+from auth import require_perm
 from database import db
 from helpers import int_arg, iso, like_term
 
@@ -40,7 +40,7 @@ def _sender_details(con, user_id):
 
 
 @bp.get('/api/admin/support/conversations')
-@require_admin
+@require_perm('chat.moderate')
 def support_list():
     status = request.args.get('status', 'open')
     q = request.args.get('q', '').strip()[:60]
@@ -59,7 +59,7 @@ def support_list():
 
 
 @bp.get('/api/admin/support/conversations/<int:conversation_id>')
-@require_admin
+@require_perm('chat.moderate')
 def support_detail(conversation_id):
     after = request.args.get('after', type=int)
     with db() as con:
@@ -77,7 +77,7 @@ def support_detail(conversation_id):
 
 
 @bp.post('/api/admin/support/conversations/<int:conversation_id>/reply')
-@require_admin
+@require_perm('chat.moderate')
 def support_reply(conversation_id):
     text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', str(_body().get('body', ''))).strip()[:cs.MESSAGE_MAX]
     if not text:
@@ -94,7 +94,7 @@ def support_reply(conversation_id):
 
 
 @bp.post('/api/admin/support/conversations/<int:conversation_id>/status')
-@require_admin
+@require_perm('chat.moderate')
 def support_status(conversation_id):
     status = _body().get('status')
     if status not in ('open', 'closed'):
@@ -108,7 +108,7 @@ def support_status(conversation_id):
 
 # ============================================================================= reports + flagged messages
 @bp.get('/api/admin/chat/reports')
-@require_admin
+@require_perm('chat.moderate')
 def reports_list():
     status = request.args.get('status', 'open')
     with db() as con:
@@ -125,7 +125,7 @@ def reports_list():
 
 
 @bp.get('/api/admin/chat/reports/<int:report_id>')
-@require_admin
+@require_perm('chat.moderate')
 def report_detail(report_id):
     """The reported message with the messages around it. Reading this is logged."""
     with db() as con:
@@ -148,7 +148,7 @@ def report_detail(report_id):
 
 
 @bp.post('/api/admin/chat/reports/<int:report_id>/resolve')
-@require_admin
+@require_perm('chat.moderate')
 def report_resolve(report_id):
     data = _body()
     action = str(data.get('action', ''))
@@ -183,7 +183,7 @@ def report_resolve(report_id):
 
 
 @bp.get('/api/admin/chat/flagged')
-@require_admin
+@require_perm('chat.moderate')
 def flagged_list():
     """Messages the spam checker let through but marked suspicious. Only the flagged text is shown, not the whole chat."""
     with db() as con:
@@ -196,7 +196,7 @@ def flagged_list():
 
 
 @bp.delete('/api/admin/chat/messages/<int:message_id>')
-@require_admin
+@require_perm('chat.moderate')
 def admin_delete_message(message_id):
     with db() as con:
         row = con.execute('UPDATE chat_messages SET deleted_at=NOW(), body_original=COALESCE(body_original, body) WHERE id=%s AND deleted_at IS NULL RETURNING conversation_id, sender_id', (message_id,)).fetchone()
@@ -209,7 +209,7 @@ def admin_delete_message(message_id):
 
 
 @bp.post('/api/admin/chat/users/<int:user_id>/restrict')
-@require_admin
+@require_perm('chat.moderate')
 def restrict_user(user_id):
     data = _body()
     try:
@@ -227,7 +227,7 @@ def restrict_user(user_id):
 
 
 @bp.delete('/api/admin/chat/users/<int:user_id>/restrict')
-@require_admin
+@require_perm('chat.moderate')
 def lift_restriction(user_id):
     with db() as con:
         con.execute('DELETE FROM chat_restrictions WHERE user_id=%s', (user_id,))
@@ -237,7 +237,7 @@ def lift_restriction(user_id):
 
 # ============================================================================= audit log + analytics
 @bp.get('/api/admin/chat/audit')
-@require_admin
+@require_perm('chat.moderate')
 def audit_list():
     limit, action = int_arg('limit', 100, 1, 300), request.args.get('action', '').strip()[:40]
     with db() as con:
@@ -250,7 +250,7 @@ def audit_list():
 
 
 @bp.get('/api/admin/chat/analytics')
-@require_admin
+@require_perm('chat.moderate')
 def analytics():
     days = int_arg('days', 30, 1, 365)
     with db() as con:

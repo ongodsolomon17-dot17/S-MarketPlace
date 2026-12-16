@@ -9,6 +9,7 @@ from flask import Blueprint, jsonify, request
 from werkzeug.security import generate_password_hash
 
 import config
+import staff_service
 import security_service as sec
 from auth import USER_COLUMNS, make_token, public_user
 from cloudflare import check_turnstile
@@ -82,7 +83,7 @@ def google_sign_in():
         if not row:
             row = con.execute('SELECT * FROM users WHERE LOWER(email)=%s', (email,)).fetchone()
             if row:
-                if row['id'] in config.ADMIN_USER_IDS:
+                if staff_service.is_admin_id(row['id']):
                     return jsonify(error='Admin accounts must sign in with their password and authenticator code.'), 403
                 # Google has proven this person owns the email. If it was never verified here, someone else may have
                 # registered it first, so their password is thrown away and every old sign-in stops working.
@@ -94,7 +95,7 @@ def google_sign_in():
                 con.execute('UPDATE users SET google_sub=%s, email_verified_at=COALESCE(email_verified_at, NOW()) WHERE id=%s', (sub, row['id']))
                 sec.log_event(con, row['id'], 'login', 'google linked')
                 row = con.execute('SELECT * FROM users WHERE id=%s', (row['id'],)).fetchone()
-        if row and row['id'] in config.ADMIN_USER_IDS:
+        if row and staff_service.is_admin_id(row['id']):
             return jsonify(error='Admin accounts must sign in with their password and authenticator code.'), 403
 
         if not row:                                                     # new person

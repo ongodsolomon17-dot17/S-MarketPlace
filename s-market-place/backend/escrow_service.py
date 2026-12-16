@@ -41,7 +41,8 @@ def notify(con, user_id, title, body='', link=''):
 
 def notify_admins(con, title, body='', link=''):
     """Tell every admin (accounts listed in ADMIN_USER_IDS) about something that needs them."""
-    for admin_id in sorted(config.ADMIN_USER_IDS):
+    import staff_service
+    for admin_id in staff_service.admin_ids(con):
         con.execute('INSERT INTO notifications(user_id, title, body, link) SELECT id,%s,%s,%s FROM users WHERE id=%s',
                     (title, body, link, admin_id))
 

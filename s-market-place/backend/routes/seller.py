@@ -179,6 +179,8 @@ def my_products():
 @require_role('trader')
 def create_product():
     """Add a product. The category is picked from the list or typed in (new ones are created automatically)."""
+    if g.user.get('suspended_at'):
+        return jsonify(error='New products cannot be added while your account is suspended. Open Account → Moderation to see why and to appeal.'), 403
 
     data = json_body()
     fields, error = clean_product_fields(data, partial=False)
@@ -299,7 +301,7 @@ def resume_product(product_id):
     """Resume a paused product: it is visible and buyable again."""
     with db() as con:
         row = con.execute('UPDATE products SET is_paused=FALSE, is_active=TRUE WHERE id=%s AND trader_id=%s '
-                          'AND deleted_at IS NULL AND is_paused RETURNING *', (product_id, g.user['id'])).fetchone()
+                          'AND deleted_at IS NULL AND is_paused AND admin_hidden_at IS NULL RETURNING *', (product_id, g.user['id'])).fetchone()
     if not row:
         return jsonify(error='Product not found, or it is not paused.'), 404
     return jsonify(message='Product resumed. Shoppers can see it again.', product=product_dict(row))
@@ -338,7 +340,7 @@ def restore_product(product_id):
     """Bring a deleted product back (only possible during the 30 days)."""
     with db() as con:
         row = con.execute('UPDATE products SET is_active=TRUE, is_paused=FALSE, deleted_at=NULL WHERE id=%s AND trader_id=%s '
-                          'AND deleted_at IS NOT NULL AND purged_at IS NULL RETURNING *', (product_id, g.user['id'])).fetchone()
+                          'AND deleted_at IS NOT NULL AND purged_at IS NULL AND admin_hidden_at IS NULL RETURNING *', (product_id, g.user['id'])).fetchone()
     if not row:
         return jsonify(error='This product can no longer be restored.'), 404
     return jsonify(message='Product restored. It is live again.', product=product_dict(row))

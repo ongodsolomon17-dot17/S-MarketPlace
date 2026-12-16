@@ -12,6 +12,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
+import staff_service
 from cloudflare import check_turnstile
 import email_service
 import escrow_service
@@ -136,7 +137,7 @@ def login():
         if row['failed_logins']:
             con.execute('UPDATE users SET failed_logins=0 WHERE id=%s', (row['id'],))
 
-    if row['id'] in config.ADMIN_USER_IDS:
+    if staff_service.is_admin_id(row['id']):
         with db() as con:
             mfa = con.execute(
                 """SELECT enabled_at
@@ -187,7 +188,7 @@ def complete_admin_mfa_login():
         return jsonify(error='Your sign-in challenge is invalid. Sign in again.'), 401
 
     user_id = payload[0]
-    if not isinstance(user_id, int) or user_id not in config.ADMIN_USER_IDS:
+    if not isinstance(user_id, int) or not staff_service.is_admin_id(user_id):
         return jsonify(error='This sign-in challenge is invalid.'), 401
 
     with db() as con:

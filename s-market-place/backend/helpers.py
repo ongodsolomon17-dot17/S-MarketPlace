@@ -48,7 +48,7 @@ def public_product_dict(row):
     product = product_dict(row)
     if not product.get('show_quantity', True):
         product['stock'] = None
-    for private in ('is_paused', 'deleted_at', 'purged_at', 'ship_weight_kg', 'ship_length_cm', 'ship_width_cm', 'ship_height_cm', 'units_per_package'):     # the trader's own bookkeeping, not for shoppers
+    for private in ('is_paused', 'deleted_at', 'purged_at', 'ship_weight_kg', 'ship_length_cm', 'ship_width_cm', 'ship_height_cm', 'units_per_package', 'admin_hidden_at', 'admin_hidden_action'):     # the trader's own bookkeeping, not for shoppers
         product.pop(private, None)
     return product
 

@@ -150,3 +150,10 @@ CLOUDFLARE_EXTRA_RANGES = [r.strip() for r in os.environ.get('CLOUDFLARE_EXTRA_R
 
 # ----------------------------------------------------------------- Sign in with Google (OFF until GOOGLE_CLIENT_ID is set)
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '').strip()
+
+# ----------------------------------------------------------------- staff (admins with roles and countries)
+# SUPER_ADMIN = the one account that controls everything (a user id, e.g. 1 or ID1). ADMIN_USER_IDS keeps working for older admins.
+_super_text = ''.join(ch for ch in os.environ.get('SUPER_ADMIN', '') if ch.isdigit())
+SUPER_ADMIN_ID = int(_super_text) if _super_text else (min(ADMIN_USER_IDS) if ADMIN_USER_IDS else None)
+ADMIN_IDLE_MINUTES = int(os.environ.get('ADMIN_IDLE_MINUTES', '30'))
+INVITE_BASE_URL = (os.environ.get('INVITE_BASE_URL') or (ORIGINS[0] if ORIGINS else '')).rstrip('/')
