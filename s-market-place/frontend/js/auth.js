@@ -86,7 +86,8 @@ async function submitAuth(event) {
         last_name: value("auth-last"),
         username: value("auth-username"),
         email: value("auth-email"),
-        phone: value("auth-phone"),
+        country: document.getElementById("auth-country").value,
+        ...(value("auth-national") ? { phone_national: value("auth-national") } : {}),
         password: document.getElementById("auth-password").value,
         store_name: value("auth-store-name")
       }
@@ -263,6 +264,7 @@ function renderAccount() {
 function renderSettings() {
   const target = document.getElementById("settings-content");
   if (!currentUser) { target.innerHTML = guestPromptHTML(); return; }
+  if (typeof countryList !== "undefined" && !countryList) loadCountries().then(() => renderSettings());
   const trader = currentUser.role === "trader";
   const user = currentUser;
   target.innerHTML = `
@@ -298,8 +300,7 @@ function renderSettings() {
       <input id="edit-last-name" name="last_name" value="${escapeHTML(user.last_name)}" minlength="2" required>
       <label for="edit-email">Email</label>
       <input id="edit-email" name="email" type="email" value="${escapeHTML(user.email)}" required>
-      <label for="edit-phone">Phone number</label>
-      <input id="edit-phone" name="phone" value="${escapeHTML(user.phone || "")}">
+      ${phoneFieldsHTML("edit", { country: user.country || "ng", national: nationalPart(user.phone, user.country || "ng"), locked: trader, label: "Country and phone number" })}
       ${trader ? `
         <label for="edit-store-name">Shop name</label>
         <input id="edit-store-name" name="store_name" value="${escapeHTML(user.store_name || "")}" required>
@@ -400,6 +401,9 @@ async function saveProfile(event) {
   const form = event.currentTarget;
   const feedback = document.getElementById("profile-feedback");
   const payload = Object.fromEntries(new FormData(form).entries());
+  const national = document.getElementById("edit-national").value.trim();
+  if (national) payload.phone_national = national;
+  if (!document.getElementById("edit-country").disabled) payload.country = document.getElementById("edit-country").value;
   const file = document.getElementById("profile-picture-file").files[0];
   try {
     if (String(payload.email || "").trim().toLowerCase() !== String(currentUser.email).toLowerCase()) {

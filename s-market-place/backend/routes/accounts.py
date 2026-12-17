@@ -12,6 +12,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import config
+import countries
 import staff_service
 from cloudflare import check_turnstile
 import email_service
@@ -60,6 +61,7 @@ def register():
     username, email = str(data.get('username', '')).strip(), str(data.get('email', '')).strip().lower()
     phone, password = str(data.get('phone', '')).strip(), str(data.get('password', ''))
     store = str(data.get('store_name', '')).strip() if role == 'trader' else ''
+    country = countries.valid_code(data.get('country')) or countries.DEFAULT_COUNTRY
 
     if role not in config.ROLES:
         return jsonify(error='Choose a buyer or trader account.'), 400
@@ -79,10 +81,17 @@ def register():
     password_hash = generate_password_hash(password)
     try:
         with db() as con:
+            country_row = countries.country_row(con, country)
+            if not country_row or not country_row['launched']:
+                return jsonify(error='That country is not open on STECH MART yet.'), 400
+            if 'phone_national' in data:                       # new sign-up form: country code + number
+                phone, phone_error = countries.normalise_phone(country_row, data.get('phone_national'))
+                if phone_error:
+                    return jsonify(error=phone_error), 400
             row = con.execute(
-                f'INSERT INTO users(role,first_name,last_name,username,email,phone,password_hash,store_name) '
-                f'VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {USER_COLUMNS}',
-                (role, first, last, username, email, phone, password_hash, store)).fetchone()
+                f'INSERT INTO users(role,first_name,last_name,username,email,phone,password_hash,store_name,country) '
+                f'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {USER_COLUMNS}',
+                (role, first, last, username, email, phone, password_hash, store, country)).fetchone()
             if role == 'trader':
                 con.execute(
                     'INSERT INTO trader_subscriptions(trader_id) VALUES(%s) '
@@ -561,6 +570,23 @@ def edit_profile():
     data = json_body()
     editable = {'first_name', 'last_name', 'email', 'phone', 'store_name', 'store_description', 'bio'}
     fields = {key: str(data[key]).strip() for key in editable if key in data}
+    if 'country' in data or 'phone_national' in data:          # country + phone in international form
+        with db() as con:
+            wanted = countries.valid_code(data.get('country')) or user.get('country') or countries.DEFAULT_COUNTRY
+            if user['role'] == 'trader' and wanted != user.get('country'):
+                return jsonify(error='A shop stays in the country it was opened in. Contact support to move it.'), 400
+            crow = countries.country_row(con, wanted)
+            if not crow or not crow['launched']:
+                return jsonify(error='That country is not open on STECH MART yet.'), 400
+            if 'phone_national' in data:
+                phone, phone_error = countries.normalise_phone(crow, data.get('phone_national'))
+                if phone_error:
+                    return jsonify(error=phone_error), 400
+                fields['phone'] = phone
+            if wanted != user.get('country'):
+                con.execute('UPDATE users SET country=%s WHERE id=%s', (wanted, user['id']))
+                if not fields:
+                    fields['phone'] = str(user.get('phone', ''))
     if user['role'] != 'trader':                       # buyers have no shop details
         fields.pop('store_name', None)
         fields.pop('store_description', None)

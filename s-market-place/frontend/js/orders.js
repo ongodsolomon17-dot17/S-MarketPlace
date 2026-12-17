@@ -124,6 +124,17 @@ async function refreshCheckoutQuote(note) {
   try {
     const quote = await apiRequest("/api/checkout/quote", { method: "POST", body: JSON.stringify({ items: checkoutCartItems(), shipping: checkoutShipping() }) });
     checkoutQuote = quote;
+    if (quote.cross_border) {
+      const money = n => formatPrice(n, quote.currency);
+      box.innerHTML = `<h3>International delivery</h3><p class="muted">Ships from ${escapeHTML(quote.ships_from)} · arrives in about ${quote.eta_min}–${quote.eta_max} days.</p>
+        <p class="quote-total"><span>Items</span><strong>${money(quote.items_total)}</strong></p>
+        <p class="quote-total"><span>Delivery</span><strong>${quote.delivery_total > 0 ? money(quote.delivery_total) : "Free"}</strong></p>
+        <p class="muted">You pay in ${escapeHTML(quote.currency)}. The price includes the exchange rate.</p>`;
+      document.getElementById("checkout-total").textContent = `${money(quote.charge_total)} (includes ${money(quote.delivery_total)} delivery)`;
+      submit.disabled = false;
+      feedback.textContent = "";
+      return;
+    }
     const rows = quote.shipments.map(s => {
       const items = s.items.map(i => `${escapeHTML(i.name)} × ${i.quantity}`).join(", ");
       const detail = s.mode === "dynamic" ? `${s.distance_km} km · ${s.weight_kg} kg` : "Seller's delivery fee";

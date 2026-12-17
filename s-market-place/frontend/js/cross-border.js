@@ -1,0 +1,180 @@
+"use strict";
+/* ============================================================================
+   cross-border.js — selling in other countries (v9.16)
+   • Trader: the "Sell in other countries" card in Settings.
+   • Admin: tabs "Cross-border" (approve / decline / pause / revoke), "Delivery prices" (the price card for deliveries into a country)
+            and "Payments & rates" (payment providers per country, currencies, exchange rates).
+   ============================================================================ */
+(function () {
+  const esc = escapeHTML;
+  const post = (url, body, method = "POST") => apiRequest(url, { method, body: JSON.stringify(body || {}) });
+  const fail = e => showToast(e.message);
+  const STATUS_TONE = { approved: "ok", pending: "warn", info_needed: "warn", declined: "bad", revoked: "bad", paused: "warn", cancelled: "" };
+
+  /* ============================================================ TRADER CARD */
+  async function drawTraderCard(host) {
+    let d;
+    try { d = await apiRequest("/api/trader/cross-border"); } catch (e) { host.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+    const open = d.requests.filter(r => ["pending", "info_needed", "approved", "paused"].includes(r.status));
+    const rows = d.requests.map(r => `<div class="cb-row">
+        <div><strong>${esc(r.dest_name)}</strong> <span class="cb-tag cb-${STATUS_TONE[r.status] || ""}">${esc(r.label)}</span>
+          ${r.info_request ? `<p class="muted">Admin asks: ${esc(r.info_request)}</p>` : ""}
+          ${r.decision_reason && !["approved", "pending"].includes(r.status) ? `<p class="muted">${esc(r.decision_reason)}</p>` : ""}</div>
+        <div class="cb-actions">
+          ${r.status === "info_needed" ? `<button class="outline-button" type="button" data-cb-answer="${r.id}">Answer</button>` : ""}
+          ${r.status === "approved" ? `<button class="outline-button" type="button" data-cb-act="pause" data-id="${r.id}">Pause</button>` : ""}
+          ${r.status === "paused" && r.by_admin === false ? `<button class="outline-button" type="button" data-cb-act="resume" data-id="${r.id}">Resume</button>` : ""}
+          ${["pending", "info_needed"].includes(r.status) ? `<button class="outline-button" type="button" data-cb-act="cancel" data-id="${r.id}">Cancel request</button>` : ""}
+        </div></div>`).join("");
+    host.innerHTML = `<p class="muted">Your shop is in <strong>${esc(d.origin_name)}</strong>. With approval from the admins of another country, shoppers there can see and buy your products. They pay in their own money, parcels are collected from your pickup address, and delivery is priced by that country's admins.</p>
+      ${rows || '<p class="muted">You are not selling in any other country yet.</p>'}
+      ${d.has_pickup ? "" : '<p class="form-error">Add your pickup address first (Settings → Pickup address). It is where parcels are collected.</p>'}
+      <label class="payout-label" for="cb-dest">Ask to sell in</label>
+      <select id="cb-dest"><option value="">Choose a country…</option>${d.options.map(o => `<option value="${esc(o.code)}" ${o.blocked ? "disabled" : ""}>${esc(o.name)} (${esc(o.currency)})${o.blocked ? " — not available yet" : ""}</option>`).join("")}</select>
+      <p id="cb-blocked" class="muted"></p>
+      <label class="payout-label" for="cb-plan">Your plan <small class="muted">(50–1000 characters: what you sell, how parcels reach buyers, who handles returns)</small></label>
+      <textarea id="cb-plan" rows="4" maxlength="1000"></textarea>
+      <label class="payout-label" for="cb-link">Link to your shop or website (optional, https only)</label>
+      <input id="cb-link" type="url" maxlength="480" placeholder="https://">
+      <label class="checkbox-line"><input id="cb-confirm" type="checkbox"> I will follow the laws and import rules of that country.</label>
+      <button class="primary-button" type="button" id="cb-send" ${d.has_pickup ? "" : "disabled"}>Send request</button>
+      <p id="cb-feedback" class="form-feedback" role="status"></p>`;
+    const blocked = Object.fromEntries(d.options.map(o => [o.code, o.blocked]));
+    host.querySelector("#cb-dest").onchange = e => { host.querySelector("#cb-blocked").textContent = blocked[e.target.value] || ""; };
+    host.querySelector("#cb-send").onclick = async () => {
+      const fb = host.querySelector("#cb-feedback");
+      try {
+        const r = await post("/api/trader/cross-border", { dest_country: host.querySelector("#cb-dest").value, plan: host.querySelector("#cb-plan").value, link: host.querySelector("#cb-link").value.trim(), confirm: host.querySelector("#cb-confirm").checked });
+        showToast(r.message); drawTraderCard(host);
+      } catch (e) { fb.textContent = e.message; }
+    };
+    host.onclick = async e => {
+      const act = e.target.closest("[data-cb-act]"), ans = e.target.closest("[data-cb-answer]");
+      try {
+        if (act) { await post(`/api/trader/cross-border/${act.dataset.id}/${act.dataset.cbAct}`); drawTraderCard(host); }
+        if (ans) {
+          const text = await askText({ title: "Answer the admins", message: "Your reply goes straight to the admins of that country.", label: "Your answer", maxlength: 600, button: "Send" });
+          if (text === null) return;
+          await post(`/api/trader/cross-border/${ans.dataset.cbAnswer}/answer`, { message: text }); drawTraderCard(host);
+        }
+      } catch (err) { fail(err); }
+    };
+  }
+
+  const baseRenderSettings = window.renderSettings;
+  window.renderSettings = function () {
+    baseRenderSettings.apply(this, arguments);
+    if (!currentUser || currentUser.role !== "trader") return;
+    const anchor = document.getElementById("password-form");
+    if (!anchor || document.getElementById("cb-card")) return;
+    anchor.insertAdjacentHTML("beforebegin", '<section class="panel-form" id="cb-card"><h3>Sell in other countries</h3><div id="cb-body"><p class="muted">Loading…</p></div></section>');
+    drawTraderCard(document.getElementById("cb-body"));
+  };
+
+  /* ============================================================ ADMIN TABS */
+  const waitForStaff = setInterval(() => {
+    if (!window.Staff || !window.Staff.register) return;
+    clearInterval(waitForStaff);
+    registerAdminTabs(window.Staff);
+  }, 200);
+
+  function registerAdminTabs(S) {
+    const tag = S.tag, when = S.when;
+    const ago = iso => S.ago(iso);
+
+    /* ---------- cross-border queue */
+    let filter = "pending";
+    S.register("corridors", async pane => {
+      pane.dataset.ready = "1";
+      try {
+        const d = await apiRequest(`/api/staff/corridors?status=${filter}`);
+        const chips = [["pending", "Waiting"], ["approved", "Selling"], ["closed", "Closed"], ["all", "All"]].map(([k, l]) => `<button type="button" class="st-chip" aria-pressed="${filter === k}" data-cb-filter="${k}">${l}</button>`).join("");
+        pane.innerHTML = `<section class="panel-list"><h2>Cross-border selling</h2><p class="muted">Traders asking to sell into your country. Reply within 72 hours.</p><div class="st-chips">${chips}</div>
+          <div class="st-table">${d.requests.map(r => `<button type="button" class="st-trow" data-cb-open="${r.id}"><span class="st-grow"><b>${esc(r.shop)}</b><small>${esc(r.origin_name)} → ${esc(r.dest_name)} · ${esc(ago(r.created_at))}${r.products ? " · " + r.products + " products" : ""}${r.strikes ? " · " + r.strikes + " strike" + (r.strikes > 1 ? "s" : "") : ""}</small></span>${r.overdue ? tag("Overdue", "bad") : ""}${tag(r.label, STATUS_TONE[r.status])}</button>`).join("") || '<p class="muted">Nothing here.</p>'}</div></section><div id="cb-detail"></div>`;
+        pane.querySelectorAll("[data-cb-filter]").forEach(b => b.onclick = () => { filter = b.dataset.cbFilter; S.refreshTab("corridors"); });
+        pane.querySelectorAll("[data-cb-open]").forEach(b => b.onclick = () => openCorridor(pane, Number(b.dataset.cbOpen)));
+      } catch (e) { pane.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    });
+
+    async function openCorridor(pane, id) {
+      const host = pane.querySelector("#cb-detail");
+      try {
+        const d = await apiRequest(`/api/staff/corridors/${id}`), r = d.request, t = d.trader;
+        const can = S.me && S.me.perms.includes("corridor.decide");
+        const buttons = { pending: ["approve", "ask", "decline"], info_needed: ["decline"], approved: ["pause", "revoke"], paused: ["resume", "revoke"] }[r.status] || [];
+        const labels = { approve: "Approve", ask: "Ask a question", decline: "Decline", pause: "Pause", revoke: "Revoke", resume: "Resume" };
+        host.innerHTML = `<section class="panel-list"><button type="button" class="st-back" id="cb-close">‹ Close</button><h3>${esc(t.shop)} → ${esc(r.dest_name)} ${tag(r.label, STATUS_TONE[r.status])}</h3>
+          <p>${esc(r.plan)}</p>${r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener noreferrer">${esc(r.link)}</a></p>` : ""}
+          <p class="muted">Shop in ${esc(t.origin_name)} · ${t.orders} paid orders · ${t.disputes} disputes · ${t.strikes} strikes · ${t.products} products${t.verified ? " · Verified" : ""}</p>
+          <p class="muted">Pickup: ${d.pickup ? esc([d.pickup.address, d.pickup.city, d.pickup.state].filter(Boolean).join(", ")) : "none"}</p>
+          ${r.info_request ? `<p class="muted">You asked: ${esc(r.info_request)}</p>` : ""}
+          ${d.history.length ? `<div class="st-table">${d.history.map(h => `<div class="st-trow"><span class="st-grow">${esc(h.reason)}<small>${esc(when(h.created_at))}${h.status === "reversed" ? " · reversed after appeal" : ""}</small></span></div>`).join("")}</div>` : ""}
+          ${can && buttons.length ? `<label class="payout-label" for="cb-reason">Reason (the trader reads it, ${buttons.includes("approve") ? "10" : "20"}+ characters)</label><textarea id="cb-reason" rows="3" maxlength="600"></textarea>
+          <div class="st-actions">${buttons.map(b => `<button type="button" class="${b === "approve" || b === "resume" ? "primary-button" : "outline-button"}" data-cb-do="${b}">${labels[b]}</button>`).join("")}</div>` : ""}</section>`;
+        host.querySelector("#cb-close").onclick = () => { host.innerHTML = ""; };
+        host.querySelectorAll("[data-cb-do]").forEach(b => b.onclick = async () => {
+          try { showToast((await post(`/api/staff/corridors/${id}/decide`, { decision: b.dataset.cbDo, reason: host.querySelector("#cb-reason").value })).message); S.refreshTab("corridors"); } catch (e) { fail(e); }
+        });
+        host.scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (e) { fail(e); }
+    }
+
+    /* ---------- delivery price cards */
+    S.register("cbrates", async pane => {
+      pane.dataset.ready = "1";
+      try {
+        const d = await apiRequest("/api/staff/delivery-rates");
+        const cell = (v, step = "0.01") => `<input type="number" min="0" step="${step}" value="${v ?? ""}">`;
+        const existing = Object.fromEntries(d.rates.map(r => [r.dest + ">" + r.origin, r]));
+        const blocks = [];
+        d.dests.forEach(dest => d.origins.filter(o => o.code !== dest.code).forEach(o => {
+          const r = existing[dest.code + ">" + o.code] || {};
+          blocks.push(`<div class="st-rate" data-dest="${esc(dest.code)}" data-origin="${esc(o.code)}"><h4>${esc(o.name)} → ${esc(dest.name)} <small class="muted">(${esc(dest.currency)})</small> ${r.base_fee == null ? tag("Not set", "warn") : tag("Set", "ok")}</h4>
+            <div class="st-grid"><label>First parcel / first kg${cell(r.base_fee)}</label><label>Each extra item${cell(r.per_item ?? 0)}</label><label>Each extra kg${cell(r.per_kg ?? 0)}</label>
+            <label>Free delivery above (blank = never)${cell(r.free_over)}</label><label>Days, fastest${cell(r.eta_min ?? 5, "1")}</label><label>Days, slowest${cell(r.eta_max ?? 10, "1")}</label><label>Heaviest parcel (kg)${cell(r.max_kg ?? 30, "0.1")}</label></div>
+            ${d.can_edit ? '<button type="button" class="primary-button" data-cb-save>Save prices</button>' : ""}</div>`);
+        }));
+        pane.innerHTML = `<section class="panel-list"><h2>Delivery prices into your country</h2><p class="muted">What it costs a buyer to receive a cross-border parcel. Pickup is from the trader's pickup address in their own country. Amounts are in the destination country's money. Shoppers see this price at checkout and it goes to the platform.</p>${blocks.join("") || '<p class="muted">No other launched countries yet.</p>'}</section>`;
+        pane.querySelectorAll("[data-cb-save]").forEach(btn => btn.onclick = async () => {
+          const box = btn.closest(".st-rate"), v = box.querySelectorAll("input");
+          try { showToast((await post(`/api/staff/delivery-rates/${box.dataset.dest}/${box.dataset.origin}`, { base_fee: v[0].value, per_item: v[1].value, per_kg: v[2].value, free_over: v[3].value, eta_min: Number(v[4].value), eta_max: Number(v[5].value), max_kg: v[6].value }, "PUT")).message || "Saved."); S.refreshTab("cbrates"); } catch (e) { fail(e); }
+        });
+      } catch (e) { pane.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    });
+
+    /* ---------- payments, currencies, exchange rates (super admin) */
+    S.register("payments", async pane => {
+      pane.dataset.ready = "1";
+      try {
+        const [pay, cs, fx] = await Promise.all([apiRequest("/api/staff/payments"), apiRequest("/api/staff/countries"), apiRequest("/api/staff/fx-rates")]);
+        const provOpts = sel => `<option value="">No provider</option>${pay.providers.map(p => `<option value="${esc(p.name)}" ${p.name === sel ? "selected" : ""} ${p.ready ? "" : "disabled"}>${esc(p.label)}${p.ready ? "" : p.adapter ? " (keys missing)" : " (adapter not installed)"}</option>`).join("")}`;
+        const provRows = pay.providers.map(p => `<div class="st-trow"><span class="st-grow"><b>${esc(p.label)}</b><small>Slot ${p.slot} · ${p.currencies.length ? p.currencies.join(", ") : "no adapter yet"}</small></span>${tag(p.ready ? "Ready" : p.adapter ? "Keys missing" : "Adapter not installed", p.ready ? "ok" : "warn")}</div>`).join("") || '<p class="muted">No provider is configured on Render yet.</p>';
+        const countryRows = cs.countries.map(c => `<div class="st-rate" data-country="${esc(c.country)}"><h4>${esc(c.name)} <small class="muted">${esc(c.country.toUpperCase())} · ${c.traders} traders</small> ${tag(c.payments_ready ? "Can take payments" : "Payments off", c.payments_ready ? "ok" : "warn")}</h4>
+          <div class="st-grid"><label>Currency<input data-f="currency" maxlength="3" value="${esc(c.currency)}" ${c.traders ? "disabled" : ""}></label><label>Symbol<input data-f="symbol" maxlength="6" value="${esc(c.currency_symbol)}"></label>
+          <label>Phone code (digits)<input data-f="dial" maxlength="4" value="${esc(c.dial_code)}"></label><label>Payment provider<select data-f="provider">${provOpts(c.payment_provider)}</select></label>
+          <label class="checkbox-line"><input type="checkbox" data-f="launched" ${c.launched ? "checked" : ""}> Open to shoppers and traders</label></div>
+          <button type="button" class="primary-button" data-cb-country>Save ${esc(c.name)}</button></div>`).join("");
+        const addOpts = cs.catalogue.filter(k => !cs.countries.some(c => c.country === k.code)).map(k => `<option value="${esc(k.code)}">${esc(k.name)} (${esc(k.currency)})</option>`).join("");
+        const cur = fx.currencies;
+        const fxRows = fx.rates.map(r => `<div class="st-trow"><span class="st-grow"><b>1 ${esc(r.base)} = ${r.rate} ${esc(r.quote)}</b><small>+${r.margin_pct}% margin · ${esc(ago(r.updated_at))}</small></span></div>`).join("") || '<p class="muted">No rates yet. Cross-border selling needs one for each pair of currencies.</p>';
+        pane.innerHTML = `<section class="panel-list"><h2>Payment providers</h2><p class="muted">Providers are switched on in Render: <code>PAYMENT_PROVIDER_2=stripe</code> then <code>PAYMENT_PROVIDER_2_SECRET_KEY=…</code> (also <code>_PUBLIC_KEY</code>, <code>_WEBHOOK_SECRET</code>, <code>_MERCHANT</code> where needed) and redeploy. Keys never appear here. A country without a ready provider cannot take payments, and nothing falls back to another provider.</p><div class="st-table">${provRows}</div></section>
+          <section class="panel-list"><h2>Countries, currencies and providers</h2>${countryRows}
+          ${addOpts ? `<h3>Add a country</h3><div class="st-grid"><select id="cb-add">${addOpts}</select></div><button type="button" class="outline-button" id="cb-add-go">Add country</button>` : ""}<p class="muted">Saving needs your password and PIN. A currency cannot change once a country has traders.</p></section>
+          <section class="panel-list"><h2>Exchange rates</h2><div class="st-table">${fxRows}</div>
+          <div class="st-grid"><label>From<select id="fx-base">${cur.map(c => `<option>${esc(c)}</option>`).join("")}</select></label><label>To<select id="fx-quote">${cur.map((c, i) => `<option ${i === 1 ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
+          <label>1 unit of "From" equals<input id="fx-rate" type="number" min="0" step="any"></label><label>Margin % (0–15, covers rate swings and fees)<input id="fx-margin" type="number" min="0" max="15" step="0.1" value="3"></label></div>
+          <button type="button" class="primary-button" id="fx-save">Save rate</button></section>`;
+        pane.querySelectorAll("[data-cb-country]").forEach(btn => btn.onclick = async () => {
+          const box = btn.closest(".st-rate"), f = n => box.querySelector(`[data-f=${n}]`);
+          try { showToast((await post(`/api/staff/countries/${box.dataset.country}`, { currency: f("currency").value, currency_symbol: f("symbol").value, dial_code: f("dial").value, payment_provider: f("provider").value, launched: f("launched").checked }, "PUT")).message); S.refreshTab("payments"); } catch (e) { fail(e); }
+        });
+        const addGo = document.getElementById("cb-add-go");
+        if (addGo) addGo.onclick = async () => { try { showToast((await post(`/api/staff/countries/${document.getElementById("cb-add").value}`, { launched: false, admin_limit: 1 }, "PUT")).message); S.refreshTab("payments"); } catch (e) { fail(e); } };
+        document.getElementById("fx-save").onclick = async () => {
+          try { showToast((await post("/api/staff/fx-rates", { base: document.getElementById("fx-base").value, quote: document.getElementById("fx-quote").value, rate: document.getElementById("fx-rate").value, margin_pct: document.getElementById("fx-margin").value }, "PUT")).message); S.refreshTab("payments"); } catch (e) { fail(e); }
+        };
+      } catch (e) { pane.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    });
+    S.cbReady = true;
+  }
+})();

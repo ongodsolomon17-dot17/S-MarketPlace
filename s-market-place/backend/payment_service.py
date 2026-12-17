@@ -14,10 +14,10 @@ def _headers():
     return {'Authorization': f'Bearer {config.PAYSTACK_SECRET_KEY}'}
 
 
-def paystack_initialize(order_id, reference, email, total):
-    """Ask Paystack to create a payment page for this order. Returns the page's URL."""
+def paystack_initialize(order_id, reference, email, total, currency='NGN', amount_minor=None):
+    """Ask Paystack to create a payment page for this order. Returns the page's URL. `amount_minor` (kobo, pesewas...) wins over `total` when given."""
     response = requests.post(f'{PAYSTACK_API}/transaction/initialize', headers=_headers(), timeout=15, json={
-        'email': email, 'amount': to_kobo(total), 'currency': 'NGN', 'reference': reference,
+        'email': email, 'amount': amount_minor if amount_minor is not None else to_kobo(total), 'currency': currency, 'reference': reference,
         'callback_url': config.PAYMENT_RETURN_URL, 'metadata': {'order_id': order_id}})
     body = response.json()
     if not response.ok or not body.get('status'):

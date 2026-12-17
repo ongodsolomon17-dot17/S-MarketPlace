@@ -4,6 +4,7 @@ import re
 
 from flask import Blueprint, jsonify, request
 
+import countries
 import feed
 import maintenance
 from auth import current_user, visitor_id
@@ -17,7 +18,7 @@ from helpers import (TOO_MANY_MESSAGE, int_arg, json_body, like_term, public_pro
 bp = Blueprint('shop', __name__)
 
 # Columns every product list needs: the product plus its shop's name.
-PRODUCT_SELECT = ('SELECT p.*, u.store_name, u.username AS trader_username, u.is_verified AS trader_verified, '
+PRODUCT_SELECT = ('SELECT p.*, u.country AS shop_country, u.store_name, u.username AS trader_username, u.is_verified AS trader_verified, '
                   "(u.delivery_mode = 'dynamic' AND COALESCE((SELECT s.value FROM platform_settings s WHERE s.key = 'platform_delivery'), 'off') = 'on') AS dynamic_delivery, "
                   '(SELECT COUNT(*) FROM product_likes l WHERE l.product_id = p.id)::int AS like_count '
                   'FROM products p JOIN users u ON u.id = p.trader_id WHERE p.is_active')
@@ -106,7 +107,7 @@ def smart_search_route():
             shop_ids = []
 
         psql, pparams = smart_search.product_match_sql(terms)
-        select = PRODUCT_SELECT.replace(' FROM products p JOIN users u ON u.id = p.trader_id WHERE',
+        select = countries.scoped(PRODUCT_SELECT).replace(' FROM products p JOIN users u ON u.id = p.trader_id WHERE',
                                         ', u.shop_hashtags, a.area AS shop_area, a.city AS shop_city, a.state AS shop_state, a.latitude AS shop_lat, a.longitude AS shop_lng '
                                         'FROM products p JOIN users u ON u.id = p.trader_id LEFT JOIN trader_pickup_addresses a ON a.trader_id = u.id WHERE')
         sql, params = select + ' AND p.stock > 0' + psql, list(pparams)
@@ -188,7 +189,7 @@ def list_products():
     query, trader = request.args.get('q', '').strip(), request.args.get('trader', '').strip()
     limit, offset = int_arg('limit', 24, 1, 100), int_arg('offset', 0, 0, 100000)
 
-    sql, params = PRODUCT_SELECT, []
+    sql, params = countries.scoped(PRODUCT_SELECT), []
     if 'ids' in request.args:                                   # used by the cart to load only what it needs
         ids = [int(x) for x in request.args['ids'].split(',') if x.strip().isdigit()][:100]
         if not ids:
@@ -238,7 +239,7 @@ def list_products():
 def product_detail(product_id):
     """One product with its full description (the shop page opens this when a shopper taps an item)."""
     with db() as con:
-        row = con.execute(PRODUCT_SELECT + ' AND p.id = %s', (product_id,)).fetchone()
+        row = con.execute(countries.scoped(PRODUCT_SELECT) + ' AND p.id = %s', (product_id,)).fetchone()
     if not row:
         return jsonify(error='This product is no longer available.'), 404
     return jsonify(product=public_product_dict(row))
@@ -260,7 +261,7 @@ def related_products(product_id):
         shop, category = current['trader_id'], current['category']
 
         def pick(condition, params, order='p.id DESC', order_params=()):
-            return con.execute(f'{PRODUCT_SELECT} AND p.stock > 0 AND p.id <> %s AND {condition} ORDER BY {order} LIMIT %s',
+            return con.execute(f'{countries.scoped(PRODUCT_SELECT)} AND p.stock > 0 AND p.id <> %s AND {condition} ORDER BY {order} LIMIT %s',
                                (product_id, *params, *order_params, limit)).fetchall()
 
         own = pick('p.trader_id = %s', (shop,), '(p.category = %s) DESC, p.id DESC', (category,))

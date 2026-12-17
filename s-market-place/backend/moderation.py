@@ -6,9 +6,9 @@ import escrow_service
 import staff_service as ss
 from helpers import iso
 
-APPEALABLE = {'warning', 'product_hidden', 'edits_required', 'product_removed', 'suspension'}
+APPEALABLE = {'warning', 'product_hidden', 'edits_required', 'product_removed', 'suspension', 'corridor'}
 KIND_LABEL = {'warning': 'Warning', 'product_hidden': 'Product hidden', 'edits_required': 'Product hidden until edited',
-              'product_removed': 'Product removed', 'suspension': 'Account suspended'}
+              'product_removed': 'Product removed', 'suspension': 'Account suspended', 'corridor': 'Cross-border selling'}
 MIN_REASON = 20
 
 
@@ -131,6 +131,9 @@ def reverse_effect(con, action, by_id, reason):
                     'WHERE id=%s AND admin_hidden_action=%s', (action['product_id'], action['id']))
     elif action['kind'] == 'suspension':
         lift_suspension(con, action['trader_id'], action['id'])
+    elif action['kind'] == 'corridor' and action.get('ref_id'):
+        con.execute("UPDATE cross_border_requests SET status='approved', decided_at=NOW(), updated_at=NOW(), decision_reason=%s "
+                    "WHERE id=%s AND status IN ('declined','paused','revoked')", ('Reversed: ' + reason[:500], action['ref_id']))
     con.execute("UPDATE mod_actions SET status='reversed', reversed_by=%s, reversed_at=NOW(), reverse_reason=%s WHERE id=%s", (by_id, reason[:600], action['id']))
     return True
 

@@ -60,7 +60,11 @@ def settle_payment(order_id, reference, paid_kobo, currency, logger):
             return order['status']                       # already handled
 
         # Never accept less money than the order total, or a different currency.
-        if currency != 'NGN' or paid_kobo < to_kobo(order['total']):
+        if order.get('charge_minor') is not None:         # cross-border or non-naira: compare in the buyer's currency
+            wrong = currency != order['buyer_currency'] or paid_kobo < order['charge_minor']
+        else:
+            wrong = currency != 'NGN' or paid_kobo < to_kobo(order['total'])
+        if wrong:
             logger.error('Payment amount mismatch on order %s: paid %s %s, expected %s',
                          order_id, paid_kobo, currency, order['total'])
             return 'Amount mismatch'
@@ -77,6 +81,8 @@ def settle_payment(order_id, reference, paid_kobo, currency, logger):
             escrow_service.hold_order_in_escrow(con, order_id)   # the money is secured; traders are told
             feed.record_purchases(con, order_id)          # buying is the strongest hint for the "For you" feed
             _tell_chats(con, order_id, order['buyer_id'])
+            if order.get('cb_delivery_minor') or (order.get('buyer_country') and order['currency'] != order['buyer_currency']):
+                _tell_corridor_admins(con, order)
         return status
 
 
@@ -141,3 +147,11 @@ def take_reserved_items_again(con, order_id):
                     'sold_at = CASE WHEN quantity - %s <= 0 THEN COALESCE(sold_at, NOW()) ELSE sold_at END WHERE id=%s',
                     (item['quantity'], item['quantity'], item['deal_id']))
     return True
+
+
+def _tell_corridor_admins(con, order):
+    """A cross-border order was paid: the destination country's staff arrange the parcel pickup and delivery."""
+    body = f"Cross-border order #{order['id']} was paid. Arrange pickup from the seller's pickup address and delivery into {str(order['buyer_country']).upper()}."
+    ids = {r['user_id'] for r in con.execute("SELECT user_id FROM staff_members WHERE status='active' AND country=%s", (order['buyer_country'],)).fetchall()}
+    for uid in ids:
+        escrow_service.notify(con, uid, 'Cross-border order paid', body, '')

@@ -41,17 +41,21 @@ PERMISSIONS = {
     'member.contact_view': 'See full contact details of members',
     'data.export': 'Export member data and the audit log',
     'audit.view_country': 'See the audit log of the country',
+    'corridor.view': 'See cross-border selling requests for the country',
+    'corridor.decide': 'Approve, decline, pause or revoke cross-border selling into the country',
+    'rates.manage': 'Set the cross-border delivery prices into the country',
 }
 # only the super admin has these and they can never be granted
 SUPER_ONLY = {'staff.manage', 'audit.view_all'}
 GRANTABLE = set(PERMISSIONS)
 
 ROLE_PERMS = {
-    'moderator': {'overview.view', 'report.view', 'report.act', 'trader.view', 'notice.send'},
-    'support': {'overview.view', 'trader.view', 'dispute.manage', 'chat.moderate', 'delivery.manage', 'notice.send'},
-    'finance': {'overview.view', 'trader.view', 'payout.manage', 'plan.manage', 'dispute.manage'},
+    'moderator': {'overview.view', 'report.view', 'report.act', 'trader.view', 'notice.send', 'corridor.view'},
+    'support': {'overview.view', 'trader.view', 'dispute.manage', 'chat.moderate', 'delivery.manage', 'notice.send', 'corridor.view'},
+    'finance': {'overview.view', 'trader.view', 'payout.manage', 'plan.manage', 'dispute.manage', 'corridor.view', 'rates.manage'},
     'lead': {'overview.view', 'report.view', 'report.act', 'product.remove', 'trader.view', 'trader.suspend', 'trader.verify', 'notice.send',
-             'appeal.review', 'dispute.manage', 'chat.moderate', 'delivery.manage', 'audit.view_country', 'action.reverse_others'},
+             'appeal.review', 'dispute.manage', 'chat.moderate', 'delivery.manage', 'audit.view_country', 'action.reverse_others',
+             'corridor.view', 'corridor.decide', 'rates.manage'},
 }
 ROLE_LABELS = {'moderator': 'Moderator', 'support': 'Support', 'finance': 'Finance', 'lead': 'Lead'}
 LEGACY_PERMS = set(PERMISSIONS) | {'audit.view_country'}          # older admins keep every working tool, but not staff management

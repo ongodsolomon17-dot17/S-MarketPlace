@@ -87,9 +87,9 @@ async function getCartSummary() {
       if (quantity > 0) cart[key] = quantity; else delete cart[key];
     }
     if (quantity > 0) {
-      const lineTotal = Number(product.price) * quantity;
+      const lineTotal = shopPrice(product) * quantity;
       subtotal += lineTotal;
-      items.push({ ...product, key, kind: "product", quantity, line_total: lineTotal, shop: product.trader_id, fee: Number(product.delivery_fee || 0), dyn: Boolean(product.dynamic_delivery) });
+      items.push({ ...product, price: shopPrice(product), key, kind: "product", quantity, line_total: lineTotal, shop: product.trader_id, fee: product.cross_border ? 0 : Number(product.delivery_fee || 0), dyn: Boolean(product.dynamic_delivery) && !product.cross_border, crossBorder: Boolean(product.cross_border) });
     }
   }
 

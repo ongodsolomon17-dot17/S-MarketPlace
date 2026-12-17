@@ -10,12 +10,15 @@ import psycopg
 from flask import Blueprint, current_app, g, jsonify, request
 
 import config
+import countries
 import maintenance
 import order_service
+import payment_providers
 import payment_service
 import stock_alerts
 from auth import require_login
 from database import db
+from routes import cross_border
 from helpers import (TOO_MANY_MESSAGE, int_arg, iso, json_body, too_many_requests)
 import platform_settings
 import subscription_service
@@ -84,6 +87,43 @@ def _dropoff(shipping):
     return out
 
 
+def _cross_border_quote(con, product_lines, offer_lines, deal_lines, product_rows):
+    """For a cart from another country: the whole price in the buyer's currency, delivery from the destination admins' price card. None for a home-country cart."""
+    buyer = g.user.get('country') or countries.DEFAULT_COUNTRY
+    trader_ids = {r['trader_id'] for r in product_rows.values()} | {r['trader_id'] for r, _ in deal_lines}
+    shops = {r['id']: r['country'] for r in con.execute('SELECT id, country FROM users WHERE id = ANY(%s)', (list(trader_ids),)).fetchall()}
+    if all(c == buyer for c in shops.values()):
+        return None
+    origins = set(shops.values())
+    if len(origins) != 1 or buyer in origins:
+        raise CheckoutError('Items from different countries cannot be paid together. Please buy them in separate orders.')
+    origin = origins.pop()
+    for tid in trader_ids:
+        if not countries.can_buy_from(con, buyer, tid):
+            raise CheckoutError('A shop in your cart does not deliver to your country. Please remove it.')
+    provider, pay_currency = payment_providers.provider_for_country(con, buyer)
+    if not provider:
+        raise CheckoutError('Online payment is not available in your country yet.', 503)
+    o = countries.country_row(con, origin)
+    fx = countries.fx_rate(con, o['currency'], pay_currency)
+    if fx is None:
+        raise CheckoutError('Prices for that country are not ready yet.', 503)
+    total = sum((r['price'] * q for r, q in product_lines), Decimal('0')) + sum((min(of['amount'], product_rows[of['product_id']]['price']) * q for of, q in offer_lines), Decimal('0')) \
+        + sum((r['price'] * q for r, q in deal_lines), Decimal('0'))
+    items_minor = countries.convert_minor(total, o['currency'], pay_currency, fx[0], fx[1])
+    units = sum(q for _, q in product_lines) + sum(q for _, q in offer_lines) + sum(q for _, q in deal_lines)
+    weight = sum((Decimal(str(con.execute('SELECT ship_weight_kg FROM products WHERE id=%s', (r['id'],)).fetchone()['ship_weight_kg'] or 0.5)) * q for r, q in product_lines), Decimal('0')) \
+        + Decimal('0.5') * (sum(q for _, q in offer_lines) + sum(q for _, q in deal_lines))
+    quote, why = cross_border.delivery_quote_minor(con, origin, buyer, units, weight, items_minor)
+    if why:
+        raise CheckoutError(why, 409)
+    d = countries.country_row(con, buyer)
+    return {'cross_border': True, 'currency': pay_currency, 'symbol': d['currency_symbol'], 'ships_from': o['name'],
+            'items_total': float(countries.minor_to_major(items_minor, pay_currency)), 'delivery_total': float(countries.minor_to_major(quote['fee_minor'], pay_currency)),
+            'charge_total': float(countries.minor_to_major(items_minor + quote['fee_minor'], pay_currency)), 'eta_min': quote['eta_min'], 'eta_max': quote['eta_max'],
+            'shipments': [], 'discount_total': 0, 'full_fee_total': 0, 'quote_id': ''}
+
+
 @bp.post('/api/checkout/quote')
 @require_login
 def checkout_quote():
@@ -125,6 +165,9 @@ def checkout_quote():
                 if not row or row['trader_id'] == g.user['id']:
                     raise CheckoutError('A Fast Finger deal in your cart has ended or sold out.')
                 deal_lines.append((row, deal_quantities[deal_id]))
+            cb = _cross_border_quote(con, product_lines, offer_lines, deal_lines, product_rows)
+            if cb:
+                return jsonify(**cb)
             shop_fee = cartquote.shop_flat_fees(product_quantities, product_rows, offer_lines)
             groups = cartquote.groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, shop_fee)
             quote = shipping_shipments.quote_groups(con, groups, dropoff)
@@ -144,8 +187,6 @@ def checkout():
 
     Buyers and traders can both buy; nobody can buy from their own shop.
     """
-    if not config.PAYSTACK_SECRET_KEY:
-        return jsonify(error='Online payment is not set up yet. Please try again later.'), 503
     data = json_body()
     items, shipping = data.get('items') or [], data.get('shipping') or {}
     if not items:
@@ -226,37 +267,78 @@ def checkout():
                 total += row['price'] * quantity                      # the DEAL price, never the original price
                 deal_lines.append((row, quantity))
 
-            # Delivery: each shop charges its highest item fee once, however many of its items are bought.
-            # The fee is kept on that shop's first line and is never part of the marketplace commission.
-            shop_fee = cartquote.shop_flat_fees(product_quantities, product_rows, offer_lines)
-            # Delivery priced by the engine (dynamic-mode traders) or by the flat rule (everyone else): one shipment per trader.
-            dropoff = _dropoff(shipping)
-            groups = cartquote.groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, shop_fee)
-            dynamic_traders = ({r['id'] for r in con.execute("SELECT id FROM users WHERE id = ANY(%s) AND delivery_mode='dynamic'", (list(groups),)).fetchall()
-                                if groups[r['id']]['lines']} if platform_settings.platform_delivery_on(con) else set())
-            fp = cartquote.fingerprint([sorted(product_quantities.items()), sorted(deal_quantities.items()), sorted(offer_quantities.items())], dropoff)
-            quote_id = str(data.get('quote_id') or '')[:60]
-            if dynamic_traders and not quote_id:
-                raise CheckoutError('Please review your delivery price before paying.', 409)
-            if quote_id:
-                stored = cartquote.load_quote(con, quote_id, g.user['id'], fp)
-            fresh = shipping_shipments.quote_groups(con, groups, dropoff)        # the price is calculated again from live data
-            if quote_id and fresh['delivery_total_kobo'] != stored['delivery_total_kobo']:
-                raise CheckoutError('The delivery price changed. Please review the new price before paying.', 409)
-            for dynamic_id in dynamic_traders:
-                shop_fee.pop(dynamic_id, None)                  # their delivery is the platform's service: it is NOT the trader's income
-            fee_to_charge = dict(shop_fee)
-            total += sum(shop_fee.values(), Decimal('0.00')) + Decimal(sum(sh['buyer_fee_kobo'] for sh in fresh['shipments'] if sh['trader_id'] in dynamic_traders)) / 100
+            # --- which country is the buyer in, and are all the shops in one country they may buy from?
+            buyer_country = g.user.get('country') or countries.DEFAULT_COUNTRY
+            trader_ids = {row['trader_id'] for row in product_rows.values()} | {row['trader_id'] for row, _ in deal_lines}
+            shop_countries = {r['id']: r['country'] for r in con.execute('SELECT id, country FROM users WHERE id = ANY(%s)', (list(trader_ids),)).fetchall()}
+            cross = any(c != buyer_country for c in shop_countries.values())
+            origin = None
+            if cross:
+                origins = set(shop_countries.values())
+                if len(origins) != 1 or buyer_country in origins:
+                    raise CheckoutError('Items from different countries cannot be paid together. Please buy them in separate orders.')
+                origin = origins.pop()
+                for trader_id in trader_ids:
+                    if not countries.can_buy_from(con, buyer_country, trader_id):
+                        raise CheckoutError('A shop in your cart does not deliver to your country. Please remove it.')
+            provider, pay_currency = payment_providers.provider_for_country(con, buyer_country)
+            if not provider:
+                raise CheckoutError('Online payment is not available in your country yet. Please try again later.', 503)
+            origin_currency = countries.country_row(con, origin or buyer_country)['currency']
+            charge_minor, cb_delivery_minor, fx_effective, fresh, quote_id, fee_to_charge, dynamic_traders = None, 0, Decimal('1'), None, '', {}, set()
+
+            if cross:
+                # Cross-border: the destination country's admins set the delivery price; the platform collects it. Items are charged in the buyer's money.
+                fx = countries.fx_rate(con, origin_currency, pay_currency)
+                if fx is None:
+                    raise CheckoutError('Prices for that country are not ready yet. Please try again later.', 503)
+                fx_effective = fx[0] * (1 + fx[1] / 100)
+                items_minor = countries.convert_minor(total, origin_currency, pay_currency, fx[0], fx[1])
+                units = sum(q for _, q in product_lines) + sum(q for _, q in offer_lines) + sum(q for _, q in deal_lines)
+                weight = sum(Decimal('0.5') * q for _, q in offer_lines) + sum(Decimal('0.5') * q for _, q in deal_lines)
+                for row, quantity in product_lines:
+                    w = con.execute('SELECT ship_weight_kg FROM products WHERE id=%s', (row['id'],)).fetchone()['ship_weight_kg']
+                    weight += Decimal(str(w if w is not None else 0.5)) * quantity
+                quote, why = cross_border.delivery_quote_minor(con, origin, buyer_country, units, weight, items_minor)
+                if why:
+                    raise CheckoutError(why, 409)
+                cb_delivery_minor = quote['fee_minor']
+                charge_minor = items_minor + cb_delivery_minor
+                shop_fee = {}
+            else:
+                # Delivery: each shop charges its highest item fee once, however many of its items are bought.
+                # The fee is kept on that shop's first line and is never part of the marketplace commission.
+                shop_fee = cartquote.shop_flat_fees(product_quantities, product_rows, offer_lines)
+                # Delivery priced by the engine (dynamic-mode traders) or by the flat rule (everyone else): one shipment per trader.
+                dropoff = _dropoff(shipping)
+                groups = cartquote.groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, shop_fee)
+                dynamic_traders = ({r['id'] for r in con.execute("SELECT id FROM users WHERE id = ANY(%s) AND delivery_mode='dynamic'", (list(groups),)).fetchall()
+                                    if groups[r['id']]['lines']} if platform_settings.platform_delivery_on(con) else set())
+                fp = cartquote.fingerprint([sorted(product_quantities.items()), sorted(deal_quantities.items()), sorted(offer_quantities.items())], dropoff)
+                quote_id = str(data.get('quote_id') or '')[:60]
+                if dynamic_traders and not quote_id:
+                    raise CheckoutError('Please review your delivery price before paying.', 409)
+                if quote_id:
+                    stored = cartquote.load_quote(con, quote_id, g.user['id'], fp)
+                fresh = shipping_shipments.quote_groups(con, groups, dropoff)        # the price is calculated again from live data
+                if quote_id and fresh['delivery_total_kobo'] != stored['delivery_total_kobo']:
+                    raise CheckoutError('The delivery price changed. Please review the new price before paying.', 409)
+                for dynamic_id in dynamic_traders:
+                    shop_fee.pop(dynamic_id, None)                  # their delivery is the platform's service: it is NOT the trader's income
+                fee_to_charge = dict(shop_fee)
+                total += sum(shop_fee.values(), Decimal('0.00')) + Decimal(sum(sh['buyer_fee_kobo'] for sh in fresh['shipments'] if sh['trader_id'] in dynamic_traders)) / 100
+                charge_minor = None if pay_currency == 'NGN' else countries.to_minor(total, pay_currency)
 
             hold_minutes = config.ORDER_HOLD_MINUTES
             if any(row['stock'] <= config.LOW_STOCK_LIMIT for row in product_rows.values()):
                 hold_minutes = min(hold_minutes, config.LOW_STOCK_HOLD_MINUTES)    # nearly sold out: do not lock the stock for long
             order = con.execute(
                 "INSERT INTO orders(buyer_id,total,status,shipping_name,shipping_phone,shipping_address,shipping_city,"
-                "shipping_state,expires_at) VALUES(%s,%s,'Awaiting payment',%s,%s,%s,%s,%s, NOW() + %s::int * INTERVAL '1 minute') "
+                "shipping_state,expires_at,currency,buyer_country,buyer_currency,fx_rate,charge_minor,cb_delivery_minor,payment_provider) "
+                "VALUES(%s,%s,'Awaiting payment',%s,%s,%s,%s,%s, NOW() + %s::int * INTERVAL '1 minute',%s,%s,%s,%s,%s,%s,%s) "
                 "RETURNING id",
                 (g.user['id'], total, ship['name'], ship['phone'], ship['address'], ship['city'], ship['state'],
-                 hold_minutes)).fetchone()
+                 hold_minutes, origin_currency, buyer_country, pay_currency, fx_effective, charge_minor, cb_delivery_minor, provider)).fetchone()
             reference = f"SMP-{order['id']}-{secrets.token_hex(6)}"
             con.execute('UPDATE orders SET payment_reference=%s WHERE id=%s', (reference, order['id']))
 
@@ -278,7 +360,8 @@ def checkout():
                 con.execute('UPDATE flash_deals SET quantity = quantity - %s, '
                             'sold_at = CASE WHEN quantity - %s <= 0 THEN COALESCE(sold_at, NOW()) ELSE sold_at END WHERE id=%s',
                             (quantity, quantity, row['id']))
-            shipping_shipments.save_shipments(con, order['id'], g.user['id'], fresh, quote_id or None)
+            if fresh:
+                shipping_shipments.save_shipments(con, order['id'], g.user['id'], fresh, quote_id or None)
             if quote_id:
                 con.execute('UPDATE delivery_quotes SET order_id=%s WHERE id=%s AND order_id IS NULL', (order['id'], quote_id))
     except DeliveryUnavailable as error:
@@ -290,9 +373,10 @@ def checkout():
         return jsonify(error='We could not create the order. Please try again.'), 500
 
     try:
-        url = payment_service.paystack_initialize(order['id'], reference, g.user['email'], total)
+        url = payment_providers.initialize(provider, order['id'], reference, g.user['email'],
+                                           charge_minor if charge_minor is not None else naira_to_kobo(total), pay_currency)
     except Exception:    # noqa: BLE001
-        current_app.logger.exception('Paystack initialize failed')
+        current_app.logger.exception('Payment initialize failed')
         with db() as con:                                                 # give the stock back straight away
             order_service.cancel_unpaid_order(con, order['id'], 'Cancelled')
         return jsonify(error='We could not reach the payment provider. Your cart is unchanged, please try again.'), 502
@@ -351,23 +435,26 @@ def verify_order():
     """After Paystack sends the buyer back, ask Paystack if the payment really went through."""
     reference = str((json_body()).get('reference', '')).strip()
     match = ORDER_REF.match(reference)
-    if not match or not config.PAYSTACK_SECRET_KEY:
+    if not match:
         return jsonify(error='That payment reference is not valid.'), 400
     order_id = int(match.group(1))
     with db() as con:
-        order = con.execute('SELECT id,status FROM orders WHERE id=%s AND buyer_id=%s', (order_id, g.user['id'])).fetchone()
+        order = con.execute('SELECT id,status,payment_provider FROM orders WHERE id=%s AND buyer_id=%s', (order_id, g.user['id'])).fetchone()
     if not order:
         return jsonify(error='Order not found.'), 404
+    provider = order['payment_provider'] or 'paystack'
+    if not payment_providers.ready(provider):
+        return jsonify(error='That payment reference is not valid.'), 400
     try:
-        data = payment_service.paystack_verify(reference)
+        data = payment_providers.verify(provider, reference)
     except Exception:    # noqa: BLE001
         current_app.logger.exception('Paystack verify failed')
         return jsonify(error='We could not reach the payment provider. Please check your orders again in a minute.'), 502
 
-    if not data or data.get('status') != 'success':
+    if not data or not data.get('paid'):
         return jsonify(order_id=order_id, paid=False, status=order['status'],
                        message='Payment was not completed. You can pay again from My orders before the order expires.')
-    status = order_service.settle_payment(order_id, reference, int(data.get('amount', 0)), data.get('currency'), current_app.logger)
+    status = order_service.settle_payment(order_id, reference, data['amount_minor'], data.get('currency'), current_app.logger)
     messages = {'Paid': 'Payment received. Thank you! The trader has been notified.',
                 'Refund needed': 'Your payment arrived after the order expired and the items sold out. We will refund you.'}
     return jsonify(order_id=order_id, paid=status == 'Paid', status=status,
@@ -378,22 +465,24 @@ def verify_order():
 @require_login
 def pay_order(order_id):
     """Pay again for an unpaid order that is still being held."""
-    if not config.PAYSTACK_SECRET_KEY:
-        return jsonify(error='Online payment is not set up yet.'), 503
     reference = f'SMP-{order_id}-{secrets.token_hex(6)}'
     with db() as con:
-        order = con.execute('SELECT id,total,status,expires_at FROM orders WHERE id=%s AND buyer_id=%s FOR UPDATE',
+        order = con.execute('SELECT id,total,status,expires_at,payment_provider,buyer_currency,charge_minor FROM orders WHERE id=%s AND buyer_id=%s FOR UPDATE',
                             (order_id, g.user['id'])).fetchone()
         if not order:
             return jsonify(error='Order not found.'), 404
+        provider = order['payment_provider'] or 'paystack'
+        if not payment_providers.ready(provider):
+            return jsonify(error='Online payment is not set up yet.'), 503
         expired = order['expires_at'] and order['expires_at'] < datetime.now(order['expires_at'].tzinfo)
         if order['status'] != 'Awaiting payment' or expired:
             return jsonify(error='This order can no longer be paid. Please place a new order.'), 409
         con.execute('UPDATE orders SET payment_reference=%s WHERE id=%s', (reference, order_id))
     try:
-        url = payment_service.paystack_initialize(order_id, reference, g.user['email'], order['total'])
+        minor = order['charge_minor'] if order['charge_minor'] is not None else naira_to_kobo(order['total'])
+        url = payment_providers.initialize(provider, order_id, reference, g.user['email'], minor, order['buyer_currency'] or 'NGN')
     except Exception:    # noqa: BLE001
-        current_app.logger.exception('Paystack initialize failed')
+        current_app.logger.exception('Payment initialize failed')
         return jsonify(error='We could not reach the payment provider. Please try again.'), 502
     return jsonify(authorization_url=url)
 

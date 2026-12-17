@@ -1,3 +1,14 @@
+# v9.16 — Countries, currencies and cross-border selling
+- **Every country has its own money.** Prices, carts and checkout show the shopper's currency. A buyer pays through that country's payment provider.
+- **Country + phone code** at sign-up and in Settings (e.g. GH +233 | 24 412 3456). The server stores one international number and the shopper's country comes from it. A shop stays in the country it was opened in.
+- **Cross-border selling**: a trader asks to sell into another country (needs a pickup address, a 50–1000 character plan, optional https link). The destination country's admins approve, decline, ask a question, pause or revoke (PIN, audit log, appealable like other decisions). Approved shops appear to shoppers there with "Ships from X" and the price in their currency (rate + margin set by the super admin, rounded up).
+- **Delivery into a country** is priced by that country's admins in "Delivery prices" (first parcel, extra items, extra kg, free-over, days, heaviest parcel). Parcels are collected from the trader's pickup address; the admins of the destination are told when a cross-border order is paid.
+- **Payments & rates** tab (super admin): providers read from Render (`PAYMENT_PROVIDER_2=<name>` + `_SECRET_KEY`, `_PUBLIC_KEY`, `_WEBHOOK_SECRET`, `_MERCHANT`), a provider per country, currency/symbol/phone code per country, exchange rates with a margin (0–15%). A country without a ready provider cannot take payments; nothing falls back to another provider.
+- Orders record currency, buyer country/currency, exchange rate, amount charged and provider; payment is accepted only if the amount and currency match.
+- Wide screens (1500px and up) give the main panels more width. Service worker v29.
+- New: backend `countries.py`, `payment_providers.py`, `routes/cross_border.py`; frontend `js/countries.js`, `js/cross-border.js`. See CROSS-BORDER-SETUP.md.
+- Known limits: trader payouts, subscriptions and the bank list are still naira/Paystack only; only a Paystack adapter exists (Stripe/Adyen listed as "adapter not installed"); money totals in admin screens mix currencies; domestic delivery outside Nigeria uses each trader's flat fee; "₦" labels remain in some trader tool forms; phone numbers are not verified by SMS.
+
 # v9.15b — fixes on the staff system
 - Sent notices are clickable: a preview shows who got it, the full text, who sent it and who acknowledged.
 - Dark mode: admin staff screens now follow the site theme (they used fixed light colours).

@@ -22,6 +22,8 @@ The ranked list is cached for a few minutes per person and per `seed`, so scroll
 import hashlib
 import time
 
+import countries
+
 # How much each kind of action says about someone's taste.
 WEIGHTS = {'view': 1.0, 'category': 2.0, 'cart': 4.0, 'purchase': 6.0}
 HALF_LIFE_DAYS = 14          # an action's weight halves every 14 days
@@ -124,7 +126,16 @@ def load_popularity(con):
 # ============================================================================ choosing and ranking candidates
 _CANDIDATE_SELECT = """SELECT p.id, p.trader_id, p.category,
        EXTRACT(EPOCH FROM (NOW() - p.created_at)) / 86400.0 AS age_days
-       FROM products p WHERE p.is_active AND p.stock > 0"""
+       FROM products p JOIN users u ON u.id = p.trader_id WHERE p.is_active AND p.stock > 0"""
+
+
+def _viewer():
+    from auth import current_user
+    return current_user()
+
+
+def _candidate_select():
+    return countries.scoped(_CANDIDATE_SELECT)
 
 
 def load_candidates(con, seed, favourite_categories):
@@ -139,10 +150,10 @@ def load_candidates(con, seed, favourite_categories):
         for row in rows:
             pool[row['id']] = row
 
-    add(con.execute(_CANDIDATE_SELECT + ' ORDER BY p.id DESC LIMIT %s', (POOL_NEWEST,)).fetchall())
-    add(con.execute(_CANDIDATE_SELECT + ' ORDER BY md5(p.id::text || %s) LIMIT %s', (seed, POOL_RANDOM)).fetchall())
+    add(con.execute(_candidate_select() + ' ORDER BY p.id DESC LIMIT %s', (POOL_NEWEST,)).fetchall())
+    add(con.execute(_candidate_select() + ' ORDER BY md5(p.id::text || %s) LIMIT %s', (seed, POOL_RANDOM)).fetchall())
     for category in favourite_categories:
-        add(con.execute(_CANDIDATE_SELECT + ' AND p.category = %s ORDER BY md5(p.id::text || %s) LIMIT %s',
+        add(con.execute(_candidate_select() + ' AND p.category = %s ORDER BY md5(p.id::text || %s) LIMIT %s',
                         (category, seed, POOL_PER_FAVOURITE_CATEGORY)).fetchall())
     return list(pool.values())
 
@@ -221,11 +232,11 @@ def feed_page(con, user_id, visitor_id, seed, offset, limit):
     if not page_ids:
         return [], False
     rows = con.execute(
-        """SELECT p.*, u.store_name, u.username AS trader_username, u.is_verified AS trader_verified,
+        """SELECT p.*, u.country AS shop_country, u.store_name, u.username AS trader_username, u.is_verified AS trader_verified,
                   (u.delivery_mode = 'dynamic' AND COALESCE((SELECT s.value FROM platform_settings s WHERE s.key = 'platform_delivery'), 'off') = 'on') AS dynamic_delivery, 
                   (SELECT COUNT(*) FROM product_likes l WHERE l.product_id = p.id)::int AS like_count
            FROM products p JOIN users u ON u.id = p.trader_id
-           WHERE p.id = ANY(%s) AND p.is_active AND p.stock > 0""", (page_ids,)).fetchall()
+           WHERE p.id = ANY(%s) AND p.is_active AND p.stock > 0 AND """ + countries.visible_sql(countries.viewer_country(_viewer())), (page_ids,)).fetchall()
     by_id = {row['id']: row for row in rows}
     ordered = [by_id[i] for i in page_ids if i in by_id]       # keep the ranked order; skip anything that just sold out
     return ordered, offset + limit < len(ids)

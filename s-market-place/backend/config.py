@@ -16,7 +16,25 @@ DATABASE_URL = os.environ.get('DATABASE_URL')
 DB_SSLMODE = os.environ.get('DB_SSLMODE', 'require')   # Neon requires SSL; local testing sets "disable"
 
 # ----------------------------------------------------------------- payments (Paystack)
-PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY', '')
+# Payment providers. Provider 1 is Paystack (the old PAYSTACK_SECRET_KEY still works). To add another, set on Render:
+#   PAYMENT_PROVIDER_2=stripe   PAYMENT_PROVIDER_2_SECRET_KEY=...   PAYMENT_PROVIDER_2_PUBLIC_KEY=...   PAYMENT_PROVIDER_2_WEBHOOK_SECRET=...
+#   (Adyen also takes PAYMENT_PROVIDER_3_MERCHANT=...). Up to 9 slots. Then pick which countries use it in Admin > Payments.
+def _provider_slots():
+    found = {}
+    for slot in range(1, 10):
+        name = os.environ.get(f'PAYMENT_PROVIDER_{slot}', '').strip().lower()
+        if not name:
+            continue
+        get = lambda suffix: os.environ.get(f'PAYMENT_PROVIDER_{slot}_{suffix}', '').strip()
+        found[name] = {'slot': slot, 'secret_key': get('SECRET_KEY'), 'public_key': get('PUBLIC_KEY'), 'webhook_secret': get('WEBHOOK_SECRET'),
+                       'merchant': get('MERCHANT'), 'base_url': get('BASE_URL')}
+    return found
+
+
+PAYMENT_PROVIDERS = _provider_slots()
+PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY', '') or PAYMENT_PROVIDERS.get('paystack', {}).get('secret_key', '')
+if PAYSTACK_SECRET_KEY and 'paystack' not in PAYMENT_PROVIDERS:
+    PAYMENT_PROVIDERS['paystack'] = {'slot': 1, 'secret_key': PAYSTACK_SECRET_KEY, 'public_key': '', 'webhook_secret': '', 'merchant': '', 'base_url': ''}
 LOW_STOCK_HOLD_MINUTES = int(os.environ.get('LOW_STOCK_HOLD_MINUTES', '15'))   # shorter hold when an item is nearly sold out
 LOW_STOCK_LIMIT = int(os.environ.get('LOW_STOCK_LIMIT', '5'))
 ORDER_HOLD_MINUTES = int(os.environ.get('ORDER_HOLD_MINUTES', '30'))   # how long an unpaid order keeps its stock

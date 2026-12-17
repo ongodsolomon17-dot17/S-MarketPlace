@@ -78,14 +78,14 @@
   const TAB_DEFS = [["overview", "Overview", null], ["activity", "Activity", "overview.view"], ["reports", "Reports", "report.view"], ["appeals", "Appeals", "appeal.review"],
     ["traders", "Traders", "trader.view"], ["notices", "Notices", "notice.send"], ["disputes", "Disputes", "dispute.manage"], ["payouts", "Payouts", "payout.manage"],
     ["delivery", "Delivery", "delivery.manage"], ["subs", "Subscriptions", "plan.manage"], ["chat", "Chat & support", "chat.moderate"], ["audit", "Audit log", "overview.view"],
-    ["staff", "Staff", "staff.manage"], ["countries", "Countries", "staff.manage"], ["security", "Security", "@owner"], ["mysec", "My security", null]];
+    ["staff", "Staff", "staff.manage"], ["countries", "Countries", "staff.manage"], ["payments", "Payments & rates", "staff.manage"], ["corridors", "Cross-border", "corridor.view"], ["cbrates", "Delivery prices", "corridor.view"], ["security", "Security", "@owner"], ["mysec", "My security", null]];
   const originalRenderAdmin = window.renderAdmin;
   window.renderAdmin = async function () {
     try { S.me = await apiRequest("/api/staff/me"); } catch (error) { S.me = null; }
     const me = S.me;
     ADMIN_TABS.length = 0;
     TAB_DEFS.forEach(([key, label, perm]) => {
-      const allowed = !me ? !["activity", "appeals", "notices", "audit", "staff", "countries", "mysec"].includes(key)
+      const allowed = !me ? !["activity", "appeals", "notices", "audit", "staff", "countries", "payments", "corridors", "cbrates", "mysec"].includes(key)
         : !perm || (perm === "@owner" ? me.kind !== "staff" : me.perms.includes(perm));
       if (allowed) ADMIN_TABS.push([key, label]);
     });
@@ -117,6 +117,7 @@
     else if (type === "trader") { S.goto("traders"); setTimeout(() => S.openTrader && S.openTrader(id), 150); }
     else if (type === "staff" || type === "invite") S.goto("staff");
     else if (type === "country") S.goto("countries");
+    else if (type === "corridor") S.goto("corridors");
     else if (type === "appeal") { S.goto("appeals"); setTimeout(() => S.openAppeal && S.openAppeal(id), 150); }
     else if (type === "dispute") S.goto("disputes");
     else if (type === "payout") S.goto("payouts");

@@ -1336,3 +1336,16 @@ body.trader-layout .more-category-copy strong { overflow-wrap: anywhere; }
   body.trader-layout .bottom-nav { position: static; margin-top: 20px; }
   body.trader-layout main { padding-bottom: 20px; }
 }
+
+/* ---- country + phone code, and "ships from" tag (v9.16) */
+.phone-row{display:grid;grid-template-columns:minmax(120px,38%) 1fr;gap:8px}
+.phone-row select,.phone-row input{min-width:0}
+.ships-from{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.price-cross{display:inline-flex;flex-direction:column;gap:1px;min-width:0}
+
+/* ---- wide desktop screens: let the main panels use more of the width (nothing changes below 1500px, phones untouched) */
+@media (min-width:1500px) {
+  .page-intro, .subscription-panel, .trader-workspace, .about-section, .about-process-grid, .about-trust-section, .about-final-card,
+  .trader-finance-page > .panel-list, .trader-management-page > .panel-list, .management-feature-nav, .management-panel, .store-page { max-width: 1360px; }
+  .page-back-button { margin-left: max(0px, calc((100% - 1360px) / 2)); }
+}

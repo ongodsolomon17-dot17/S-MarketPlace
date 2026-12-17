@@ -48,7 +48,8 @@
     if (!data || (!data.suspended && !data.notices.some(n => n.require_ack && !n.acked))) return;
     const bar = document.createElement("div"); bar.id = "standing-banner"; bar.className = "standing-banner"; bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Account notice");
     bar.innerHTML = `<span>${data.suspended ? "Your shop is suspended. You can read why and appeal." : "You have a notice that needs your acknowledgement."}</span><button type="button" class="primary-button" data-stand-open>View</button>`;
-    document.body.prepend(bar);
+    const header = document.querySelector(".site-header");
+    (header ? header.after(bar) : document.body.prepend(bar));
   }
 
   const _render = window.renderSettings;

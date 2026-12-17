@@ -59,10 +59,12 @@
   <script src="js/security.js" defer></script>
   <script src="js/locations.js" defer></script>
   <script src="js/extras.js" defer></script>
+  <script src="js/countries.js" defer></script>
   <script src="js/account-security.js" defer></script>
   <script src="js/staff-core.js" defer></script>
   <script src="js/staff-tabs.js" defer></script>
   <script src="js/account-standing.js" defer></script>
+  <script src="js/cross-border.js" defer></script>
   <script src="js/external-auth.js" defer></script>
   <script src="js/pwa.js" defer></script>
   <script src="js/payment-success.js" defer></script>
@@ -646,7 +648,7 @@
             </div>
             <label for="auth-username">Username</label><input id="auth-username" name="username" minlength="3" maxlength="30" autocomplete="username" required>
             <label for="auth-email">Email address</label><input id="auth-email" name="email" type="email" autocomplete="email" required>
-            <label for="auth-phone">Phone number (optional)</label><input id="auth-phone" name="phone" type="tel" autocomplete="tel">
+            <div id="auth-phone-box"><label for="auth-national">Country and phone number (optional)</label><div class="phone-row"><select id="auth-country" class="phone-code" aria-label="Country and phone code"><option value="ng">NG +234 · Nigeria</option></select><input id="auth-national" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" placeholder="801 234 5678"></div></div>
             <div id="store-name-field" hidden><label for="auth-store-name">Your shop name</label><input id="auth-store-name" name="store_name" maxlength="100"></div>
           </div>
           <div id="login-fields" hidden>

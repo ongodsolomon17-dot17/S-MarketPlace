@@ -55,3 +55,16 @@ button.st-trow{cursor:pointer}button.st-trow:hover{border-color:var(--st-accent)
 .st-kpi{background:var(--st-card);color:var(--st-fg);font:inherit;text-align:left;cursor:pointer}.st-kpi:hover{border-color:var(--st-accent)}
 .st-feed{list-style:none;padding:0;margin:8px 0 0}.st-line{flex-wrap:wrap;align-items:baseline}.st-tag{white-space:nowrap}
 button.st-link,.st-linkbtn{background:none;border:0}
+
+/* ---- cross-border (v9.16) */
+.st-rate{padding:12px;border:1px solid var(--st-line);border-radius:12px;background:var(--st-card);margin:10px 0}
+.st-rate h4{margin:0 0 8px}.st-rate label{display:grid;gap:4px;font-size:.82rem;color:var(--st-soft)}
+.st-rate input:not([type=checkbox]),.st-rate select,#admin-pane-corridors textarea{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--st-line);border-radius:10px;background:var(--st-field);color:var(--st-fg);font:inherit}
+.st-rate .checkbox-line,.checkbox-line{display:flex;gap:8px;align-items:center}
+.st-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.st-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#cb-card select,#cb-card textarea,#cb-card input:not([type=checkbox]){width:100%;box-sizing:border-box}
+.cb-row{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--st-line,#8884)}
+.cb-tag{font-size:.75rem;padding:2px 8px;border-radius:999px;border:1px solid currentColor;margin-left:6px}
+.cb-ok{color:#1f9d55}.cb-warn{color:#c98a00}.cb-bad{color:#d33}
+.cb-actions{display:flex;gap:6px;flex-wrap:wrap}

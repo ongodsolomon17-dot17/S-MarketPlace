@@ -12,6 +12,9 @@ from flask import Blueprint, Response, g, jsonify, request
 from werkzeug.security import generate_password_hash
 
 import config
+import countries
+import payment_providers
+from decimal import Decimal, InvalidOperation
 import email_service
 import escrow_service
 import moderation
@@ -395,13 +398,21 @@ def revoke_all_grants(user_id):
 
 
 # ====================================================================================== countries (super admin)
+def _country_dict(con, r):
+    return {'country': r['country'], 'name': r['name'], 'admin_limit': r['admin_limit'], 'launched': r['launched'], 'seats_used': ss.seat_count(con, r['country']),
+            'dial_code': r['dial_code'], 'currency': r['currency'], 'currency_symbol': r['currency_symbol'], 'currency_decimals': r['currency_decimals'],
+            'payment_provider': r['payment_provider'], 'payments_ready': bool(payment_providers.provider_for_country(con, r['country'])[0]),
+            'traders': con.execute("SELECT COUNT(*)::int AS n FROM users WHERE role='trader' AND country=%s", (r['country'],)).fetchone()['n']}
+
+
 @bp.get('/api/staff/countries')
 @require_perm('staff.manage')
 def list_countries():
     with db() as con:
         rows = con.execute('SELECT * FROM country_settings ORDER BY country').fetchall()
-        out = [{'country': r['country'], 'name': r['name'], 'admin_limit': r['admin_limit'], 'launched': r['launched'], 'seats_used': ss.seat_count(con, r['country'])} for r in rows]
-    return jsonify(countries=out)
+        out = [_country_dict(con, r) for r in rows]
+    catalogue = [{'code': k, 'name': v[0], 'dial_code': v[1], 'currency': v[2], 'currency_symbol': v[3], 'currency_decimals': v[4]} for k, v in sorted(countries.CATALOGUE.items(), key=lambda kv: kv[1][0])]
+    return jsonify(countries=out, catalogue=catalogue)
 
 
 @bp.put('/api/staff/countries/<code>')
@@ -411,27 +422,88 @@ def save_country(code):
     data = json_body()
     if not re.fullmatch(r'[a-z]{2}', code):
         return jsonify(error='Use the two-letter country code.'), 400
-    try:
-        limit = int(data.get('admin_limit', 3))
-    except (TypeError, ValueError):
-        return jsonify(error='The limit must be a number from 1 to 3.'), 400
-    if not 1 <= limit <= 3:
-        return jsonify(error='A country can have 1 to 3 admins.'), 400
-    name = str(data.get('name', '')).strip()[:80]
+    known = countries.CATALOGUE.get(code)
     with db() as con:
+        old = con.execute('SELECT * FROM country_settings WHERE country=%s', (code,)).fetchone()
+        try:
+            limit = int(data.get('admin_limit', old['admin_limit'] if old else 3))
+        except (TypeError, ValueError):
+            return jsonify(error='The limit must be a number from 1 to 3.'), 400
+        if not 1 <= limit <= 3:
+            return jsonify(error='A country can have 1 to 3 admins.'), 400
+        name = str(data.get('name') or (old['name'] if old else '') or (known[0] if known else '')).strip()[:80]
+        dial = re.sub(r'\D', '', str(data.get('dial_code') or (old['dial_code'] if old else '') or (known[1] if known else '')))[:4]
+        currency = str(data.get('currency') or (old['currency'] if old else '') or (known[2] if known else '')).strip().upper()
+        symbol = str(data.get('currency_symbol') or (old['currency_symbol'] if old else '') or (known[3] if known else currency)).strip()[:6]
+        decimals = int(data.get('currency_decimals', old['currency_decimals'] if old else (known[4] if known else 2)))
+        provider = str(data.get('payment_provider', old['payment_provider'] if old else '') or '').strip().lower()
+        launched = bool(data.get('launched', old['launched'] if old else True))
+        if not name or not dial or not re.fullmatch(r'[A-Z]{3}', currency) or decimals not in (0, 2):
+            return jsonify(error='A country needs a name, a dial code (like 234), a 3-letter currency code and 0 or 2 decimals.'), 400
+        if provider and not payment_providers.ready(provider):
+            return jsonify(error='That payment provider is not set up on Render yet (or has no adapter), so no country can use it.'), 409
+        if old and old['currency'] != currency and con.execute("SELECT 1 FROM users WHERE country=%s AND role='trader' LIMIT 1", (code,)).fetchone():
+            return jsonify(error='This country already has traders, so its currency cannot be changed.'), 409
         needed = ss.confirm(con, data, password=True)
         if needed:
             return needed
         used = ss.seat_count(con, code)
         if limit < used:
             return jsonify(error=f'{code.upper()} already uses {used} seat{"" if used == 1 else "s"}. Remove an admin or cancel an invite first.'), 409
-        old = con.execute('SELECT * FROM country_settings WHERE country=%s', (code,)).fetchone()
-        con.execute('INSERT INTO country_settings(country, name, admin_limit, launched) VALUES(%s,%s,%s,%s) ON CONFLICT (country) DO UPDATE SET '
-                    'admin_limit=EXCLUDED.admin_limit, name=CASE WHEN EXCLUDED.name<>\'\' THEN EXCLUDED.name ELSE country_settings.name END, launched=EXCLUDED.launched',
-                    (code, name, limit, bool(data.get('launched', True))))
-        ss.log(con, g.staff, 'country.limit', 'staff', target_type='country', target_label=code.upper(), impact=True, country=code,
-               before={'admin_limit': old['admin_limit']} if old else None, after={'admin_limit': limit})
+        con.execute('INSERT INTO country_settings(country, name, admin_limit, launched, dial_code, currency, currency_symbol, currency_decimals, payment_provider) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) '
+                    'ON CONFLICT (country) DO UPDATE SET admin_limit=EXCLUDED.admin_limit, name=EXCLUDED.name, launched=EXCLUDED.launched, dial_code=EXCLUDED.dial_code, '
+                    'currency=EXCLUDED.currency, currency_symbol=EXCLUDED.currency_symbol, currency_decimals=EXCLUDED.currency_decimals, payment_provider=EXCLUDED.payment_provider',
+                    (code, name, limit, launched, dial, currency, symbol, decimals, provider))
+        ss.log(con, g.staff, 'country.settings', 'staff', target_type='country', target_label=code.upper(), impact=True, country=code,
+               before={'admin_limit': old['admin_limit'], 'currency': old['currency'], 'payment_provider': old['payment_provider'], 'launched': old['launched']} if old else None,
+               after={'admin_limit': limit, 'currency': currency, 'payment_provider': provider, 'launched': launched})
+    countries.refresh_tables()
     return jsonify(message='Saved.')
+
+
+@bp.get('/api/staff/payments')
+@require_perm('staff.manage')
+def payments_overview():
+    with db() as con:
+        rows = con.execute('SELECT country, name, currency, payment_provider, launched FROM country_settings ORDER BY name').fetchall()
+        out = [{'country': r['country'], 'name': r['name'], 'currency': r['currency'], 'provider': r['payment_provider'], 'launched': r['launched'],
+                'ready': bool(payment_providers.provider_for_country(con, r['country'])[0])} for r in rows]
+    return jsonify(providers=payment_providers.status(), countries=out, how_to='On Render add PAYMENT_PROVIDER_2=<name> and PAYMENT_PROVIDER_2_SECRET_KEY=<key> (also _PUBLIC_KEY, _WEBHOOK_SECRET, _MERCHANT where the provider needs them), then redeploy.')
+
+
+@bp.get('/api/staff/fx-rates')
+@require_perm('staff.manage')
+def list_fx():
+    with db() as con:
+        rows = con.execute('SELECT base, quote, rate, margin_pct, updated_at FROM fx_rates ORDER BY base, quote').fetchall()
+        currencies = sorted({r['currency'] for r in con.execute('SELECT currency FROM country_settings WHERE launched').fetchall()})
+    return jsonify(rates=[{'base': r['base'], 'quote': r['quote'], 'rate': float(r['rate']), 'margin_pct': float(r['margin_pct']), 'updated_at': iso(r['updated_at'])} for r in rows], currencies=currencies)
+
+
+@bp.put('/api/staff/fx-rates')
+@require_perm('staff.manage')
+def save_fx():
+    data = json_body()
+    base, quote = str(data.get('base', '')).upper(), str(data.get('quote', '')).upper()
+    try:
+        rate, margin = Decimal(str(data.get('rate'))), Decimal(str(data.get('margin_pct', 0)))
+    except InvalidOperation:
+        return jsonify(error='Enter the rate and margin as numbers.'), 400
+    if not re.fullmatch(r'[A-Z]{3}', base) or not re.fullmatch(r'[A-Z]{3}', quote) or base == quote:
+        return jsonify(error='Choose two different currencies.'), 400
+    if not (Decimal('0.00000001') <= rate <= Decimal('100000000')) or not (0 <= margin <= 15):
+        return jsonify(error='The rate must be above zero and the margin between 0 and 15 percent.'), 400
+    with db() as con:
+        needed = ss.confirm(con, data, password=True)
+        if needed:
+            return needed
+        old = con.execute('SELECT rate, margin_pct FROM fx_rates WHERE base=%s AND quote=%s', (base, quote)).fetchone()
+        con.execute('INSERT INTO fx_rates(base, quote, rate, margin_pct, updated_by) VALUES(%s,%s,%s,%s,%s) ON CONFLICT (base, quote) DO UPDATE SET rate=EXCLUDED.rate, '
+                    'margin_pct=EXCLUDED.margin_pct, updated_by=EXCLUDED.updated_by, updated_at=NOW()', (base, quote, rate, margin, g.staff['id']))
+        ss.log(con, g.staff, 'fx.rate', 'finance', target_type='country', target_label=f'{base}→{quote}', impact=True,
+               before={'rate': str(old['rate']), 'margin': str(old['margin_pct'])} if old else None, after={'rate': str(rate), 'margin': str(margin)})
+    countries.refresh_tables()
+    return jsonify(message=f'1 {base} = {rate} {quote} (+{margin}% margin) saved.')
 
 
 # ====================================================================================== the audit log and live feed

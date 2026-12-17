@@ -49,10 +49,29 @@ function escapeHTML(value) {
 }
 
 /** Show prices in Nigerian naira, e.g. ₦12,500.00 */
-function formatPrice(value) {
-  return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 })
-    .format(Number(value || 0));
+const COUNTRY_CURRENCY = { ng: "NGN", gh: "GHS", ke: "KES", za: "ZAR", tz: "TZS", ug: "UGX", rw: "RWF", et: "ETB", eg: "EGP", ma: "MAD", sn: "XOF", ci: "XOF", cm: "XAF", bj: "XOF", tg: "XOF", zm: "ZMW", zw: "USD", bw: "BWP", gb: "GBP", us: "USD", ca: "CAD", ie: "EUR", fr: "EUR", de: "EUR", ae: "AED", in: "INR" };
+const ZERO_DECIMAL_CURRENCIES = ["UGX", "RWF", "XOF", "XAF"];
+
+/** The money the signed-in shopper sees: their own country's currency (naira when nobody is signed in). */
+function shopperCurrency() {
+  const user = typeof currentUser !== "undefined" ? currentUser : null;
+  return COUNTRY_CURRENCY[(user && user.country) || "ng"] || "NGN";
 }
+
+const CURRENCY_SYMBOL = { NGN: "₦", GHS: "GH₵", KES: "KSh", ZAR: "R", TZS: "TSh", UGX: "USh", RWF: "FRw", ETB: "Br", EGP: "E£", MAD: "MAD", XOF: "CFA", XAF: "FCFA", ZMW: "ZK", USD: "$", BWP: "P", GBP: "£", CAD: "CA$", EUR: "€", AED: "AED", INR: "₹" };
+
+/** Show prices in the shopper's currency, e.g. ₦12,500.00 or GH₵120.00 */
+function formatPrice(value, currency) {
+  const code = currency || shopperCurrency();
+  const digits = ZERO_DECIMAL_CURRENCIES.includes(code) ? 0 : 2;
+  const symbol = CURRENCY_SYMBOL[code] || code;
+  const number = new Intl.NumberFormat(code === "NGN" ? "en-NG" : "en", { minimumFractionDigits: digits === 0 ? 0 : 2, maximumFractionDigits: digits }).format(Number(value || 0));
+  return `${symbol}${/^[A-Za-z]{2,}/.test(symbol) ? " " : ""}${number}`;
+}
+
+/** The price a shopper pays for a product: converted when the shop is in another country. */
+function shopPrice(item) { return item && item.cross_border && item.buyer_price != null ? Number(item.buyer_price) : Number(item.price); }
+function shopOriginalPrice(item) { return item && item.cross_border && item.buyer_original_price != null ? Number(item.buyer_original_price) : item.original_price; }
 
 /** Show a date/time from the server in a friendly way. */
 function formatDate(value) {
@@ -91,10 +110,13 @@ function discountPercent(original, price) {
  * Works for products and Fast Finger deals (anything with price / original_price).
  */
 function priceHTML(item) {
-  const price = `<strong class="price">${formatPrice(item.price)}</strong>`;
-  if (!item.original_price || Number(item.original_price) <= Number(item.price)) return price;
-  const percent = item.discount_percent || discountPercent(item.original_price, item.price);
-  return `<span class="price-block"><span class="price-old">${formatPrice(item.original_price)}</span>${price}<span class="off-badge">${percent}% OFF</span></span>`;
+  const now = shopPrice(item), was = shopOriginalPrice(item);
+  const price = `<strong class="price">${formatPrice(now)}</strong>`;
+  const tag = item.cross_border ? `<small class="ships-from">✈ Ships from ${escapeHTML(item.ships_from || "abroad")}</small>` : "";
+  if (item.cross_border) return `<span class="price-cross">${!was || Number(was) <= Number(now) ? price : `<span class="price-block"><span class="price-old">${formatPrice(was)}</span>${price}<span class="off-badge">${item.discount_percent || discountPercent(was, now)}% OFF</span></span>`}${tag}</span>`;
+  if (!was || Number(was) <= Number(now)) return price + tag;
+  const percent = item.discount_percent || discountPercent(was, now);
+  return `<span class="price-block"><span class="price-old">${formatPrice(was)}</span>${price}<span class="off-badge">${percent}% OFF</span></span>${tag}`;
 }
 
 /** The small "-30%" ribbon on a picture (empty text when there is no price slash). */
