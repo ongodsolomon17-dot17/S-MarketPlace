@@ -19,7 +19,7 @@
 
   /* ---------------------------------------------------------------- helpers */
   const safeMedia = (url) => (/^https:\/\//i.test(String(url || "")) || /^http:\/\/(localhost|127\.0\.0\.1)[:/]/i.test(String(url || ""))) ? String(url) : "";
-  const money = (n) => "₦" + Number(n).toLocaleString("en-NG", { maximumFractionDigits: 2 });
+  const money = (n) => formatPrice(n);
   const hhmm = (iso) => { try { return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); } catch (_) { return ""; } };
   function dayLabel(iso) {
     const d = new Date(iso), t = new Date();

@@ -144,7 +144,7 @@ function pickConversation(product, mine, conversations) {
 const ACTIVITY = {
   order: ["🧾", "Order"], received: ["📦", "Received"], dispute: ["⚠", "Problem reported"], rating_given: ["★", "Your rating"],
   like: ["♥", "Like"], share: ["↗", "Share"], follow: ["＋", "Follow"],
-  product_added: ["▣", "New listing"], product_deleted: ["🗑", "Deleted listing"], deal: ["⏱", "Fast Finger deal"], sale: ["₦", "Sale"],
+  product_added: ["▣", "New listing"], product_deleted: ["🗑", "Deleted listing"], deal: ["⏱", "Fast Finger deal"], sale: ["🏷", "Sale"],
   like_received: ["♥", "New like"], share_received: ["↗", "Product shared"], follower: ["👤", "New follower"], rating_received: ["★", "New rating"], payout: ["🏦", "Payout"]
 };
 const activity = { group: "all", offset: 0, ticket: 0 };

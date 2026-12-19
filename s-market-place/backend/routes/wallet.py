@@ -5,6 +5,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 
 import config
 import escrow_service
+import payment_providers
 import payment_service
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
@@ -15,24 +16,35 @@ from routes.trader_tools import check_pin
 
 bp = Blueprint('wallet', __name__)
 
-_bank_cache = {'loaded_at': 0.0, 'banks': []}      # the bank list barely changes, so keep it for a day
+_bank_cache = {}      # (provider, country) -> (loaded_at, banks); a bank list barely changes, so keep it for a day
 
 
-def get_banks():
-    """Nigerian banks from Paystack (cached for 24 hours)."""
-    if not _bank_cache['banks'] or time.time() - _bank_cache['loaded_at'] > 86400:
-        _bank_cache['banks'] = payment_service.paystack_banks()
-        _bank_cache['loaded_at'] = time.time()
-    return _bank_cache['banks']
+def get_banks(provider, bank_country):
+    """A country's banks from its payment provider (cached for 24 hours)."""
+    hit = _bank_cache.get((provider, bank_country))
+    if not hit or time.time() - hit[0] > 86400:
+        hit = (time.time(), payment_providers.banks(provider, bank_country))
+        _bank_cache[(provider, bank_country)] = hit
+    return hit[1]
+
+
+def my_rules(con):
+    """This member's country payout rules."""
+    return payment_providers.payout_rules(con, g.user.get('country') or 'ng')
+
+
+NOT_OPEN = 'Payouts are not open in your country yet. You can keep selling; we will tell you when payouts open.'
 
 
 @bp.get('/api/banks')
 @require_login
 def list_banks():
-    if not config.PAYSTACK_SECRET_KEY:
-        return jsonify(error='Bank details cannot be added yet because payments are not set up.'), 503
+    with db() as con:
+        rules = my_rules(con)
+    if not rules or not rules['open']:
+        return jsonify(error=NOT_OPEN), 503
     try:
-        return jsonify(banks=get_banks())
+        return jsonify(banks=get_banks(rules['provider'], rules['bank_country']), digits_min=rules['min'], digits_max=rules['max'], verifies_name=rules['resolve'])
     except Exception:    # noqa: BLE001
         current_app.logger.exception('Could not load banks')
         return jsonify(error='We could not load the list of banks. Please try again.'), 502
@@ -43,9 +55,11 @@ def list_banks():
 @require_role('trader')
 def get_payout_account():
     with db() as con:
-        account = con.execute('SELECT bank_code, bank_name, account_number, account_name, changed_at FROM payout_accounts WHERE trader_id=%s',
+        account = con.execute('SELECT bank_code, bank_name, account_number, account_name, changed_at, name_verified FROM payout_accounts WHERE trader_id=%s',
                               (g.user['id'],)).fetchone()
-    return jsonify(account=dict(account) if account else None, hold_hours=PAYOUT_HOLD_HOURS)
+        rules = my_rules(con)
+    return jsonify(account=dict(account) if account else None, hold_hours=PAYOUT_HOLD_HOURS, payouts_open=bool(rules and rules['open']),
+                   digits_min=rules['min'] if rules else 10, digits_max=rules['max'] if rules else 10, verifies_name=bool(rules and rules['resolve']))
 
 
 @bp.post('/api/trader/payout-account')
@@ -54,21 +68,29 @@ def save_payout_account():
     """Save the bank account. Paystack looks up the account holder's name, which is stored and shown back."""
     if too_many_requests('bank-account', 10, 3600):
         return jsonify(error=TOO_MANY_MESSAGE), 429
-    if not config.PAYSTACK_SECRET_KEY:
-        return jsonify(error='Bank details cannot be added yet because payments are not set up.'), 503
     data = json_body()
     with db() as con:                                   # a trader with a PIN must enter it before the bank details change
+        rules = my_rules(con)
+        if not rules or not rules['open']:
+            return jsonify(error=NOT_OPEN), 503
         err = check_pin(con, g.user['id'], data.get('pin'), required=True)
         if err:
             return err
     bank_code, number = str(data.get('bank_code', '')).strip(), str(data.get('account_number', '')).strip()
-    if not (number.isdigit() and len(number) == 10):
-        return jsonify(error='A Nigerian account number has exactly 10 digits.'), 400
+    if not (number.isdigit() and rules['min'] <= len(number) <= rules['max']):
+        wanted = str(rules['min']) if rules['min'] == rules['max'] else f"{rules['min']} to {rules['max']}"
+        return jsonify(error=f'An account number in your country has {wanted} digits.'), 400
+    verified = True
     try:
-        bank = next((b for b in get_banks() if b['code'] == bank_code), None)
+        bank = next((b for b in get_banks(rules['provider'], rules['bank_country']) if b['code'] == bank_code), None)
         if not bank:
             return jsonify(error='Choose your bank from the list.'), 400
-        account_name = payment_service.paystack_resolve_account(number, bank_code)
+        if rules['resolve']:
+            account_name = payment_providers.resolve_account(rules['provider'], number, bank_code)
+        else:                                            # this country cannot check names: the trader types it and admins are warned
+            account_name, verified = ' '.join(str(data.get('account_name', '')).split())[:120], False
+            if len(account_name) < 3:
+                return jsonify(error='Type the account name exactly as your bank shows it.'), 400
     except Exception:    # noqa: BLE001
         current_app.logger.exception('Bank lookup failed')
         return jsonify(error='We could not check that account right now. Please try again.'), 502
@@ -78,21 +100,21 @@ def save_payout_account():
         before = con.execute('SELECT bank_code, account_number FROM payout_accounts WHERE trader_id=%s', (g.user['id'],)).fetchone()
         changed = bool(before) and (before['bank_code'], before['account_number']) != (bank_code, number)
         con.execute(
-            """INSERT INTO payout_accounts(trader_id, bank_code, bank_name, account_number, account_name)
-               VALUES(%s,%s,%s,%s,%s)
+            """INSERT INTO payout_accounts(trader_id, bank_code, bank_name, account_number, account_name, name_verified)
+               VALUES(%s,%s,%s,%s,%s,%s)
                ON CONFLICT (trader_id) DO UPDATE SET bank_code=EXCLUDED.bank_code, bank_name=EXCLUDED.bank_name,
-                   account_number=EXCLUDED.account_number, account_name=EXCLUDED.account_name, verified_at=NOW(),
+                   account_number=EXCLUDED.account_number, account_name=EXCLUDED.account_name, name_verified=EXCLUDED.name_verified, verified_at=NOW(),
                    changed_at=CASE WHEN %s THEN NOW() ELSE payout_accounts.changed_at END""",
-            (g.user['id'], bank_code, bank['name'], number, account_name, changed))
+            (g.user['id'], bank_code, bank['name'], number, account_name, verified, changed))
         if changed:                       # swapping the account is what a thief does first, so the owner is told and payouts pause for a day
             escrow_service.notify(con, g.user['id'], 'Your payout bank account was changed',
                                   f'Payouts are paused for {PAYOUT_HOLD_HOURS} hours for your safety. If this was not you, change your password and use "Log out of all devices".', 'settings')
     if changed:
         return jsonify(message=f'Saved: {account_name}, {bank["name"]}. For your safety, payouts are paused for {PAYOUT_HOLD_HOURS} hours after a bank change.',
                        hold_hours=PAYOUT_HOLD_HOURS,
-                       account=dict(bank_code=bank_code, bank_name=bank['name'], account_number=number, account_name=account_name))
+                       account=dict(bank_code=bank_code, bank_name=bank['name'], account_number=number, account_name=account_name, name_verified=verified))
     return jsonify(message=f'Saved: {account_name}, {bank["name"]}.',
-                   account=dict(bank_code=bank_code, bank_name=bank['name'], account_number=number, account_name=account_name))
+                   account=dict(bank_code=bank_code, bank_name=bank['name'], account_number=number, account_name=account_name, name_verified=verified))
 
 
 # ----------------------------------------------------------------------------- earnings and payouts
@@ -103,6 +125,8 @@ def earnings():
     with db() as con:
         balances = escrow_service.trader_balances(con, g.user['id'])
         has_account = con.execute('SELECT 1 FROM payout_accounts WHERE trader_id=%s', (g.user['id'],)).fetchone() is not None
+        rules = my_rules(con)
+        min_payout = _min_payout(rules)
         history = con.execute('SELECT id, amount, status, reference, note, created_at, resolved_at FROM payouts '
                               'WHERE trader_id=%s ORDER BY id DESC LIMIT 10', (g.user['id'],)).fetchall()
         weekly_sales = con.execute(
@@ -130,11 +154,19 @@ def earnings():
     return jsonify(
         in_escrow=float(balances['in_escrow']), disputed=float(balances['disputed']), available=float(balances['available']),
         requested=float(balances['requested']), paid_out=float(balances['paid_out']),
-        min_payout=float(config.MIN_PAYOUT), commission_percent=float(config.COMMISSION_PERCENT), has_account=has_account,
-        can_request=has_account and balances['available'] >= config.MIN_PAYOUT and balances['requested'] == 0,
+        min_payout=float(min_payout), commission_percent=float(config.COMMISSION_PERCENT), has_account=has_account,
+        currency=rules['currency'] if rules else 'NGN', payouts_open=bool(rules and rules['open']),
+        can_request=bool(rules and rules['open']) and has_account and balances['available'] >= min_payout and balances['requested'] == 0,
         weekly_sales=[{**dict(day), 'amount': float(day['amount']), 'orders': int(day['orders'])} for day in weekly_sales],
         payouts=[{**dict(row), 'amount': float(row['amount']), 'created_at': iso(row['created_at']), 'resolved_at': iso(row['resolved_at'])}
                  for row in history])
+
+
+def _min_payout(rules):
+    """The country's own smallest payout, else the platform default (naira)."""
+    if rules and rules['min_payout'] is not None:
+        return Decimal(rules['min_payout'])
+    return config.MIN_PAYOUT if not rules or rules['currency'] == 'NGN' else Decimal('1')
 
 
 PAYOUT_HOLD_HOURS = 24                  # payouts pause for this long after the bank account is swapped for a different one
@@ -156,7 +188,11 @@ def request_payout():
         err = check_pin(con, g.user['id'], data.get('pin'), required=True)
         if err:
             return err
-        account = con.execute('SELECT bank_name, account_number, account_name, changed_at FROM payout_accounts WHERE trader_id=%s',
+        rules = my_rules(con)
+        if not rules or not rules['open']:
+            return jsonify(error=NOT_OPEN), 503
+        sym, min_payout = rules['symbol'], _min_payout(rules)
+        account = con.execute('SELECT bank_name, account_number, account_name, changed_at, name_verified FROM payout_accounts WHERE trader_id=%s',
                               (g.user['id'],)).fetchone()
         if not account:
             return jsonify(error='Add your bank details first (Settings → Payout account).'), 400
@@ -170,8 +206,8 @@ def request_payout():
         if balances['requested'] > 0:
             return jsonify(error='You already have a payout waiting to be paid.'), 409
         available = balances['available']
-        if available < config.MIN_PAYOUT:
-            return jsonify(error=f'The minimum payout is {escrow_service.naira(config.MIN_PAYOUT)}.'), 400
+        if available < min_payout:
+            return jsonify(error=f'The minimum payout is {escrow_service.money(min_payout, sym)}.'), 400
         if data.get('amount') in (None, ''):
             amount = available
         else:
@@ -179,17 +215,17 @@ def request_payout():
                 amount = Decimal(str(data['amount'])).quantize(Decimal('0.01'))
             except (InvalidOperation, ValueError):
                 return jsonify(error='Enter a valid payout amount.'), 400
-        smallest = min(available, max((available * PAYOUT_MIN_SHARE).quantize(Decimal('0.01'), rounding=ROUND_CEILING), config.MIN_PAYOUT))
+        smallest = min(available, max((available * PAYOUT_MIN_SHARE).quantize(Decimal('0.01'), rounding=ROUND_CEILING), min_payout))
         if amount > available:
             return jsonify(error='You cannot request more than your available balance.'), 400
         if amount < smallest:
-            return jsonify(error=f'The smallest payout is {escrow_service.naira(smallest)} (40% of your available balance).'), 400
+            return jsonify(error=f'The smallest payout is {escrow_service.money(smallest, sym)} (40% of your available balance).'), 400
         payout = con.execute(
-            'INSERT INTO payouts(trader_id, amount, bank_name, account_number, account_name) VALUES(%s,%s,%s,%s,%s) RETURNING id',
-            (g.user['id'], amount, account['bank_name'], account['account_number'], account['account_name'])).fetchone()
+            'INSERT INTO payouts(trader_id, amount, bank_name, account_number, account_name, name_verified) VALUES(%s,%s,%s,%s,%s,%s) RETURNING id',
+            (g.user['id'], amount, account['bank_name'], account['account_number'], account['account_name'], account['name_verified'])).fetchone()
         escrow_service.notify_admins(con, 'Payout requested',
-                                     f"{g.user['store_name'] or g.user['username']} asked for {escrow_service.naira(amount)}.", 'admin')
-    return jsonify(message=f"Payout of {escrow_service.naira(amount)} requested. It will be sent to {account['account_name']}.",
+                                     f"{g.user['store_name'] or g.user['username']} asked for {escrow_service.money(amount, sym)}.", 'admin')
+    return jsonify(message=f"Payout of {escrow_service.money(amount, sym)} requested. It will be sent to {account['account_name']}.",
                    payout_id=payout['id'])
 
 

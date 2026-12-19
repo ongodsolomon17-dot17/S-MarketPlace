@@ -22,6 +22,11 @@ import chat_service
 import config
 
 
+def money(amount, symbol='₦'):
+    """GH₵1,200.00 (used inside notification messages for any country)."""
+    return f'{symbol}{Decimal(amount):,.2f}'
+
+
 def naira(amount):
     """₦12,500.00 (used inside notification messages)."""
     return f'₦{Decimal(amount):,.2f}'

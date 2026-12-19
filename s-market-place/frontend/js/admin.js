@@ -6,13 +6,17 @@
 
 function adminOverviewHTML(overview) {
   const box = (label, value, hint) => `<div class="earn-box"><span>${label}</span><strong>${value}</strong><small>${hint}</small></div>`;
-  return `<section class="panel-list"><h2>Money overview</h2><div class="earn-grid">
-    ${box("In escrow", formatPrice(overview.held_in_escrow), "Paid by buyers, not yet delivered")}
-    ${box("On hold", formatPrice(overview.disputed), `${overview.open_disputes} open dispute(s)`)}
-    ${box("Owed to traders", formatPrice(overview.owed_to_traders), `${overview.payouts_waiting} payout(s) waiting`)}
-    ${box("Paid out", formatPrice(overview.paid_out), "Sent to traders")}
-    ${box("Your commission", formatPrice(overview.commission_earned), "From confirmed deliveries")}
-  </div><p class="muted earn-note">These should add up to the balance of your Paystack account.</p></section>`;
+  const groups = (overview.by_currency && overview.by_currency.length ? overview.by_currency : [{ currency: "NGN", ...overview }]).map(c => {
+    const m = n => formatPrice(n, c.currency);
+    return `${overview.by_currency && overview.by_currency.length > 1 ? `<h3 class="earn-currency">${escapeHTML(c.currency)}</h3>` : ""}<div class="earn-grid">
+    ${box("In escrow", m(c.held_in_escrow), "Paid by buyers, not yet delivered")}
+    ${box("On hold", m(c.disputed), `${overview.open_disputes} open dispute(s) in total`)}
+    ${box("Owed to traders", m(c.owed_to_traders), `${overview.payouts_waiting} payout(s) waiting in total`)}
+    ${box("Paid out", m(c.paid_out), "Sent to traders")}
+    ${box("Your commission", m(c.commission_earned), "From confirmed deliveries")}
+  </div>`;
+  }).join("");
+  return `<section class="panel-list"><h2>Money overview</h2>${groups}<p class="muted earn-note">Each currency is shown on its own and never added to another. Each should match the balance of the payment account that holds it.</p></section>`;
 }
 
 /* ---- Verify traders: the superadmin picks a trader and gives or removes the Verified badge ---- */
@@ -162,9 +166,9 @@ function disputeCardHTML(dispute) {
 function payoutRowHTML(payout) {
   const waiting = payout.status === "requested";
   return `<article class="order-card">
-    <div class="order-head"><h3>${formatPrice(payout.amount)} · ${escapeHTML(payout.store_name || payout.username)}</h3>
+    <div class="order-head"><h3>${formatPrice(payout.amount, payout.currency)} · ${escapeHTML(payout.store_name || payout.username)}</h3>
       <span class="badge ${waiting ? "badge-pending" : payout.status === "paid" ? "badge-paid" : "badge-bad"}">${PAYOUT_LABEL[payout.status]}</span></div>
-    <p class="order-meta">Send to: <strong>${escapeHTML(payout.account_name)}</strong><br>${escapeHTML(payout.bank_name)} · ${escapeHTML(payout.account_number)}<br>
+    <p class="order-meta">Send to: <strong>${escapeHTML(payout.account_name)}</strong>${payout.name_verified === false ? ' <span class="badge badge-pending">Name typed by trader, not checked</span>' : ""}<br>${escapeHTML(payout.bank_name)} · ${escapeHTML(payout.account_number)}<br>
       Requested ${escapeHTML(formatDate(payout.created_at))}${payout.reference ? ` · ref ${escapeHTML(payout.reference)}` : ""}${payout.note ? ` · ${escapeHTML(payout.note)}` : ""}</p>
     ${waiting ? `<div class="order-actions">
       <button class="primary-button" type="button" data-admin-paid="${payout.id}">Mark as paid</button>
@@ -385,7 +389,7 @@ async function saveAdminSubscriptionPlan(plan) {
   const price = Number(input.value);
 
   if (!Number.isInteger(price) || price < 1 || price > 100000000) {
-    message.textContent = "Enter a whole-number price from ₦1 to ₦100,000,000.";
+    message.textContent = "Enter a whole-number price from ₦1 to ₦100,000,000 (plans are priced in naira for now).";
     focusIfDesktop(input);
     return;
   }

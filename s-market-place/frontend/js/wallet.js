@@ -61,12 +61,7 @@ function toggleFinanceBalanceVisibility() {
   if (currentFinanceEarnings) renderWeeklySalesChart(currentFinanceEarnings.weekly_sales);
 }
 
-function compactNaira(amount) {
-  const value = Number(amount) || 0;
-  if (value >= 1000000) return `₦${(value / 1000000).toLocaleString("en-NG", { maximumFractionDigits: 1 })}m`;
-  if (value >= 1000) return `₦${(value / 1000).toLocaleString("en-NG", { maximumFractionDigits: 1 })}k`;
-  return `₦${Math.round(value).toLocaleString("en-NG")}`;
-}
+function compactNaira(amount) { return compactMoney(amount); }     // name kept for older callers; uses the member's own currency
 
 function renderWeeklySalesChart(days, rangeLabel = "") {
   const chart = document.getElementById("finance-weekly-chart");
@@ -177,12 +172,13 @@ function payoutFormHTML() {
   return `
     <form id="payout-form" class="panel-form">
       <h3>Payout account</h3>
-      <p class="muted">This is where your money is sent. We check the account name with your bank before saving.</p>
+      <p class="muted" id="payout-intro">This is where your money is sent. We check the account name with your bank before saving.</p>
       <p class="muted" id="payout-current">Loading…</p>
       <label for="payout-bank">Bank</label>
       <select id="payout-bank" required><option value="">Loading banks…</option></select>
-      <label for="payout-number">Account number (10 digits)</label>
-      <input id="payout-number" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required>
+      <label for="payout-number" id="payout-number-label">Account number</label>
+      <input id="payout-number" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" required>
+      <div id="payout-name-wrap" hidden><label for="payout-name">Account name (exactly as your bank shows it)</label><input id="payout-name" maxlength="120" autocomplete="off"></div>
       <button class="primary-button" type="submit">Verify and save</button>
       <p class="form-feedback" id="payout-feedback" role="status"></p>
     </form>`;
@@ -194,13 +190,19 @@ async function initPayoutAccountForm() {
   const select = document.getElementById("payout-bank");
   const current = document.getElementById("payout-current");
   try {
-    const [{ banks }, { account }] = await Promise.all([apiRequest("/api/banks"), apiRequest("/api/trader/payout-account")]);
+    const [{ banks, digits_min, digits_max, verifies_name }, { account }] = await Promise.all([apiRequest("/api/banks"), apiRequest("/api/trader/payout-account")]);
+    const number = document.getElementById("payout-number"), digits = digits_min === digits_max ? `${digits_min}` : `${digits_min} to ${digits_max}`;
+    number.maxLength = digits_max; number.pattern = `[0-9]{${digits_min},${digits_max}}`;
+    document.getElementById("payout-number-label").textContent = `Account number (${digits} digits)`;
+    document.getElementById("payout-name-wrap").hidden = Boolean(verifies_name);
+    document.getElementById("payout-intro").textContent = verifies_name ? "This is where your money is sent. We check the account name with your bank before saving." : "This is where your money is sent. In your country we cannot check the name automatically, so type it exactly as your bank shows it. The admins will double-check before paying.";
     select.innerHTML = '<option value="">Choose your bank…</option>' + banks.map(bank => `<option value="${escapeHTML(bank.code)}">${escapeHTML(bank.name)}</option>`).join("");
     current.textContent = account
-      ? `Saved: ${account.account_name} · ${account.bank_name} · ${maskAccount(account.account_number)}`
+      ? `Saved: ${account.account_name} · ${account.bank_name} · ${maskAccount(account.account_number)}${account.name_verified === false ? " (name not checked automatically)" : ""}`
       : "No bank account saved yet.";
   } catch (error) {
     select.innerHTML = '<option value="">Banks unavailable</option>';
+    document.getElementById("payout-form").querySelectorAll("input,select,button").forEach(el => { el.disabled = true; });
     current.textContent = error.message;
   }
 }
@@ -216,10 +218,11 @@ async function savePayoutAccount(event) {
   feedback.textContent = "Checking the account with your bank…";
   try {
     const payload = { bank_code: document.getElementById("payout-bank").value, account_number: document.getElementById("payout-number").value.trim() };
+    if (!document.getElementById("payout-name-wrap").hidden) payload.account_name = document.getElementById("payout-name").value.trim();
     if (pin) payload.pin = pin;
     const result = await apiRequest("/api/trader/payout-account", { method: "POST", body: JSON.stringify(payload) });
     feedback.textContent = result.message;
-    document.getElementById("payout-current").textContent = `Saved: ${result.account.account_name} · ${result.account.bank_name} · ${maskAccount(result.account.account_number)}`;
+    document.getElementById("payout-current").textContent = `Saved: ${result.account.account_name} · ${result.account.bank_name} · ${maskAccount(result.account.account_number)}${result.account.name_verified === false ? " (name not checked automatically)" : ""}`;
     form.reset();
     document.getElementById("payout-bank").value = result.account.bank_code;
     showToast("Payout account saved.");

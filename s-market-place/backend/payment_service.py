@@ -25,7 +25,7 @@ def paystack_initialize(order_id, reference, email, total, currency='NGN', amoun
     return body['data']['authorization_url']
 
 
-def paystack_sync_subscription_plan(plan, price_ngn, plan_code=None):
+def paystack_sync_subscription_plan(plan, price_ngn, plan_code=None, currency='NGN', amount_minor=None):
     """Create or update a Paystack recurring plan and return its plan code."""
     intervals = {
         'monthly': 'monthly',
@@ -36,9 +36,9 @@ def paystack_sync_subscription_plan(plan, price_ngn, plan_code=None):
 
     payload = {
         'name': f'STECH MART {plan.title()} subscription',
-        'amount': to_kobo(price_ngn),
+        'amount': amount_minor if amount_minor is not None else to_kobo(price_ngn),
         'interval': intervals[plan],
-        'currency': 'NGN',
+        'currency': currency,
         'send_invoices': False,
         'send_sms': False
     }
@@ -97,13 +97,15 @@ def paystack_initialize_trader_subscription(
     reference,
     email,
     amount_ngn,
-    plan_code=None
+    plan_code=None,
+    currency='NGN',
+    amount_minor=None
 ):
     """Create Paystack checkout for a one-time or recurring trader subscription."""
     payload = {
         'email': email,
-        'amount': to_kobo(amount_ngn),
-        'currency': 'NGN',
+        'amount': amount_minor if amount_minor is not None else to_kobo(amount_ngn),
+        'currency': currency,
         'reference': reference,
         'callback_url': config.PAYMENT_RETURN_URL,
         'metadata': {
@@ -148,9 +150,9 @@ def webhook_signature_is_valid(raw_body, signature):
     return hmac.compare_digest(signature.encode(), expected.encode())
 
 
-def paystack_banks():
-    """The list of Nigerian banks Paystack supports: [{'name': ..., 'code': ...}, ...]."""
-    response = requests.get(f'{PAYSTACK_API}/bank', params={'country': 'nigeria', 'perPage': 200}, headers=_headers(), timeout=15)
+def paystack_banks(country='nigeria'):
+    """The list of banks Paystack supports in a country: [{'name': ..., 'code': ...}, ...]."""
+    response = requests.get(f'{PAYSTACK_API}/bank', params={'country': country, 'perPage': 200}, headers=_headers(), timeout=15)
     body = response.json()
     if not response.ok or not body.get('status'):
         raise RuntimeError(body.get('message', 'Paystack could not list the banks'))

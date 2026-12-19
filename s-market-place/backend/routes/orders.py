@@ -169,6 +169,10 @@ def checkout_quote():
             if cb:
                 return jsonify(**cb)
             shop_fee = cartquote.shop_flat_fees(product_quantities, product_rows, offer_lines)
+            try:
+                shop_fee, eta = cross_border.domestic_fees(con, g.user.get('country') or countries.DEFAULT_COUNTRY, shop_fee, product_lines, offer_lines, deal_lines, product_rows)
+            except ValueError as error:
+                raise CheckoutError(str(error), 409)
             groups = cartquote.groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, shop_fee)
             quote = shipping_shipments.quote_groups(con, groups, dropoff)
             fp = cartquote.fingerprint([sorted(product_quantities.items()), sorted(deal_quantities.items()), sorted(offer_quantities.items())], dropoff)
@@ -178,7 +182,7 @@ def checkout_quote():
         return jsonify(error=error.message), error.status
     except DeliveryUnavailable as error:
         return jsonify(error=str(error)), error.status
-    return jsonify(quote_id=quote_id, expires_at=iso(expires), **view)
+    return jsonify(quote_id=quote_id, expires_at=iso(expires), **view, **({'eta_min': eta[0], 'eta_max': eta[1]} if eta else {}))
 
 @bp.post('/api/checkout')
 @require_login
@@ -309,10 +313,14 @@ def checkout():
                 # Delivery: each shop charges its highest item fee once, however many of its items are bought.
                 # The fee is kept on that shop's first line and is never part of the marketplace commission.
                 shop_fee = cartquote.shop_flat_fees(product_quantities, product_rows, offer_lines)
+                try:
+                    shop_fee, _eta = cross_border.domestic_fees(con, buyer_country, shop_fee, product_lines, offer_lines, deal_lines, product_rows)
+                except ValueError as error:
+                    raise CheckoutError(str(error), 409)
                 # Delivery priced by the engine (dynamic-mode traders) or by the flat rule (everyone else): one shipment per trader.
                 dropoff = _dropoff(shipping)
                 groups = cartquote.groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, shop_fee)
-                dynamic_traders = ({r['id'] for r in con.execute("SELECT id FROM users WHERE id = ANY(%s) AND delivery_mode='dynamic'", (list(groups),)).fetchall()
+                dynamic_traders = ({r['id'] for r in con.execute("SELECT id FROM users WHERE id = ANY(%s) AND delivery_mode='dynamic' AND COALESCE(country,'ng')='ng'", (list(groups),)).fetchall()
                                     if groups[r['id']]['lines']} if platform_settings.platform_delivery_on(con) else set())
                 fp = cartquote.fingerprint([sorted(product_quantities.items()), sorted(deal_quantities.items()), sorted(offer_quantities.items())], dropoff)
                 quote_id = str(data.get('quote_id') or '')[:60]
@@ -511,6 +519,7 @@ def paystack_webhook():
         raw,
         request.headers.get('x-paystack-signature', '')
     ):
+        order_service.log_payment_event('webhook', 'bad signature', result='rejected')
         return '', 401
 
     try:
@@ -534,6 +543,7 @@ def paystack_webhook():
                         data.get('id')
                     )
 
+                order_service.log_payment_event('webhook', 'subscription charge', reference, result=str(result))
                 if result == 'amount_mismatch':
                     current_app.logger.error(
                         'Subscription payment amount or currency mismatch for %s.',
@@ -547,7 +557,8 @@ def paystack_webhook():
                         reference,
                         int(data.get('amount', 0)),
                         data.get('currency'),
-                        current_app.logger
+                        current_app.logger,
+                        source='webhook'
                     )
 
         elif event_name == 'subscription.create':

@@ -6,7 +6,7 @@ live with a currency, a working payment provider, an exchange rate from the trad
 import json
 import re
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from flask import Blueprint, g, jsonify, request
 
@@ -324,6 +324,101 @@ def delivery_quote_minor(con, origin, dest, item_count, weight_kg, items_total_d
     if card['free_over_minor'] is not None and items_total_dest_minor >= card['free_over_minor']:
         fee = 0
     else:
-        extra_kg = max(0, int(-(-Decimal(str(weight_kg)) // 1)) - 1)
+        extra_kg = max(0, int(Decimal(str(weight_kg)).to_integral_value(rounding=ROUND_CEILING)) - 1)     # a started kilo counts as a kilo
         fee = card['base_fee_minor'] + card['per_item_minor'] * max(0, item_count - 1) + card['per_kg_minor'] * extra_kg
     return {'fee_minor': int(fee), 'eta_min': card['eta_min_days'], 'eta_max': card['eta_max_days']}, None
+
+
+# ---------------------------------------------------------------------------------------------- price cards for deliveries inside one country
+# Nigeria keeps its distance engine. Every other country can have ONE card (set by that country's admins) that replaces each
+# trader's own flat fee for shops in that country. A trader who chose free delivery stays free. No card = the trader's flat fee.
+def _domestic_out(r, currency):
+    f = lambda v: None if v is None else float(cc.minor_to_major(v, currency))
+    return {'country': r['country'], 'currency': currency, 'enabled': r['enabled'], 'base_fee': f(r['base_fee_minor']), 'per_item': f(r['per_item_minor']),
+            'per_kg': f(r['per_kg_minor']), 'free_over': f(r['free_over_minor']), 'eta_min': r['eta_min_days'], 'eta_max': r['eta_max_days'], 'max_kg': float(r['max_kg'])}
+
+
+@bp.get('/api/staff/domestic-rates')
+@require_perm('corridor.view')
+def list_domestic_rates():
+    cc_sql, cc_args = ss.country_clause(g.staff, 'cs.country')
+    with db() as con:
+        rows = con.execute(f"SELECT cs.country, cs.name, cs.currency FROM country_settings cs WHERE cs.launched AND cs.country<>'ng' {cc_sql or ''} ORDER BY cs.name", cc_args if cc_sql else ()).fetchall()
+        cards = {r['country']: r for r in con.execute('SELECT * FROM domestic_delivery_rates').fetchall()}
+    out = []
+    for r in rows:
+        card = cards.get(r['country'])
+        out.append({'country': r['country'], 'name': r['name'], 'currency': r['currency'], 'card': _domestic_out(card, r['currency']) if card else None})
+    return jsonify(countries=out, can_edit='rates.manage' in g.staff['perms'])
+
+
+@bp.put('/api/staff/domestic-rates/<code>')
+@require_perm('rates.manage')
+def save_domestic_rate(code):
+    code = cc.valid_code(code) or ''
+    data = json_body()
+    if not code or code == 'ng':
+        return jsonify(error="Nigeria's delivery prices come from the distance engine, not a price card."), 400
+    if not ss.can_see_country(g.staff, code):
+        return jsonify(error='You can only set prices for your own country.'), 403
+    with db() as con:
+        row = cc.country_row(con, code)
+        if not row or not row['launched']:
+            return jsonify(error='That country is not open yet.'), 404
+        currency = row['currency']
+        try:
+            base, per_item, per_kg = _minor(data.get('base_fee'), currency), _minor(data.get('per_item', 0), currency), _minor(data.get('per_kg', 0), currency)
+            free = _minor(data.get('free_over'), currency, allow_blank=True)
+            eta_min, eta_max, max_kg = int(data.get('eta_min', 1)), int(data.get('eta_max', 5)), Decimal(str(data.get('max_kg', 30)))
+        except (ValueError, InvalidOperation, TypeError) as error:
+            return jsonify(error=str(error) or 'Check the numbers you entered.'), 400
+        if not (1 <= eta_min <= eta_max <= 60) or not (Decimal('0.1') <= max_kg <= 1000):
+            return jsonify(error='Delivery time must be 1 to 60 days (shortest first) and the weight limit 0.1 to 1,000 kg.'), 400
+        enabled = bool(data.get('enabled'))
+        needed = ss.confirm(con, data)
+        if needed:
+            return needed
+        old = con.execute('SELECT * FROM domestic_delivery_rates WHERE country=%s', (code,)).fetchone()
+        con.execute("""INSERT INTO domestic_delivery_rates(country, base_fee_minor, per_item_minor, per_kg_minor, free_over_minor, eta_min_days, eta_max_days, max_kg, enabled, updated_by, updated_at)
+                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW()) ON CONFLICT (country) DO UPDATE SET base_fee_minor=EXCLUDED.base_fee_minor, per_item_minor=EXCLUDED.per_item_minor,
+                       per_kg_minor=EXCLUDED.per_kg_minor, free_over_minor=EXCLUDED.free_over_minor, eta_min_days=EXCLUDED.eta_min_days, eta_max_days=EXCLUDED.eta_max_days,
+                       max_kg=EXCLUDED.max_kg, enabled=EXCLUDED.enabled, updated_by=EXCLUDED.updated_by, updated_at=NOW()""",
+                    (code, base, per_item, per_kg, free, eta_min, eta_max, max_kg, enabled, g.staff['id']))
+        ss.log(con, g.staff, 'delivery.domestic_rate', 'finance', target_type='country', target_label=row['name'], impact=True, country=code,
+               before={'enabled': old['enabled'], 'base_fee_minor': old['base_fee_minor']} if old else None, after={'enabled': enabled, 'base_fee_minor': base, 'per_kg_minor': per_kg, 'per_item_minor': per_item})
+    cc.refresh_tables()
+    return jsonify(message='Delivery prices saved.' if enabled else 'Saved. The card is switched off, so traders\' own fees apply.')
+
+
+def domestic_fees(con, country, shop_fee, product_lines, offer_lines, deal_lines, product_rows):
+    """Replace each shop's flat fee with the country's price card. Returns (new shop_fee, eta or None). Raises ValueError(message) for an over-limit parcel."""
+    if not country or country == 'ng':
+        return shop_fee, None
+    card = con.execute('SELECT * FROM domestic_delivery_rates WHERE country=%s AND enabled', (country,)).fetchone()
+    if not card:
+        return shop_fee, None
+    per_shop = {}
+    def shop(tid):
+        return per_shop.setdefault(tid, {'units': 0, 'kg': Decimal('0'), 'total': Decimal('0')})
+    for row, qty in product_lines:
+        w = con.execute('SELECT ship_weight_kg FROM products WHERE id=%s', (row['id'],)).fetchone()['ship_weight_kg']
+        s = shop(row['trader_id']); s['units'] += qty; s['kg'] += Decimal(str(w if w is not None else 0.5)) * qty; s['total'] += row['price'] * qty
+    for offer, qty in offer_lines:
+        prow = product_rows[offer['product_id']]
+        s = shop(prow['trader_id']); s['units'] += qty; s['kg'] += Decimal('0.5') * qty; s['total'] += min(offer['amount'], prow['price']) * qty
+    for row, qty in deal_lines:
+        s = shop(row['trader_id']); s['units'] += qty; s['kg'] += Decimal('0.5') * qty; s['total'] += row['price'] * qty
+    out = dict(shop_fee)
+    names = {r['id']: (r['store_name'] or r['username']) for r in con.execute('SELECT id, store_name, username FROM users WHERE id = ANY(%s)', (list(per_shop),)).fetchall()}
+    currency = cc.country_row(con, country)['currency']
+    for tid, s in per_shop.items():
+        if Decimal(str(shop_fee.get(tid, 0))) <= 0:
+            continue                              # the trader offers free delivery: the card never overrides that
+        if s['kg'] > card['max_kg']:
+            raise ValueError(f"The parcel from {names.get(tid, 'a shop')} is heavier than the {card['max_kg']} kg delivery limit. Please split it into separate orders.")
+        if card['free_over_minor'] is not None and cc.to_minor(s['total'], currency) >= card['free_over_minor']:
+            fee = 0
+        else:
+            fee = card['base_fee_minor'] + card['per_item_minor'] * max(0, s['units'] - 1) + card['per_kg_minor'] * max(0, int(s['kg'].to_integral_value(rounding=ROUND_CEILING)) - 1)
+        out[tid] = cc.minor_to_major(int(fee), currency)
+    return out, (card['eta_min_days'], card['eta_max_days'])

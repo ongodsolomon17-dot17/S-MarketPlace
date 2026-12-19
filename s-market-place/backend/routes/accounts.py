@@ -3,6 +3,7 @@ import os
 import re
 import hashlib
 import secrets
+import payment_providers
 import payment_service
 from hashtags import SHOP_TAG_LIMIT, clean_hashtags
 import subscription_service
@@ -273,6 +274,13 @@ def logout():
 @require_role('trader')
 def trader_subscription():
     with db() as con:
+        terms = subscription_service.subscription_terms(con, g.user['id'])
+        if not terms['charged']:
+            far = iso(con.execute("SELECT NOW() + INTERVAL '10 years' AS t").fetchone()['t'])
+            return jsonify(subscription=dict(status='active', plan='free', trial_starts_at=None, trial_ends_at=None, current_period_starts_at=None,
+                                             current_period_ends_at=far, auto_renew=False, can_add_products=True),
+                           plans={}, payments_enabled=False, has_ever_subscribed=False, free_period=True,
+                           paid_starts_at=iso(terms['starts_at']) if terms['open'] and terms['starts_at'] else None)
         row = con.execute(
             """SELECT status, plan, trial_starts_at, trial_ends_at,
                       current_period_starts_at, current_period_ends_at, auto_renew,
@@ -307,16 +315,13 @@ def trader_subscription():
                 (g.user['id'],)
             )
 
-    plans = {
-        plan_row['plan']: int(plan_row['price_ngn'])
-        for plan_row in plan_rows
-    }
+    plans = {plan: float(amount) for plan, amount in terms['prices'].items()}
 
     if not row:
         return jsonify(
             subscription=None,
-            plans=plans,
-            payments_enabled=bool(config.PAYSTACK_SECRET_KEY),
+            plans=plans, currency=terms['currency'],
+            payments_enabled=payment_providers.ready(terms['provider']),
             has_ever_subscribed=has_ever_subscribed
         )
 
@@ -335,19 +340,14 @@ def trader_subscription():
 
     return jsonify(
         subscription=subscription,
-        plans=plans,
-        payments_enabled=bool(config.PAYSTACK_SECRET_KEY),
+        plans=plans, currency=terms['currency'], can_auto_renew=terms['recurring'],
+        payments_enabled=payment_providers.ready(terms['provider']),
         has_ever_subscribed=has_ever_subscribed
     )
 
 @bp.post('/api/trader/subscription/checkout')
 @require_role('trader')
 def start_trader_subscription_checkout():
-    if not config.PAYSTACK_SECRET_KEY:
-        return jsonify(
-            error='Subscription payments are not configured yet. Please contact the marketplace owner.'
-        ), 503
-
     if too_many_requests(f'subscription-checkout:{g.user["id"]}', 5, 300):
         return _too_many()
 
@@ -372,56 +372,51 @@ def start_trader_subscription_checkout():
         if not subscription:
             return jsonify(error='Your trader subscription record was not found.'), 404
 
-        plan_row = con.execute(
-            """SELECT price_ngn, paystack_plan_code
-               FROM trader_subscription_plans
-               WHERE plan=%s
-               FOR UPDATE""",
-            (plan,)
-        ).fetchone()
-
+        # The price, currency and provider come from the trader's own country on the server, never from the browser.
+        terms = subscription_service.subscription_terms(con, g.user['id'])
+        if not terms['charged']:
+            return jsonify(error='Pro features are free in your country for now, so there is nothing to pay.'), 409
+        provider, currency = terms['provider'], terms['currency']
+        if not payment_providers.ready(provider):
+            return jsonify(error='Subscription payments are not configured yet. Please contact the marketplace owner.'), 503
+        if auto_renew and not terms['recurring']:
+            return jsonify(error='Automatic renewal is not available in your country yet. Pay for one period instead.'), 400
+        amount_minor = subscription_service.plan_amount_minor(terms, plan)
+        legacy = terms['country'] == 'ng'
+        if legacy:
+            plan_row = con.execute('SELECT paystack_plan_code AS code FROM trader_subscription_plans WHERE plan=%s FOR UPDATE', (plan,)).fetchone()
+        else:
+            plan_row = con.execute('SELECT provider, provider_plan_code AS code FROM subscription_prices WHERE plan=%s AND country=%s FOR UPDATE',
+                                   (plan, terms['country'])).fetchone()
         if not plan_row:
             return jsonify(error='That subscription plan is unavailable.'), 404
 
-        plan_code = plan_row['paystack_plan_code']
+        plan_code = plan_row['code'] if legacy or plan_row['provider'] == provider else None   # a code made at another provider is never reused
 
         if auto_renew:
             try:
-                plan_code = payment_service.paystack_sync_subscription_plan(
-                    plan, plan_row['price_ngn'], plan_code
-                )
+                plan_code = payment_service.paystack_sync_subscription_plan(plan, None, plan_code, currency=currency, amount_minor=amount_minor)
             except Exception:
-                current_app.logger.exception('Could not sync the Paystack subscription plan.')
-                return jsonify(error='Could not prepare this plan with Paystack.'), 502
-
-            con.execute(
-                """UPDATE trader_subscription_plans
-                   SET paystack_plan_code=%s, updated_at=NOW()
-                   WHERE plan=%s""",
-                (plan_code, plan)
-            )
+                current_app.logger.exception('Could not sync the subscription plan with the provider.')
+                return jsonify(error='Could not prepare this plan with the payment provider.'), 502
+            if legacy:
+                con.execute('UPDATE trader_subscription_plans SET paystack_plan_code=%s, updated_at=NOW() WHERE plan=%s', (plan_code, plan))
+            else:
+                con.execute('UPDATE subscription_prices SET provider_plan_code=%s, provider=%s, updated_at=NOW() WHERE plan=%s AND country=%s',
+                            (plan_code, provider, plan, terms['country']))
 
         con.execute(
             """INSERT INTO trader_subscription_payments
-                   (trader_id, plan, amount_ngn, auto_renew, reference, paystack_plan_code)
-               VALUES (%s, %s, %s, %s, %s, %s)""",
-            (
-                g.user['id'],
-                plan,
-                plan_row['price_ngn'],
-                auto_renew,
-                reference,
-                plan_code if auto_renew else None
-            )
+                   (trader_id, plan, amount_ngn, amount_minor, currency, provider, auto_renew, reference, paystack_plan_code)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            (g.user['id'], plan, amount_minor // 100 if currency == 'NGN' else None, amount_minor, currency, provider,
+             auto_renew, reference, plan_code if auto_renew else None)
         )
 
     try:
         checkout_url = payment_service.paystack_initialize_trader_subscription(
-            g.user['id'],
-            reference,
-            g.user['email'],
-            plan_row['price_ngn'],
-            plan_code if auto_renew else None
+            g.user['id'], reference, g.user['email'], None, plan_code if auto_renew else None,
+            currency=currency, amount_minor=amount_minor
         )
     except Exception:
         current_app.logger.exception('Could not initialize trader subscription payment.')

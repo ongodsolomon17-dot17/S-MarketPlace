@@ -181,7 +181,11 @@ async function loadTraderSubscription() {
       subscription,
       plans,
       payments_enabled: paymentsEnabled,
-      has_ever_subscribed: hasEverSubscribed
+      has_ever_subscribed: hasEverSubscribed,
+      free_period: freePeriod,
+      paid_starts_at: paidStartsAt,
+      currency: planCurrency,
+      can_auto_renew: canAutoRenew
     } = await apiRequest("/api/trader/subscription");
     const paymentAvailable = paymentsEnabled !== false;
     traderSubscription = subscription || null;
@@ -196,6 +200,13 @@ async function loadTraderSubscription() {
       statusPill.classList.add("is-expired");
       target.innerHTML = '<p class="muted">No subscription record was found for this trader account.</p>';
       maybeShowDailySubscriptionReminder();
+      return;
+    }
+
+    if (freePeriod) {                                  // the member's country has not opened paid subscriptions: Pro features are free
+      const pill = document.getElementById("trader-subscription-status");
+      pill.textContent = "Free for now"; pill.classList.remove("is-expired"); pill.classList.add("is-active");
+      target.innerHTML = `<p><strong>Pro features are free for you for now.</strong></p><p class="muted">${paidStartsAt ? `Paid plans start on ${escapeHTML(formatDate(paidStartsAt))}. We will remind you before then.` : "When paid plans open in your country we will tell you well in advance."}</p>`;
       return;
     }
 
@@ -235,8 +246,8 @@ async function loadTraderSubscription() {
         ? '<p class="muted">Existing products can still be viewed and edited, and available payouts can still be requested. Adding products and posting Fast Finger deals require an active subscription.</p>'
         : ""}
       <div class="earn-grid">
-        <div class="earn-box"><span>Monthly</span><strong>${plans.monthly ? formatPrice(plans.monthly) : "Unavailable"}</strong></div>
-        <div class="earn-box"><span>Yearly</span><strong>${plans.yearly ? formatPrice(plans.yearly) : "Unavailable"}</strong></div>
+        <div class="earn-box"><span>Monthly</span><strong>${plans.monthly ? formatPrice(plans.monthly, planCurrency) : "Unavailable"}</strong></div>
+        <div class="earn-box"><span>Yearly</span><strong>${plans.yearly ? formatPrice(plans.yearly, planCurrency) : "Unavailable"}</strong></div>
       </div>
 
       ${!paymentAvailable
@@ -254,8 +265,8 @@ async function loadTraderSubscription() {
                <label><input type="radio" name="trader-subscription-plan" value="yearly" ${selectedPlan === "yearly" ? "checked" : ""}> Yearly</label>
              </fieldset>
              <label class="subscription-choice">
-               <input type="checkbox" id="trader-subscription-auto-renew">
-               Turn on auto-renew
+               <input type="checkbox" id="trader-subscription-auto-renew" ${canAutoRenew === false ? "disabled" : ""}>
+               ${canAutoRenew === false ? "Auto-renew is not available in your country yet (pay for one period at a time)" : "Turn on auto-renew"}
              </label>
              <button class="primary-button" type="button" data-subscription-checkout>Continue to payment</button>`
           : '<p class="muted">Your paid period is still active. You can renew after it ends.</p>'}`;
@@ -300,7 +311,7 @@ async function startTraderSubscriptionCheckout() {
 
   const renewEnabled = Boolean(autoRenew?.checked);
   const confirmation = renewEnabled
-    ? "You’ll be sent to Paystack to pay for this plan. It will renew automatically until you turn auto-renew off. Continue?"
+    ? "You’ll be sent to the secure payment page to pay for this plan. It will renew automatically until you turn auto-renew off. Continue?"
     : "You’ll be sent to Paystack to pay for this plan. Continue?";
 
   if (!(await confirmDanger({ title: "Continue to payment?", message: confirmation, tone: "warn" }))) return;

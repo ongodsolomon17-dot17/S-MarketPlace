@@ -137,7 +137,7 @@ async function refreshCheckoutQuote(note) {
     }
     const rows = quote.shipments.map(s => {
       const items = s.items.map(i => `${escapeHTML(i.name)} × ${i.quantity}`).join(", ");
-      const detail = s.mode === "dynamic" ? `${s.distance_km} km · ${s.weight_kg} kg` : "Seller's delivery fee";
+      const detail = s.mode === "dynamic" ? `${s.distance_km} km · ${s.weight_kg} kg` : quote.eta_min ? `Delivery in about ${quote.eta_min}–${quote.eta_max} days` : "Seller's delivery fee";
       const price = s.discount > 0 ? `<s>${formatPrice(s.delivery_fee)}</s> <strong>${s.you_pay > 0 ? formatPrice(s.you_pay) : "Free"}</strong>` : `<strong>${s.you_pay > 0 ? formatPrice(s.you_pay) : "Free"}</strong>`;
       return `<li><div><strong>${escapeHTML(s.shop)}</strong><small class="muted">${items}</small><small class="muted">${escapeHTML(detail)}</small></div><span>${price}</span></li>`;
     }).join("");

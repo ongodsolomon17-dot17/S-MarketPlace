@@ -97,6 +97,8 @@ def set_mode():
     if mode not in ('flat', 'dynamic'):
         return jsonify(error='Choose flat or dynamic delivery.'), 400
     with db() as con:
+        if mode == 'dynamic' and (con.execute('SELECT country FROM users WHERE id=%s', (g.user['id'],)).fetchone()['country'] or 'ng') != 'ng':
+            return jsonify(error='Distance-based delivery is only available for shops in Nigeria. Your country uses delivery price cards or your own flat fee.'), 400
         if mode == 'dynamic':
             if not con.execute('SELECT 1 FROM trader_pickup_addresses WHERE trader_id=%s', (g.user['id'],)).fetchone():
                 return jsonify(error='Add your collection address first so we can work out delivery distance.'), 400

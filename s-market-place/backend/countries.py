@@ -36,7 +36,9 @@ def country_row(con, code):
 def public_list(con):
     """What the sign-up form and settings show: only countries the super admin has switched on."""
     rows = con.execute('SELECT country, name, dial_code, currency, currency_symbol, currency_decimals FROM country_settings WHERE launched ORDER BY name').fetchall()
-    return [{'code': r['country'], 'name': r['name'], 'dial': r['dial_code'], 'currency': r['currency'], 'symbol': r['currency_symbol'], 'decimals': r['currency_decimals']} for r in rows]
+    cards = {r['country'] for r in con.execute('SELECT country FROM domestic_delivery_rates WHERE enabled').fetchall()}
+    return [{'code': r['country'], 'name': r['name'], 'dial': r['dial_code'], 'currency': r['currency'], 'symbol': r['currency_symbol'], 'decimals': r['currency_decimals'],
+             'domestic_card': r['country'] in cards and r['country'] != 'ng'} for r in rows]
 
 
 # ----------------------------------------------------------------------------- phone numbers

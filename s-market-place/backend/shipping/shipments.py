@@ -31,7 +31,9 @@ def quote_groups(con, groups, dropoff):
     platform_on = platform_settings.platform_delivery_on(con)
     for trader_id in sorted(groups):
         group = groups[trader_id]
-        mode = con.execute('SELECT delivery_mode FROM users WHERE id=%s', (trader_id,)).fetchone()['delivery_mode']
+        seller = con.execute('SELECT delivery_mode, country FROM users WHERE id=%s', (trader_id,)).fetchone()
+        # The distance engine prices in naira, so it only ever runs for Nigerian shops. Everyone else uses a price card or their flat fee.
+        mode = seller['delivery_mode'] if (seller['country'] or 'ng') == 'ng' else 'flat'
         base = {'trader_id': trader_id, 'items': group['items'], 'items_value_kobo': group['items_value_kobo']}
         if platform_on and mode == 'dynamic' and group['lines']:      # deal-only baskets have no weight and keep today's behaviour (no fee)
             if not valid_coordinates(dropoff.get('latitude'), dropoff.get('longitude')):

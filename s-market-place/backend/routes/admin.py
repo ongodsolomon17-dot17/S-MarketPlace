@@ -8,6 +8,8 @@ import secrets
 from flask import Blueprint, current_app, g, jsonify, request
 import config
 import staff_service
+import countries
+import payment_providers
 import payment_service
 import escrow_service
 from auth import require_perm, require_admin
@@ -191,25 +193,33 @@ def overview():
     counts = dict(payouts_waiting=waiting, open_disputes=open_disputes, open_reports=con2_reports)
     if 'payout.manage' not in g.staff['perms']:                       # money totals are for finance and the owners only
         return jsonify(**counts)
-    return jsonify(
-        held_in_escrow=float(sales['held']), disputed=float(sales['disputed']),
-        owed_to_traders=float(sales['released'] - paid),          # released to traders but not yet paid out
-        paid_out=float(paid), commission_earned=float(sales['commission_earned']),
-        **counts)
+    paid_by = {r['currency']: r['paid'] for r in paid}
+    rows = {r['currency']: r for r in sales}
+    for cur in paid_by:
+        rows.setdefault(cur, {'held': 0, 'disputed': 0, 'commission_earned': 0, 'released': 0})
+    by_currency = [dict(currency=cur, held_in_escrow=float(r['held']), disputed=float(r['disputed']),
+                        owed_to_traders=float(r['released'] - paid_by.get(cur, 0)), paid_out=float(paid_by.get(cur, 0)),
+                        commission_earned=float(r['commission_earned'])) for cur, r in sorted(rows.items())]
+    main = next((x for x in by_currency if x['currency'] == 'NGN'), dict(held_in_escrow=0, disputed=0, owed_to_traders=0, paid_out=0, commission_earned=0))
+    return jsonify(**{k: v for k, v in main.items() if k != 'currency'}, by_currency=by_currency, **counts)
 
 
 _overview_cache = {}
 
 
 def _overview_totals(con):
-    if True:
-        sales = con.execute(
-            """SELECT COALESCE(SUM(seller_amount + commission) FILTER (WHERE escrow_status = 'held'), 0)     AS held,
-                      COALESCE(SUM(seller_amount + commission) FILTER (WHERE escrow_status = 'disputed'), 0) AS disputed,
-                      COALESCE(SUM(commission) FILTER (WHERE escrow_status = 'released'), 0)                 AS commission_earned,
-                      COALESCE(SUM(seller_amount) FILTER (WHERE escrow_status = 'released'), 0)              AS released
-               FROM order_items""").fetchone()
-        paid = con.execute("SELECT COALESCE(SUM(amount), 0) AS paid FROM payouts WHERE status = 'paid'").fetchone()['paid']
+    """Money totals, one row per currency. Different currencies are never added together."""
+    sales = con.execute(
+        """SELECT COALESCE(o.currency, 'NGN') AS currency,
+                  COALESCE(SUM(i.seller_amount + i.commission) FILTER (WHERE i.escrow_status = 'held'), 0)     AS held,
+                  COALESCE(SUM(i.seller_amount + i.commission) FILTER (WHERE i.escrow_status = 'disputed'), 0) AS disputed,
+                  COALESCE(SUM(i.commission) FILTER (WHERE i.escrow_status = 'released'), 0)                   AS commission_earned,
+                  COALESCE(SUM(i.seller_amount) FILTER (WHERE i.escrow_status = 'released'), 0)                AS released
+           FROM order_items i JOIN orders o ON o.id = i.order_id GROUP BY 1""").fetchall()
+    paid = con.execute(
+        """SELECT COALESCE(cs.currency, 'NGN') AS currency, COALESCE(SUM(p.amount), 0) AS paid
+           FROM payouts p JOIN users u ON u.id = p.trader_id LEFT JOIN country_settings cs ON cs.country = u.country
+           WHERE p.status = 'paid' GROUP BY 1""").fetchall()
     return sales, paid
 
 
@@ -445,16 +455,27 @@ def list_payouts():
         term = like_term(q[:80])
         where.append('(u.store_name ILIKE %s OR u.username ILIKE %s OR p.account_name ILIKE %s OR p.account_number ILIKE %s OR p.reference ILIKE %s)')
         args += [term] * 5
+    cc_sql, cc_args = staff_service.country_clause(g.staff, 'u.country')       # country staff see only their own country's payouts
+    if cc_sql:
+        where.append(cc_sql.lstrip(' ').removeprefix('AND ').strip()); args += cc_args
     with db() as con:
         rows = con.execute(
-            """SELECT p.id, p.amount, p.status, p.bank_name, p.account_number, p.account_name, p.reference, p.note, p.created_at,
-                      p.resolved_at, u.store_name, u.username
-               FROM payouts p JOIN users u ON u.id = p.trader_id
+            """SELECT p.id, p.amount, p.status, p.bank_name, p.account_number, p.account_name, p.name_verified, p.reference, p.note, p.created_at,
+                      p.resolved_at, u.store_name, u.username, u.country, COALESCE(cs.currency, 'NGN') AS currency, COALESCE(cs.currency_symbol, '₦') AS symbol
+               FROM payouts p JOIN users u ON u.id = p.trader_id LEFT JOIN country_settings cs ON cs.country = u.country
                """ + ('WHERE ' + ' AND '.join(where) if where else '') + """
                ORDER BY (p.status = 'requested') DESC, p.id DESC LIMIT %s OFFSET %s""", (*args, per + 1, (page - 1) * per)).fetchall()
     return jsonify(has_more=len(rows) > per, page=page,
                    payouts=[{**dict(r), 'amount': float(r['amount']), 'created_at': iso(r['created_at']), 'resolved_at': iso(r['resolved_at'])}
                             for r in rows[:per]])
+
+
+def _in_naira(con, amount, currency):
+    """A payout's value in naira for the high-value check. With no exchange rate saved it counts as high (the safe side)."""
+    if currency == 'NGN':
+        return float(amount)
+    fx = countries.fx_rate(con, currency, 'NGN')
+    return float(amount) * float(fx[0]) if fx else float('inf')
 
 
 def _finish_payout(payout_id, status, reference, note, title, body):
@@ -464,7 +485,8 @@ def _finish_payout(payout_id, status, reference, note, title, body):
                              "WHERE id=%s AND status='requested' RETURNING trader_id, amount", (status, reference, note, payout_id)).fetchone()
         if not payout:
             return jsonify(error='This payout is not waiting.'), 404
-        escrow_service.notify(con, payout['trader_id'], title, body.format(amount=escrow_service.naira(payout['amount'])), 'trader-dashboard')
+        sym = con.execute("SELECT COALESCE(cs.currency_symbol, '₦') AS s FROM users u LEFT JOIN country_settings cs ON cs.country=u.country WHERE u.id=%s", (payout['trader_id'],)).fetchone()['s']
+        escrow_service.notify(con, payout['trader_id'], title, body.format(amount=escrow_service.money(payout['amount'], sym)), 'trader-dashboard')
     return jsonify(message='Payout updated.')
 
 
@@ -475,14 +497,18 @@ def mark_payout_paid(payout_id):
     data = json_body()
     reference = str(data.get('reference', '')).strip()[:120]
     with db() as con:
-        row = con.execute("SELECT amount, trader_id FROM payouts WHERE id=%s AND status='requested'", (payout_id,)).fetchone()
-        if row and float(row['amount']) > staff_service.HIGH_PAYOUT_LIMIT and 'payout.high' not in g.staff['perms'] and g.staff['kind'] != 'legacy':
-            return jsonify(error=f'Payouts above ₦{staff_service.HIGH_PAYOUT_LIMIT:,} need the high-value payout permission.', missing_permission='payout.high'), 403
+        row = con.execute("SELECT p.amount, p.trader_id, u.country, COALESCE(cs.currency,'NGN') AS currency, COALESCE(cs.currency_symbol,'₦') AS symbol FROM payouts p JOIN users u ON u.id=p.trader_id "
+                          "LEFT JOIN country_settings cs ON cs.country=u.country WHERE p.id=%s AND p.status='requested'", (payout_id,)).fetchone()
+        if row and not staff_service.can_see_country(g.staff, row['country']):
+            return jsonify(error='This payout belongs to another country.'), 403
+        in_naira = _in_naira(con, row['amount'], row['currency']) if row else 0
+        if row and in_naira > staff_service.HIGH_PAYOUT_LIMIT and 'payout.high' not in g.staff['perms'] and g.staff['kind'] != 'legacy':
+            return jsonify(error=f'Payouts above ₦{staff_service.HIGH_PAYOUT_LIMIT:,} (or the same value in another currency) need the high-value payout permission.', missing_permission='payout.high'), 403
         needed = staff_service.confirm(con, data)
         if needed:
             return needed
         if row:
-            staff_service.log(con, g.staff, 'payout.paid', 'money', target_type='payout', target_id=payout_id, target_label=f"₦{float(row['amount']):,.2f}", reason=reference, impact=float(row['amount']) > staff_service.HIGH_PAYOUT_LIMIT)
+            staff_service.log(con, g.staff, 'payout.paid', 'money', target_type='payout', target_id=payout_id, target_label=f"{row['symbol']}{float(row['amount']):,.2f}", reason=reference, impact=in_naira > staff_service.HIGH_PAYOUT_LIMIT, country=row['country'])
     return _finish_payout(payout_id, 'paid', reference, '', 'Payout sent', '{amount} was sent to your bank account.')
 
 
@@ -493,6 +519,9 @@ def reject_payout(payout_id):
     data = json_body()
     note = str(data.get('note', '')).strip()[:500]
     with db() as con:
+        owner = con.execute('SELECT u.country FROM payouts p JOIN users u ON u.id=p.trader_id WHERE p.id=%s', (payout_id,)).fetchone()
+        if owner and not staff_service.can_see_country(g.staff, owner['country']):
+            return jsonify(error='This payout belongs to another country.'), 403
         needed = staff_service.confirm(con, data)
         if needed:
             return needed

@@ -1,3 +1,33 @@
+# v9.19 — Delivery price cards inside each country, and two delivery fixes
+- **Admin > Delivery prices > Delivery inside your country** (all countries except Nigeria): one price card per country — first parcel/kg, each extra item, each extra kg, free-above amount, delivery days, heaviest parcel and an On/Off switch. When on, it replaces each trader's own flat fee for shops in that country; the fee still goes to the trader as before, and a trader who offers free delivery stays free. Off or no card = the trader's flat fee. Saving needs the PIN (`rates.manage`), respects country scope and is audit-logged.
+- Shoppers see the card price and delivery days at checkout; the cart no longer shows a flat fee that checkout would change. Parcels over the weight limit are refused with a clear message.
+- **Fix:** the distance engine prices in naira, but nothing stopped a trader outside Nigeria from switching to "dynamic". It now only runs for Nigerian shops (switch refused, quote/checkout/product flags ignore it elsewhere), so naira fees can no longer leak into GH₵/R orders.
+- **Fix:** delivery weight was rounded down (1.5 kg billed as 1 kg) in cross-border and new card pricing; a started kilo now counts as a full kilo.
+- DB (automatic): `domestic_delivery_rates`. Service worker v33. Tests: new suite p23 plus full regression.
+
+# v9.18 — Paid plans per country, with auto-renew
+- **Admin > Payments & rates > Trader subscriptions**: for each country set the monthly and yearly price in that country's own money, a start date, and a switch "Charge traders here for Pro". Saving needs password + PIN and the `plan.manage` permission, respects country scope and is written to the audit log.
+- Before saving, the platform asks the payment provider to create the plans in that currency. If the provider refuses (currency not enabled on your account), **nothing is saved** and you are told.
+- Until the switch is on, the start date has passed, the country has a ready provider that supports the currency and both prices are set, traders there keep Pro free. A misconfigured country never locks traders out. Traders are notified when paid plans are announced, before charging starts.
+- Traders see prices in their own currency, a "paid plans start on <date>" note, and the auto-renew box only where the provider supports recurring payments in that currency (Paystack: NGN, GHS, ZAR, KES, USD). Otherwise they pay one period at a time.
+- Price, currency and provider always come from the server. Payments record `currency`, `amount_minor`, `provider`; settlement requires the exact amount and currency or is refused as a mismatch. A plan code made at another provider is never reused.
+- Nigeria keeps its existing price editor and plans unchanged. Existing subscribers keep their old price after a price change until they renew.
+- DB (automatic): `subscription_prices`, `country_settings.subscriptions_open/_start_at`, `trader_subscription_payments.currency/amount_minor/provider`.
+- Service worker v32. Tests: new suite p22 plus full regression.
+
+# v9.17 — Payouts and subscriptions per country
+- **Payouts per country** (Admin > Payments & rates, per country): a switch to open payouts, the provider's name for the country (e.g. `ghana`, `south africa`, `kenya`), the smallest payout in that country's money, account-number length, and whether the provider can check account names. Paystack covers Nigeria, Ghana, South Africa and Kenya. A country without a ready provider that supports it keeps payouts closed (traders can still sell). No fallback to another provider.
+- Bank list, account rules, minimum payout, payout requests and notices all use the trader's own country and currency. Where a provider cannot verify names, the trader types the name and admins see a "name typed by trader, not checked" warning on the payout.
+- Payout lists, "mark paid" and "decline" respect country staff scope; the high-value limit (₦) is applied to other currencies through the saved exchange rate (no rate = treated as high).
+- **Subscriptions**: paid plans stay naira/Paystack and only run for Nigeria. Traders in other countries get Pro features free for now (shown as "Free for now"); nothing is charged. Paid plans per country will come with the Stripe/second-provider work.
+- Service worker v31. Tests: new payout/subscription suite (p21) plus full regression.
+
+# v9.16b — currency labels, per-currency totals, payments health
+- Form labels, chat offers, charts and finance screens use the member's own currency symbol instead of a fixed ₦ (Nigeria's delivery-engine admin screens stay in naira).
+- Admin "Money overview" shows one block per currency and never adds currencies together.
+- New admin tab **Payments health**: last webhook / buyer-return per provider, 7-day tally, orders paid but unconfirmed, "Refund needed", recent signals. Every payment signal is logged in `payment_events` (kept 90 days). A repeated webhook is safe.
+- PAYMENT-TESTING.md: the test-mode checklist to run on Render. Service worker v30.
+
 # v9.16 — Countries, currencies and cross-border selling
 - **Every country has its own money.** Prices, carts and checkout show the shopper's currency. A buyer pays through that country's payment provider.
 - **Country + phone code** at sign-up and in Settings (e.g. GH +233 | 24 412 3456). The server stores one international number and the shopper's country comes from it. A shop stays in the country it was opened in.

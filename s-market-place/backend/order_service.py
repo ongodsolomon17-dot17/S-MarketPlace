@@ -44,7 +44,24 @@ def release_expired_orders(con):
         cancel_unpaid_order(con, row['id'], 'Expired')
 
 
-def settle_payment(order_id, reference, paid_kobo, currency, logger):
+def log_payment_event(source, event, reference='', order_id=None, result='', provider='paystack'):
+    """One line per payment signal (webhook or buyer return) so admins can see that payments are arriving."""
+    try:
+        with db() as con:
+            con.execute('INSERT INTO payment_events(provider,source,event,reference,order_id,result) VALUES(%s,%s,%s,%s,%s,%s)',
+                        (provider, source, str(event)[:60], str(reference)[:120], order_id, str(result)[:40]))
+            con.execute("DELETE FROM payment_events WHERE at < NOW() - INTERVAL '90 days'")
+    except Exception:    # noqa: BLE001 - logging must never break a payment
+        pass
+
+
+def settle_payment(order_id, reference, paid_kobo, currency, logger, source='verify'):
+    result = _settle_payment(order_id, reference, paid_kobo, currency, logger)
+    log_payment_event(source, 'charge.success', reference, order_id, result or 'no such order')
+    return result
+
+
+def _settle_payment(order_id, reference, paid_kobo, currency, logger):
     """Mark an order paid after Paystack confirmed the payment.
 
     Safe to call many times (the webhook and the buyer's browser both call it).

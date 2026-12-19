@@ -30,5 +30,19 @@ Settings > Sell in other countries: needs a pickup address (Settings > Pickup ad
 ## 6. What a buyer pays
 Items (converted, rounded up) + delivery from the card, charged in the buyer's currency through the buyer country's provider. The admins of the destination country arrange pickup from the trader's pickup address and delivery once an order is paid (they are notified).
 
+## 7. Payouts in a country
+Admin > Payments & rates > the country > **Trader payouts**: tick "Traders here can request payouts", set the provider's country name (`ghana`, `south africa`, `kenya`, `nigeria`), the smallest payout, the account-number length, and whether the provider can verify names (leave off if unsure: traders then type the name and admins see a warning). Paystack must be enabled for that country in your Paystack dashboard. Payouts are still paid by your team and marked as paid.
+
 ## Limits today
-Trader payouts, subscriptions and bank list are naira/Paystack only. Admin money totals add different currencies together. Only one origin country per cross-border order.
+Paid subscriptions run only in Nigeria (traders elsewhere get Pro features free for now). Admin money totals add different currencies together. Only one origin country per cross-border order.
+
+
+## Paid plans (Pro) per country
+1. Make sure the country has a ready payment provider (Payments & rates). On Paystack, enable the country's currency (GHS, ZAR, KES) on your Paystack account first.
+2. In **Trader subscriptions** enter the monthly and yearly price in local money, choose the date charging starts (gives traders notice) and tick "Charge traders here for Pro". If the provider rejects the currency you will see an error and nothing changes.
+3. Traders get a notice straight away. On the start date their Pro features need a paid plan. Unticking the box returns the country to free.
+4. A price change applies to new payments; people already on auto-renew keep their old price until they renew on the new plan.
+
+
+## Delivery inside a country (price cards)
+In **Delivery prices**, each non-Nigerian country has a "Delivery inside your country" card. Fill the prices in local money, set the days and heaviest parcel, tick "Use this card…" and save. Until it is on, traders' own flat fees apply. Free-delivery products stay free. A started kilo counts as a full kilo: 1.5 kg is charged as 2 kg.

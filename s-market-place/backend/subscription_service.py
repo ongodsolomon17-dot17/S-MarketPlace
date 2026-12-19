@@ -1,14 +1,63 @@
 """Subscription payment settlement rules shared by routes and webhooks."""
-import mfa_service
 import math
+from decimal import Decimal
+
+import countries
+import mfa_service
+import payment_providers
 
 import escrow_service
 import config
 from database import db
 from routes import email_service
 
+PLANS = ('monthly', 'yearly')
+
+
+def subscription_terms(con, trader_id):
+    """What this trader's country charges: {'charged', 'country', 'currency', 'symbol', 'provider', 'recurring', 'prices', 'starts_at', 'open'}.
+
+    `charged` is False (Pro features are free) when the country has not opened paid plans, the start date is still ahead, or the
+    country is not set up to take the payment (no ready provider, currency not supported, or a price missing). Nigeria keeps its
+    original rule: charged as soon as it is open, whatever the provider state, so nothing changes there.
+    """
+    row = con.execute(
+        """SELECT u.country, cs.currency, cs.currency_symbol, cs.payment_provider, cs.subscriptions_start_at,
+                  COALESCE(cs.subscriptions_open, u.country = 'ng') AS open,
+                  (cs.subscriptions_start_at IS NULL OR cs.subscriptions_start_at <= NOW()) AS started
+           FROM users u LEFT JOIN country_settings cs ON cs.country = u.country WHERE u.id = %s""", (trader_id,)).fetchone()
+    free = {'charged': False, 'prices': {}, 'recurring': False, 'open': False}
+    if not row:
+        return {**free, 'country': 'ng', 'currency': 'NGN', 'symbol': '₦', 'provider': 'paystack', 'starts_at': None}
+    country = row['country']
+    base = {'country': country, 'currency': row['currency'] or 'NGN', 'symbol': row['currency_symbol'] or '₦',
+            'provider': row['payment_provider'] or '', 'starts_at': row['subscriptions_start_at'], 'open': bool(row['open'])}
+    if not row['open']:
+        return {**free, **base}
+    if country == 'ng':
+        prices = {r['plan']: Decimal(r['price_ngn']) for r in con.execute('SELECT plan, price_ngn FROM trader_subscription_plans').fetchall()}
+        return {**base, 'currency': 'NGN', 'symbol': '₦', 'provider': 'paystack', 'prices': prices, 'recurring': True,
+                'charged': bool(row['started'])}
+    prices = {r['plan']: r['amount'] for r in con.execute(
+        'SELECT plan, amount FROM subscription_prices WHERE country=%s AND currency=%s', (country, base['currency'])).fetchall()}
+    ready = (payment_providers.ready(base['provider']) and payment_providers.supports_subscriptions(base['provider'], base['currency'])
+             and all(p in prices for p in PLANS))
+    return {**base, 'prices': prices, 'recurring': bool(ready), 'charged': bool(row['started'] and ready)}
+
+
+def subscriptions_charged(con, trader_id):
+    """False when Pro features are free for this trader (see subscription_terms)."""
+    return subscription_terms(con, trader_id)['charged']
+
+
+def plan_amount_minor(terms, plan):
+    return countries.to_minor(terms['prices'][plan], terms['currency'])
+
+
 def subscription_allows_pro_features(con, trader_id):
     """Check the trader's Pro entitlement using the database clock."""
+    if not subscriptions_charged(con, trader_id):
+        return True
     subscription = con.execute(
         """SELECT status,
                   (
@@ -47,7 +96,7 @@ def settle_trader_subscription_payment(
 ):
     """Activate a saved subscription payment after checking its reference and amount."""
     payment = con.execute(
-        """SELECT id, trader_id, plan, amount_ngn, auto_renew, status
+        """SELECT id, trader_id, plan, amount_ngn, amount_minor, currency, auto_renew, status
            FROM trader_subscription_payments
            WHERE reference=%s
            FOR UPDATE""",
@@ -63,7 +112,8 @@ def settle_trader_subscription_payment(
     if payment['status'] != 'pending':
         return 'not_pending'
 
-    if currency != 'NGN' or int(amount_kobo) != int(payment['amount_ngn']) * 100:
+    expected = payment['amount_minor'] if payment['amount_minor'] is not None else int(payment['amount_ngn']) * 100
+    if currency != payment['currency'] or int(amount_kobo) != int(expected):
         return 'amount_mismatch'
 
     con.execute(
@@ -97,17 +147,17 @@ def settle_trader_subscription_payment(
            RETURNING current_period_ends_at""",
         (payment['plan'], payment['auto_renew'], payment['plan'], payment['trader_id'])
     ).fetchone()
-    _tell_payment_received(con, payment['trader_id'], payment['plan'], payment['amount_ngn'], paid_row)
+    _tell_payment_received(con, payment['trader_id'], payment['plan'], expected, payment['currency'], paid_row)
 
     return 'paid'
 
 
-def _tell_payment_received(con, trader_id, plan, amount, row):
+def _tell_payment_received(con, trader_id, plan, amount_minor, currency, row):
     """Put "payment received" in the trader's notification bar (the app also plays the success animation)."""
     until = row['current_period_ends_at'].strftime('%B %d, %Y') if row and row['current_period_ends_at'] else ''
     escrow_service.notify(
         con, trader_id, 'Subscription payment received',
-        f'We received your {plan} plan payment of NGN {int(amount):,}.' + (f' Your Pro features are active until {until}.' if until else ''),
+        f'We received your {plan} plan payment of {currency} {countries.minor_to_major(amount_minor, currency):,.2f}.' + (f' Your Pro features are active until {until}.' if until else ''),
         'trader-dashboard'
     )
 
@@ -247,6 +297,8 @@ def create_due_subscription_in_app_notices(con):
     ).fetchall()
 
     for row in rows:
+        if not subscriptions_charged(con, row['trader_id']):      # Pro is free in this trader's country: no trial or expiry notices
+            continue
         period_end = row['period_end_at']
         expired = period_end <= row['checked_at']
         notice_type = 'expired' if expired else 'five_day'

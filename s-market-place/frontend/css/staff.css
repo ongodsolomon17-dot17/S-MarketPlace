@@ -68,3 +68,5 @@ button.st-link,.st-linkbtn{background:none;border:0}
 .cb-tag{font-size:.75rem;padding:2px 8px;border-radius:999px;border:1px solid currentColor;margin-left:6px}
 .cb-ok{color:#1f9d55}.cb-warn{color:#c98a00}.cb-bad{color:#d33}
 .cb-actions{display:flex;gap:6px;flex-wrap:wrap}
+
+.st-sub{margin:12px 0 4px;font-size:.9rem}

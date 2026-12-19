@@ -77,7 +77,7 @@ document.addEventListener("click", async event => {
     if (value === null || value === undefined) return;
   }
   if (action === "restock" || action === "price") {
-    value = await askText({ title: action === "restock" ? "Set stock for the selected products" : "Set a new price for the selected products", message: action === "restock" ? "Every selected product will get exactly this many items in stock." : "Products whose old crossed-out price would no longer be higher are skipped.", label: action === "restock" ? "Stock" : "Price (₦)", inputmode: "numeric", maxlength: 12, button: "Apply" });
+    value = await askText({ title: action === "restock" ? "Set stock for the selected products" : "Set a new price for the selected products", message: action === "restock" ? "Every selected product will get exactly this many items in stock." : "Products whose old crossed-out price would no longer be higher are skipped.", label: action === "restock" ? "Stock" : `Price (${currencySymbol()})`, inputmode: "numeric", maxlength: 12, button: "Apply" });
     if (value === null || value === undefined) return;
   }
   try {
@@ -241,6 +241,10 @@ async function loadDeliveryMode() {
   if (!box) return;
   try {
     const info = await apiRequest("/api/trader/delivery-mode");
+    if (currentUser.country && currentUser.country !== "ng") {
+      box.querySelector(".fold-body").innerHTML = '<p class="muted">Delivery in your country: set a delivery fee on each product (or free delivery). If the marketplace has a delivery price card for your country, shoppers are charged that price instead, and it still goes to you. Free-delivery products stay free.</p>';
+      return;
+    }
     const dynamic = info.mode === "dynamic";
     const warn = dynamic && info.products_missing_weight ? `<p class="form-error">${info.products_missing_weight} product(s) have no shipping weight. Buyers cannot order them until you add it.</p>` : "";
     const platformNote = info.platform_delivery_on ? "" : '<p class="muted"><strong>Stech Mart delivery is currently switched off.</strong> You deliver your own orders, and buyers pay the delivery fee you set on each product (credited to you).</p>';
@@ -269,9 +273,9 @@ async function loadSponsorship() {
   if (!box) return;
   try {
     const { rule } = await apiRequest("/api/trader/delivery-sponsorship");
-    const label = { none: "You do not cover any delivery.", full: "You cover the whole delivery fee.", fixed: `You cover ₦${rule.fixed} of each delivery.`, percent: `You cover ${rule.percent}% of each delivery.` }[rule.mode];
+    const label = { none: "You do not cover any delivery.", full: "You cover the whole delivery fee.", fixed: `You cover ${currencySymbol()}${rule.fixed} of each delivery.`, percent: `You cover ${rule.percent}% of each delivery.` }[rule.mode];
     box.querySelector(".fold-body").innerHTML = `<p class="muted">With dynamic delivery you can pay some of the fee so buyers pay less. It only ever comes from your own deliveries.</p>
-      <p>${escapeHTML(label)}${rule.cap && rule.mode !== "none" ? ` (at most ₦${rule.cap} each)` : ""}</p>
+      <p>${escapeHTML(label)}${rule.cap && rule.mode !== "none" ? ` (at most ${currencySymbol()}${rule.cap} each)` : ""}</p>
       <label class="loc-field" for="sp-mode">Choose<select id="sp-mode"><option value="none">None</option><option value="fixed">A fixed amount</option><option value="percent">A percentage</option><option value="full">The whole fee</option></select></label>
       <label class="loc-field" for="sp-value" id="sp-value-label" hidden>Amount<input id="sp-value" type="number" min="1" step="any" inputmode="decimal"></label>
       <label class="loc-field" for="sp-cap" id="sp-cap-label" hidden>Most you will cover per delivery (₦, optional)<input id="sp-cap" type="number" min="1" step="any" inputmode="decimal"></label>

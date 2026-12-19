@@ -124,6 +124,8 @@
       pane.dataset.ready = "1";
       try {
         const d = await apiRequest("/api/staff/delivery-rates");
+        let dom = { countries: [], can_edit: false };
+        try { dom = await apiRequest("/api/staff/domestic-rates"); } catch (_) { /* needs permission */ }
         const cell = (v, step = "0.01") => `<input type="number" min="0" step="${step}" value="${v ?? ""}">`;
         const existing = Object.fromEntries(d.rates.map(r => [r.dest + ">" + r.origin, r]));
         const blocks = [];
@@ -134,7 +136,17 @@
             <label>Free delivery above (blank = never)${cell(r.free_over)}</label><label>Days, fastest${cell(r.eta_min ?? 5, "1")}</label><label>Days, slowest${cell(r.eta_max ?? 10, "1")}</label><label>Heaviest parcel (kg)${cell(r.max_kg ?? 30, "0.1")}</label></div>
             ${d.can_edit ? '<button type="button" class="primary-button" data-cb-save>Save prices</button>' : ""}</div>`);
         }));
-        pane.innerHTML = `<section class="panel-list"><h2>Delivery prices into your country</h2><p class="muted">What it costs a buyer to receive a cross-border parcel. Pickup is from the trader's pickup address in their own country. Amounts are in the destination country's money. Shoppers see this price at checkout and it goes to the platform.</p>${blocks.join("") || '<p class="muted">No other launched countries yet.</p>'}</section>`;
+        const domBlocks = dom.countries.map(c => { const k = c.card || {}; return `<div class="st-rate" data-dom="${esc(c.country)}"><h4>${esc(c.name)} <small class="muted">(${esc(c.currency)})</small> ${!c.card ? tag("Not set", "warn") : k.enabled ? tag("On", "ok") : tag("Off", "warn")}</h4>
+          <div class="st-grid"><label>First parcel / first kg${cell(k.base_fee)}</label><label>Each extra item${cell(k.per_item ?? 0)}</label><label>Each extra kg${cell(k.per_kg ?? 0)}</label>
+          <label>Free delivery above (blank = never)${cell(k.free_over)}</label><label>Days, fastest${cell(k.eta_min ?? 1, "1")}</label><label>Days, slowest${cell(k.eta_max ?? 5, "1")}</label><label>Heaviest parcel (kg)${cell(k.max_kg ?? 30, "0.1")}</label>
+          <label class="checkbox-line"><input type="checkbox" ${k.enabled ? "checked" : ""}> Use this card for deliveries inside ${esc(c.name)}</label></div>
+          ${dom.can_edit ? '<button type="button" class="primary-button" data-dom-save>Save prices</button>' : ""}</div>`; }).join("");
+        const domSection = dom.countries.length ? `<section class="panel-list"><h2>Delivery inside your country</h2><p class="muted">One card for shops and shoppers in the same country. When it is on, it replaces each trader's own delivery fee. A trader who offers free delivery stays free. Shoppers see this price at checkout and the fee goes to the trader, as before. Off means traders' own fees apply. Nigeria uses the distance engine instead.</p>${domBlocks}</section>` : "";
+        pane.innerHTML = domSection + `<section class="panel-list"><h2>Delivery prices into your country</h2><p class="muted">What it costs a buyer to receive a cross-border parcel. Pickup is from the trader's pickup address in their own country. Amounts are in the destination country's money. Shoppers see this price at checkout and it goes to the platform.</p>${blocks.join("") || '<p class="muted">No other launched countries yet.</p>'}</section>`;
+        pane.querySelectorAll("[data-dom-save]").forEach(btn => btn.onclick = async () => {
+          const box = btn.closest(".st-rate"), v = box.querySelectorAll("input");
+          try { showToast((await post(`/api/staff/domestic-rates/${box.dataset.dom}`, { base_fee: v[0].value, per_item: v[1].value, per_kg: v[2].value, free_over: v[3].value, eta_min: Number(v[4].value), eta_max: Number(v[5].value), max_kg: v[6].value, enabled: v[7].checked }, "PUT")).message || "Saved."); S.refreshTab("cbrates"); } catch (e) { fail(e); }
+        });
         pane.querySelectorAll("[data-cb-save]").forEach(btn => btn.onclick = async () => {
           const box = btn.closest(".st-rate"), v = box.querySelectorAll("input");
           try { showToast((await post(`/api/staff/delivery-rates/${box.dataset.dest}/${box.dataset.origin}`, { base_fee: v[0].value, per_item: v[1].value, per_kg: v[2].value, free_over: v[3].value, eta_min: Number(v[4].value), eta_max: Number(v[5].value), max_kg: v[6].value }, "PUT")).message || "Saved."); S.refreshTab("cbrates"); } catch (e) { fail(e); }
@@ -147,12 +159,25 @@
       pane.dataset.ready = "1";
       try {
         const [pay, cs, fx] = await Promise.all([apiRequest("/api/staff/payments"), apiRequest("/api/staff/countries"), apiRequest("/api/staff/fx-rates")]);
+        let subs = { countries: [] };
+        try { subs = await apiRequest("/api/staff/subscriptions"); } catch (_) { /* no plan.manage permission */ }
+        const subRows = subs.countries.map(c => `<div class="st-rate" data-sub="${esc(c.country)}"><h4>${esc(c.name)} <small class="muted">${esc(c.currency)} · ${c.traders} traders</small> ${tag(c.open ? "Paid plans on" : "Free", c.open ? "ok" : "warn")} ${tag(c.recurring ? "Auto-renew available" : "One-time payments only", c.recurring ? "ok" : "")}</h4>
+          <div class="st-grid"><label>Monthly (${esc(c.symbol)})<input data-s="monthly" type="number" min="0" step="0.01" value="${c.prices.monthly ?? ""}"></label><label>Yearly (${esc(c.symbol)})<input data-s="yearly" type="number" min="0" step="0.01" value="${c.prices.yearly ?? ""}"></label>
+          <label>Charging starts on<input data-s="start" type="date" value="${c.start_at ? esc(c.start_at.slice(0, 10)) : ""}"></label>
+          <label class="checkbox-line"><input type="checkbox" data-s="open" ${c.open ? "checked" : ""}> Charge traders here for Pro</label></div>
+          <button type="button" class="primary-button" data-sub-save>Save ${esc(c.name)} plans</button></div>`).join("");
         const provOpts = sel => `<option value="">No provider</option>${pay.providers.map(p => `<option value="${esc(p.name)}" ${p.name === sel ? "selected" : ""} ${p.ready ? "" : "disabled"}>${esc(p.label)}${p.ready ? "" : p.adapter ? " (keys missing)" : " (adapter not installed)"}</option>`).join("")}`;
         const provRows = pay.providers.map(p => `<div class="st-trow"><span class="st-grow"><b>${esc(p.label)}</b><small>Slot ${p.slot} · ${p.currencies.length ? p.currencies.join(", ") : "no adapter yet"}</small></span>${tag(p.ready ? "Ready" : p.adapter ? "Keys missing" : "Adapter not installed", p.ready ? "ok" : "warn")}</div>`).join("") || '<p class="muted">No provider is configured on Render yet.</p>';
         const countryRows = cs.countries.map(c => `<div class="st-rate" data-country="${esc(c.country)}"><h4>${esc(c.name)} <small class="muted">${esc(c.country.toUpperCase())} · ${c.traders} traders</small> ${tag(c.payments_ready ? "Can take payments" : "Payments off", c.payments_ready ? "ok" : "warn")}</h4>
           <div class="st-grid"><label>Currency<input data-f="currency" maxlength="3" value="${esc(c.currency)}" ${c.traders ? "disabled" : ""}></label><label>Symbol<input data-f="symbol" maxlength="6" value="${esc(c.currency_symbol)}"></label>
           <label>Phone code (digits)<input data-f="dial" maxlength="4" value="${esc(c.dial_code)}"></label><label>Payment provider<select data-f="provider">${provOpts(c.payment_provider)}</select></label>
           <label class="checkbox-line"><input type="checkbox" data-f="launched" ${c.launched ? "checked" : ""}> Open to shoppers and traders</label></div>
+          <h5 class="st-sub">Trader payouts ${tag(c.payouts_ready ? "Open" : "Closed", c.payouts_ready ? "ok" : "warn")}</h5>
+          <div class="st-grid"><label class="checkbox-line"><input type="checkbox" data-f="payouts_open" ${c.payouts_open ? "checked" : ""}> Traders here can request payouts</label>
+          <label>Provider's name for the country<input data-f="bank_country" maxlength="40" placeholder="ghana" value="${esc(c.payout_bank_country || "")}"></label>
+          <label>Smallest payout (${esc(c.currency)})<input data-f="min_payout" type="number" min="0" step="0.01" value="${c.min_payout ?? ""}"></label>
+          <label>Account digits, fewest<input data-f="acc_min" type="number" min="4" max="30" value="${c.account_min}"></label><label>Account digits, most<input data-f="acc_max" type="number" min="4" max="30" value="${c.account_max}"></label>
+          <label class="checkbox-line"><input type="checkbox" data-f="resolve" ${c.resolve_accounts ? "checked" : ""}> Provider can check the account name</label></div>
           <button type="button" class="primary-button" data-cb-country>Save ${esc(c.name)}</button></div>`).join("");
         const addOpts = cs.catalogue.filter(k => !cs.countries.some(c => c.country === k.code)).map(k => `<option value="${esc(k.code)}">${esc(k.name)} (${esc(k.currency)})</option>`).join("");
         const cur = fx.currencies;
@@ -160,19 +185,40 @@
         pane.innerHTML = `<section class="panel-list"><h2>Payment providers</h2><p class="muted">Providers are switched on in Render: <code>PAYMENT_PROVIDER_2=stripe</code> then <code>PAYMENT_PROVIDER_2_SECRET_KEY=…</code> (also <code>_PUBLIC_KEY</code>, <code>_WEBHOOK_SECRET</code>, <code>_MERCHANT</code> where needed) and redeploy. Keys never appear here. A country without a ready provider cannot take payments, and nothing falls back to another provider.</p><div class="st-table">${provRows}</div></section>
           <section class="panel-list"><h2>Countries, currencies and providers</h2>${countryRows}
           ${addOpts ? `<h3>Add a country</h3><div class="st-grid"><select id="cb-add">${addOpts}</select></div><button type="button" class="outline-button" id="cb-add-go">Add country</button>` : ""}<p class="muted">Saving needs your password and PIN. A currency cannot change once a country has traders.</p></section>
+          ${subs.countries.length ? `<section class="panel-list"><h2>Trader subscriptions</h2><p class="muted">Prices are in each country's own money. Until paid plans are switched on and the start date passes, traders there keep Pro free. We check with the provider that it accepts the currency before saving. Traders are told before charging starts. Existing subscribers keep their old price until they renew on a new plan. Saving needs your password and PIN.</p>${subRows}</section>` : ""}
           <section class="panel-list"><h2>Exchange rates</h2><div class="st-table">${fxRows}</div>
           <div class="st-grid"><label>From<select id="fx-base">${cur.map(c => `<option>${esc(c)}</option>`).join("")}</select></label><label>To<select id="fx-quote">${cur.map((c, i) => `<option ${i === 1 ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
           <label>1 unit of "From" equals<input id="fx-rate" type="number" min="0" step="any"></label><label>Margin % (0–15, covers rate swings and fees)<input id="fx-margin" type="number" min="0" max="15" step="0.1" value="3"></label></div>
           <button type="button" class="primary-button" id="fx-save">Save rate</button></section>`;
         pane.querySelectorAll("[data-cb-country]").forEach(btn => btn.onclick = async () => {
           const box = btn.closest(".st-rate"), f = n => box.querySelector(`[data-f=${n}]`);
-          try { showToast((await post(`/api/staff/countries/${box.dataset.country}`, { currency: f("currency").value, currency_symbol: f("symbol").value, dial_code: f("dial").value, payment_provider: f("provider").value, launched: f("launched").checked }, "PUT")).message); S.refreshTab("payments"); } catch (e) { fail(e); }
+          try { showToast((await post(`/api/staff/countries/${box.dataset.country}`, { currency: f("currency").value, currency_symbol: f("symbol").value, dial_code: f("dial").value, payment_provider: f("provider").value, launched: f("launched").checked,
+            payouts_open: f("payouts_open").checked, payout_bank_country: f("bank_country").value.trim().toLowerCase(), min_payout: f("min_payout").value, account_min: Number(f("acc_min").value), account_max: Number(f("acc_max").value), resolve_accounts: f("resolve").checked }, "PUT")).message); S.refreshTab("payments"); } catch (e) { fail(e); }
+        });
+        pane.querySelectorAll("[data-sub-save]").forEach(btn => btn.onclick = async () => {
+          const box = btn.closest("[data-sub]"), f = n => box.querySelector(`[data-s=${n}]`);
+          try { showToast((await post(`/api/staff/subscriptions/${box.dataset.sub}`, { monthly: f("monthly").value, yearly: f("yearly").value, start_at: f("start").value, open: f("open").checked }, "PUT")).message || "Saved."); S.refreshTab("payments"); } catch (e) { fail(e); }
         });
         const addGo = document.getElementById("cb-add-go");
         if (addGo) addGo.onclick = async () => { try { showToast((await post(`/api/staff/countries/${document.getElementById("cb-add").value}`, { launched: false, admin_limit: 1 }, "PUT")).message); S.refreshTab("payments"); } catch (e) { fail(e); } };
         document.getElementById("fx-save").onclick = async () => {
           try { showToast((await post("/api/staff/fx-rates", { base: document.getElementById("fx-base").value, quote: document.getElementById("fx-quote").value, rate: document.getElementById("fx-rate").value, margin_pct: document.getElementById("fx-margin").value }, "PUT")).message); S.refreshTab("payments"); } catch (e) { fail(e); }
         };
+      } catch (e) { pane.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    });
+    /* ---------- payments health */
+    S.register("payhealth", async pane => {
+      pane.dataset.ready = "1";
+      try {
+        const d = await apiRequest("/api/staff/payments-health");
+        const lastRows = d.last.map(l => `<div class="st-trow"><span class="st-grow"><b>${esc(l.provider)} · ${l.source === "webhook" ? "webhook" : "buyer return"}</b><small>last seen ${esc(ago(l.at))}</small></span></div>`).join("") || '<p class="muted">No payment signal yet. Make a test payment (see PAYMENT-TESTING.md).</p>';
+        const tally = d.tally.map(t => `${esc(t.result)}: <b>${t.n}</b>`).join(" · ") || "nothing in the last 7 days";
+        const order = (o, extra) => `<div class="st-trow"><span class="st-grow"><b>Order #${o.id}</b><small>${esc(o.payment_reference || "")} · ${formatPrice(o.total, o.buyer_currency || o.currency)} ${extra}</small></span></div>`;
+        pane.innerHTML = `<section class="panel-list"><h2>Payments health</h2><p class="muted">Shows that money is arriving and settling. If a webhook is missing, check the webhook address and secret in your payment dashboard.</p><div class="st-table">${lastRows}</div>
+          <p>Last 7 days — ${tally}</p>${d.mismatches ? `<p class="form-error">${d.mismatches} payment(s) with the wrong amount or currency in the last 30 days.</p>` : ""}</section>
+          <section class="panel-list"><h3>Possibly paid but not confirmed (${d.silent.length})</h3><p class="muted">Payment started over 20 minutes ago and never confirmed. Check these in the provider dashboard.</p><div class="st-table">${d.silent.map(o => order(o, esc(ago(o.created_at)))).join("") || '<p class="muted">None.</p>'}</div></section>
+          <section class="panel-list"><h3>Refund needed (${d.refunds.length})</h3><div class="st-table">${d.refunds.map(o => order(o, "")).join("") || '<p class="muted">None.</p>'}</div></section>
+          <section class="panel-list"><h3>Recent signals</h3><div class="st-table">${d.recent.map(r => `<div class="st-trow"><span class="st-grow"><b>${esc(r.event)}</b> <small>${esc(r.source)} · ${esc(r.reference)}${r.order_id ? " · order #" + r.order_id : ""} · ${esc(ago(r.at))}</small></span>${tag(r.result || "—", ["Paid", "ok"].includes(r.result) ? "ok" : /mismatch|rejected|no such/i.test(r.result) ? "bad" : "")}</div>`).join("") || '<p class="muted">Nothing yet.</p>'}</div></section>`;
       } catch (e) { pane.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
     });
     S.cbReady = true;

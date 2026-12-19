@@ -60,6 +60,32 @@ function shopperCurrency() {
 
 const CURRENCY_SYMBOL = { NGN: "₦", GHS: "GH₵", KES: "KSh", ZAR: "R", TZS: "TSh", UGX: "USh", RWF: "FRw", ETB: "Br", EGP: "E£", MAD: "MAD", XOF: "CFA", XAF: "FCFA", ZMW: "ZK", USD: "$", BWP: "P", GBP: "£", CAD: "CA$", EUR: "€", AED: "AED", INR: "₹" };
 
+/** The symbol of the signed-in member's own currency (₦ for Nigeria, GH₵ for Ghana…). */
+function currencySymbol(currency) { return CURRENCY_SYMBOL[currency || shopperCurrency()] || (currency || shopperCurrency()); }
+
+/** Compact money for charts: GH₵1.2m, ₦40k */
+function compactMoney(amount) {
+  const value = Number(amount) || 0, symbol = currencySymbol();
+  if (value >= 1000000) return `${symbol}${(value / 1000000).toLocaleString("en", { maximumFractionDigits: 1 })}m`;
+  if (value >= 1000) return `${symbol}${(value / 1000).toLocaleString("en", { maximumFractionDigits: 1 })}k`;
+  return `${symbol}${Math.round(value).toLocaleString("en")}`;
+}
+
+/** Static form labels say "₦": swap in the member's own symbol (runs after screens draw; Nigeria's delivery engine screens are left alone). */
+let relabelTimer = null;
+function relabelCurrency() {
+  const symbol = currencySymbol();
+  if (symbol === "₦") return;
+  document.querySelectorAll("label, .ui-icon, .shortcut-icon, small, p.auth-intro").forEach(el => {
+    if (el.closest('[id^="admin-pane-"]') || !el.textContent.includes("₦")) return;
+    el.childNodes.forEach(n => { if (n.nodeType === 3 && n.nodeValue.includes("₦")) n.nodeValue = n.nodeValue.replaceAll("₦", symbol); });
+  });
+  document.querySelectorAll('[placeholder*="₦"]').forEach(el => { if (!el.closest('[id^="admin-pane-"]')) el.placeholder = el.placeholder.replaceAll("₦", symbol); });
+}
+document.addEventListener("DOMContentLoaded", () => {
+  new MutationObserver(() => { clearTimeout(relabelTimer); relabelTimer = setTimeout(relabelCurrency, 150); }).observe(document.body, { childList: true, subtree: true });
+});
+
 /** Show prices in the shopper's currency, e.g. ₦12,500.00 or GH₵120.00 */
 function formatPrice(value, currency) {
   const code = currency || shopperCurrency();

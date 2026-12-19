@@ -7,6 +7,10 @@ import payment_service
 
 # name: (label, currencies it can charge in, or None for "whatever the account supports")
 ADAPTERS = {'paystack': ('Paystack', {'NGN', 'GHS', 'ZAR', 'KES', 'USD'})}
+# Where each provider can look up banks and verify account names: our country code -> the provider's country name.
+PAYOUT_COUNTRIES = {'paystack': {'ng': 'nigeria', 'gh': 'ghana', 'za': 'south africa', 'ke': 'kenya'}}
+# Which providers can run recurring subscriptions, and in which currencies (Paystack plans are made per currency).
+SUBSCRIPTION_CURRENCIES = {'paystack': {'NGN', 'GHS', 'ZAR', 'KES', 'USD'}}
 KNOWN = {'paystack': 'Paystack', 'stripe': 'Stripe', 'adyen': 'Adyen', 'flutterwave': 'Flutterwave'}
 
 
@@ -48,3 +52,37 @@ def verify(provider, reference):
             return {'paid': False, 'amount_minor': 0, 'currency': ''}
         return {'paid': data.get('status') == 'success', 'amount_minor': int(data.get('amount', 0)), 'currency': data.get('currency')}
     raise RuntimeError('No adapter for this payment provider.')
+
+
+def payout_country_name(provider, country):
+    """The provider's name for a country (e.g. 'ghana'), or None when it cannot serve payouts there."""
+    return PAYOUT_COUNTRIES.get(provider, {}).get(country)
+
+
+def banks(provider, bank_country):
+    if provider == 'paystack':
+        return payment_service.paystack_banks(bank_country)
+    raise RuntimeError('No adapter for this payment provider.')
+
+
+def resolve_account(provider, number, bank_code):
+    """The account holder's name, or None."""
+    if provider == 'paystack':
+        return payment_service.paystack_resolve_account(number, bank_code)
+    raise RuntimeError('No adapter for this payment provider.')
+
+
+def payout_rules(con, country):
+    """What this country's traders can do about payouts: {'open', 'provider', 'currency', 'bank_country', 'min', 'max', 'resolve', 'min_payout'} or None."""
+    row = con.execute('SELECT * FROM country_settings WHERE country=%s', (country,)).fetchone()
+    if not row:
+        return None
+    provider = row['payment_provider']
+    is_open = bool(row['payouts_open'] and ready(provider) and row['payout_bank_country'] and payout_country_name(provider, country))
+    return {'open': is_open, 'provider': provider, 'currency': row['currency'], 'symbol': row['currency_symbol'], 'bank_country': row['payout_bank_country'],
+            'min': row['account_min'], 'max': row['account_max'], 'resolve': row['resolve_accounts'],
+            'min_payout': row['min_payout']}
+
+
+def supports_subscriptions(provider, currency):
+    return currency in SUBSCRIPTION_CURRENCIES.get(provider, ())

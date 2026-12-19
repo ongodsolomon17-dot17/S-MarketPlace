@@ -6,7 +6,7 @@
 (function () {
   const S = window.Staff, esc = S.esc, tag = S.tag;
   const has = p => !!(S.me && S.me.perms.includes(p));
-  const money = n => "₦" + Number(n || 0).toLocaleString();
+  const money = n => formatPrice(n);
   const post = (url, body, method = "POST") => apiRequest(url, { method, body: JSON.stringify(body || {}) });
   const fail = e => showToast(e.message);
   const img = u => /^https:\/\//.test(u) ? `<img src="${esc(u)}" alt="" loading="lazy" data-hide-broken>` : "";

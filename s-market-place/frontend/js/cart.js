@@ -148,9 +148,11 @@ async function getCartSummary() {
   // Delivery: the highest fee among a shop's items, charged once per shop (same rule as the server).
   // Shops on Stech Mart's dynamic delivery: paid items are priced at checkout from the buyer's location, so no flat fee is added here.
   const shopFee = {}, shopDynamic = {};
+  // In a country with a delivery price card the server prices delivery at checkout, so no flat fee is shown here.
+  const cardCountry = typeof countryList !== "undefined" && countryList && (countryList.find(c => c.code === ((currentUser && currentUser.country) || "ng")) || {}).domestic_card;
   for (const item of items) {
     if (!item.shop || !(item.fee > 0)) continue;
-    if (item.dyn) { shopDynamic[item.shop] = true; continue; }
+    if (item.dyn || (cardCountry && !item.crossBorder)) { shopDynamic[item.shop] = true; continue; }
     shopFee[item.shop] = Math.max(shopFee[item.shop] || 0, item.fee);
   }
   const delivery = Object.values(shopFee).reduce((a, b) => a + b, 0);
@@ -260,7 +262,7 @@ async function renderCart() {
           : '<div class="cart-thumb">✦</div>'}
         <div class="cart-item-copy">
           <h3>${escapeHTML(item.name)}</h3>
-          <p>${formatPrice(item.price)} each · ${escapeHTML(item.store_name || "Trader")}${item.kind !== "deal" ? (item.fee > 0 ? (item.dyn ? " · Paid delivery" : " · Delivery " + formatPrice(item.fee)) : " · Free delivery") : ""}</p>
+          <p>${formatPrice(item.price)} each · ${escapeHTML(item.store_name || "Trader")}${item.kind !== "deal" ? (item.fee > 0 ? (item.dyn || (typeof countryList !== "undefined" && countryList && (countryList.find(c => c.code === ((currentUser && currentUser.country) || "ng")) || {}).domestic_card && !item.crossBorder) ? " · Paid delivery" : " · Delivery " + formatPrice(item.fee)) : " · Free delivery") : ""}</p>
           ${item.kind === "offer" ? `<span class="cart-deal-tag">💬 Agreed price · valid until ${escapeHTML(formatDate(item.ends_at))} · up to ${item.max_quantity}</span>` : ""}
           ${item.kind === "deal" ? `<span class="cart-deal-tag">⚡ Fast Finger deal · ends ${escapeHTML(formatDate(item.ends_at))}</span>` : ""}
           <div class="cart-actions">

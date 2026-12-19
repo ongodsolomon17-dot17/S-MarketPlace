@@ -14,6 +14,7 @@ from werkzeug.security import generate_password_hash
 import config
 import countries
 import payment_providers
+import payment_service
 from decimal import Decimal, InvalidOperation
 import email_service
 import escrow_service
@@ -401,7 +402,7 @@ def revoke_all_grants(user_id):
 def _country_dict(con, r):
     return {'country': r['country'], 'name': r['name'], 'admin_limit': r['admin_limit'], 'launched': r['launched'], 'seats_used': ss.seat_count(con, r['country']),
             'dial_code': r['dial_code'], 'currency': r['currency'], 'currency_symbol': r['currency_symbol'], 'currency_decimals': r['currency_decimals'],
-            'payment_provider': r['payment_provider'], 'payments_ready': bool(payment_providers.provider_for_country(con, r['country'])[0]),
+            'payment_provider': r['payment_provider'], 'payouts_open': r['payouts_open'], 'subscriptions_open': bool(r['subscriptions_open']) if r['subscriptions_open'] is not None else r['country'] == 'ng', 'subscriptions_start_at': iso(r['subscriptions_start_at']), 'payout_bank_country': r['payout_bank_country'], 'account_min': r['account_min'], 'account_max': r['account_max'], 'resolve_accounts': r['resolve_accounts'], 'min_payout': float(r['min_payout']) if r['min_payout'] is not None else None, 'payouts_ready': bool(payment_providers.payout_rules(con, r['country']) and payment_providers.payout_rules(con, r['country'])['open']), 'payments_ready': bool(payment_providers.provider_for_country(con, r['country'])[0]),
             'traders': con.execute("SELECT COUNT(*)::int AS n FROM users WHERE role='trader' AND country=%s", (r['country'],)).fetchone()['n']}
 
 
@@ -438,6 +439,25 @@ def save_country(code):
         decimals = int(data.get('currency_decimals', old['currency_decimals'] if old else (known[4] if known else 2)))
         provider = str(data.get('payment_provider', old['payment_provider'] if old else '') or '').strip().lower()
         launched = bool(data.get('launched', old['launched'] if old else True))
+        # ---- payouts for this country
+        payouts_open = bool(data.get('payouts_open', old['payouts_open'] if old else False))
+        bank_country = str(data.get('payout_bank_country', old['payout_bank_country'] if old else '') or '').strip().lower()[:40]
+        resolve = bool(data.get('resolve_accounts', old['resolve_accounts'] if old else False))
+        try:
+            acc_min = int(data.get('account_min', old['account_min'] if old else 6)); acc_max = int(data.get('account_max', old['account_max'] if old else 20))
+            raw_min = data.get('min_payout', old['min_payout'] if old else None)
+            min_payout = None if raw_min in (None, '') else Decimal(str(raw_min)).quantize(Decimal('0.01'))
+        except (TypeError, ValueError, InvalidOperation):
+            return jsonify(error='Account number lengths and the minimum payout must be numbers.'), 400
+        if not 4 <= acc_min <= acc_max <= 30 or (min_payout is not None and min_payout <= 0):
+            return jsonify(error='Account numbers must be 4 to 30 digits (shortest not longer than longest), and the minimum payout above zero.'), 400
+        if not bank_country and provider:
+            bank_country = (payment_providers.payout_country_name(provider, code) or '')
+        if payouts_open:
+            if not provider or not payment_providers.payout_country_name(provider, code):
+                return jsonify(error='Payouts need a ready payment provider that can pay out in this country. Pick one that supports it first.'), 409
+            if currency != 'NGN' and min_payout is None:
+                return jsonify(error='Set a minimum payout (in this country\'s money) before opening payouts.'), 400
         if not name or not dial or not re.fullmatch(r'[A-Z]{3}', currency) or decimals not in (0, 2):
             return jsonify(error='A country needs a name, a dial code (like 234), a 3-letter currency code and 0 or 2 decimals.'), 400
         if provider and not payment_providers.ready(provider):
@@ -450,15 +470,157 @@ def save_country(code):
         used = ss.seat_count(con, code)
         if limit < used:
             return jsonify(error=f'{code.upper()} already uses {used} seat{"" if used == 1 else "s"}. Remove an admin or cancel an invite first.'), 409
-        con.execute('INSERT INTO country_settings(country, name, admin_limit, launched, dial_code, currency, currency_symbol, currency_decimals, payment_provider) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) '
+        con.execute('INSERT INTO country_settings(country, name, admin_limit, launched, dial_code, currency, currency_symbol, currency_decimals, payment_provider, '
+                    'payouts_open, payout_bank_country, account_min, account_max, resolve_accounts, min_payout) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) '
                     'ON CONFLICT (country) DO UPDATE SET admin_limit=EXCLUDED.admin_limit, name=EXCLUDED.name, launched=EXCLUDED.launched, dial_code=EXCLUDED.dial_code, '
-                    'currency=EXCLUDED.currency, currency_symbol=EXCLUDED.currency_symbol, currency_decimals=EXCLUDED.currency_decimals, payment_provider=EXCLUDED.payment_provider',
-                    (code, name, limit, launched, dial, currency, symbol, decimals, provider))
+                    'currency=EXCLUDED.currency, currency_symbol=EXCLUDED.currency_symbol, currency_decimals=EXCLUDED.currency_decimals, payment_provider=EXCLUDED.payment_provider, '
+                    'payouts_open=EXCLUDED.payouts_open, payout_bank_country=EXCLUDED.payout_bank_country, account_min=EXCLUDED.account_min, account_max=EXCLUDED.account_max, '
+                    'resolve_accounts=EXCLUDED.resolve_accounts, min_payout=EXCLUDED.min_payout',
+                    (code, name, limit, launched, dial, currency, symbol, decimals, provider, payouts_open, bank_country, acc_min, acc_max, resolve, min_payout))
         ss.log(con, g.staff, 'country.settings', 'staff', target_type='country', target_label=code.upper(), impact=True, country=code,
-               before={'admin_limit': old['admin_limit'], 'currency': old['currency'], 'payment_provider': old['payment_provider'], 'launched': old['launched']} if old else None,
-               after={'admin_limit': limit, 'currency': currency, 'payment_provider': provider, 'launched': launched})
+               before={'admin_limit': old['admin_limit'], 'currency': old['currency'], 'payment_provider': old['payment_provider'], 'launched': old['launched'], 'payouts_open': old['payouts_open']} if old else None,
+               after={'admin_limit': limit, 'currency': currency, 'payment_provider': provider, 'launched': launched, 'payouts_open': payouts_open})
     countries.refresh_tables()
     return jsonify(message='Saved.')
+
+
+# ----------------------------------------------------------------------------- subscription prices per country
+def _money_input(value, currency):
+    """A price in the country's money: above zero, at most 100,000,000, whole units for zero-decimal currencies."""
+    try:
+        amount = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError):
+        return None
+    places = 0 if currency in countries.ZERO_DECIMAL else 2
+    if not amount.is_finite() or amount <= 0 or amount > 100_000_000 or amount != amount.quantize(Decimal(1).scaleb(-places)):
+        return None
+    return amount.quantize(Decimal(1).scaleb(-places))
+
+
+@bp.get('/api/staff/subscriptions')
+@require_perm('plan.manage')
+def subscription_settings():
+    with db() as con:
+        cc_sql, cc_args = ss.country_clause(g.staff, 'cs.country')
+        rows = con.execute('SELECT cs.* FROM country_settings cs WHERE cs.launched ' + (cc_sql or '') + ' ORDER BY cs.name', cc_args if cc_sql else ()).fetchall()
+        out = []
+        for r in rows:
+            code = r['country']
+            if code == 'ng':
+                prices = {x['plan']: float(x['price_ngn']) for x in con.execute('SELECT plan, price_ngn FROM trader_subscription_plans').fetchall()}
+            else:
+                prices = {x['plan']: float(x['amount']) for x in con.execute('SELECT plan, amount FROM subscription_prices WHERE country=%s AND currency=%s', (code, r['currency'])).fetchall()}
+            traders = con.execute("SELECT COUNT(*)::int AS n FROM users WHERE role='trader' AND country=%s", (code,)).fetchone()['n']
+            out.append({'country': code, 'name': r['name'], 'currency': r['currency'], 'symbol': r['currency_symbol'], 'provider': r['payment_provider'],
+                        'open': bool(r['subscriptions_open']) if r['subscriptions_open'] is not None else code == 'ng', 'start_at': iso(r['subscriptions_start_at']),
+                        'prices': prices, 'traders': traders,
+                        'recurring': payment_providers.ready(r['payment_provider']) and payment_providers.supports_subscriptions(r['payment_provider'], r['currency'])})
+    return jsonify(countries=out)
+
+
+@bp.put('/api/staff/subscriptions/<code>')
+@require_perm('plan.manage')
+def save_subscription_settings(code):
+    """Set a country's plan prices (in its own money), switch paid plans on or off, and set the date charging starts."""
+    code = (countries.valid_code(code) or '')
+    data = json_body()
+    with db() as con:
+        needed = ss.confirm(con, data, password=True)
+        if needed:
+            return needed
+        row = con.execute('SELECT * FROM country_settings WHERE country=%s', (code,)).fetchone()
+        if not code or not row or not row['launched']:
+            return jsonify(error='That country is not open yet.'), 404
+        if not ss.can_see_country(g.staff, code):
+            return jsonify(error='That country belongs to another team.'), 403
+        currency, provider = row['currency'], row['payment_provider']
+        old_open = bool(row['subscriptions_open']) if row['subscriptions_open'] is not None else code == 'ng'
+        old_start = row['subscriptions_start_at']
+        if code == 'ng':
+            prices = {x['plan']: Decimal(x['price_ngn']) for x in con.execute('SELECT plan, price_ngn FROM trader_subscription_plans').fetchall()}
+        else:
+            prices = {x['plan']: x['amount'] for x in con.execute('SELECT plan, amount FROM subscription_prices WHERE country=%s AND currency=%s', (code, currency)).fetchall()}
+        new_prices = {}
+        for plan in ('monthly', 'yearly'):
+            if data.get(plan) not in (None, ''):
+                amount = _money_input(data[plan], 'NGN' if code == 'ng' else currency)
+                if amount is None:
+                    return jsonify(error=f'The {plan} price must be above zero, at most 100,000,000, with {"no decimals" if currency in countries.ZERO_DECIMAL or code == "ng" else "up to 2 decimals"}.'), 400
+                new_prices[plan] = amount
+        prices.update(new_prices)
+        is_open = bool(data['open']) if 'open' in data else old_open
+        start_at = old_start
+        if 'start_at' in data:
+            raw = str(data.get('start_at') or '').strip()
+            if raw:
+                try:
+                    start_at = datetime.fromisoformat(raw).replace(tzinfo=timezone.utc) if 'T' not in raw else datetime.fromisoformat(raw.replace('Z', '+00:00'))
+                except ValueError:
+                    return jsonify(error='Use a date like 2027-03-01.'), 400
+                if start_at > datetime.now(timezone.utc) + timedelta(days=366):
+                    return jsonify(error='The start date can be at most a year away.'), 400
+            else:
+                start_at = None
+        if is_open and (code != 'ng'):
+            if not payment_providers.ready(provider) or not payment_providers.supports_subscriptions(provider, currency):
+                return jsonify(error=f'{provider or "No provider"} cannot run subscriptions in {currency} here. Choose a ready provider that supports it first.'), 409
+            if not all(p in prices for p in ('monthly', 'yearly')):
+                return jsonify(error='Set both the monthly and the yearly price before opening paid plans.'), 400
+        # Prove the provider accepts this currency before anything is saved (Paystack makes one plan per currency).
+        codes = {}
+        if is_open and code != 'ng':
+            existing = {x['plan']: x for x in con.execute('SELECT plan, provider, provider_plan_code FROM subscription_prices WHERE country=%s', (code,)).fetchall()}
+            for plan in ('monthly', 'yearly'):
+                prev = existing.get(plan)
+                reuse = prev['provider_plan_code'] if prev and prev['provider'] == provider else None
+                try:
+                    codes[plan] = payment_service.paystack_sync_subscription_plan(plan, None, reuse, currency=currency, amount_minor=countries.to_minor(prices[plan], currency))
+                except Exception:    # noqa: BLE001
+                    import flask
+                    flask.current_app.logger.exception('Subscription plan sync failed')
+                    return jsonify(error=f'The payment provider would not create the plan in {currency}. Check that {currency} is enabled on that account. Nothing was changed.'), 502
+        if code == 'ng':
+            for plan, amount in new_prices.items():
+                con.execute('UPDATE trader_subscription_plans SET price_ngn=%s, updated_at=NOW() WHERE plan=%s', (int(amount), plan))
+        else:
+            for plan, amount in new_prices.items():
+                con.execute("""INSERT INTO subscription_prices(plan, country, currency, amount, provider) VALUES(%s,%s,%s,%s,%s)
+                               ON CONFLICT (plan, country) DO UPDATE SET currency=EXCLUDED.currency, amount=EXCLUDED.amount, updated_at=NOW(),
+                               provider_plan_code=CASE WHEN subscription_prices.currency<>EXCLUDED.currency THEN NULL ELSE subscription_prices.provider_plan_code END""",
+                            (plan, code, currency, amount, provider))
+            for plan, plan_code in codes.items():
+                con.execute('UPDATE subscription_prices SET provider_plan_code=%s, provider=%s WHERE plan=%s AND country=%s', (plan_code, provider, plan, code))
+        con.execute('UPDATE country_settings SET subscriptions_open=%s, subscriptions_start_at=%s WHERE country=%s', (is_open, start_at, code))
+        ss.log(con, g.staff, 'subscriptions.updated', 'settings', target_type='country', target_label=row['name'], country=code,
+               before={'open': old_open, 'start_at': iso(old_start)}, after={'open': is_open, 'start_at': iso(start_at), 'prices': {k: str(v) for k, v in prices.items()}})
+        # Traders hear about paid plans before they start, never on the day.
+        if is_open and (not old_open or start_at != old_start) and (code != 'ng' or start_at):
+            when = start_at.strftime('%B %d, %Y') if start_at and start_at > datetime.now(timezone.utc) else 'now'
+            cost = ' and '.join(f"{row['currency_symbol']}{prices[p]:,.2f} {p}" for p in ('monthly', 'yearly') if p in prices)
+            for t in con.execute("SELECT id FROM users WHERE role='trader' AND country=%s", (code,)).fetchall():
+                escrow_service.notify(con, t['id'], 'Paid plans for Pro features',
+                                      f'Pro features are paid from {when}: {cost}. Until then everything stays free. You can choose a plan in your dashboard.', 'trader-dashboard')
+    return jsonify(message='Saved.')
+
+
+@bp.get('/api/staff/payments-health')
+@require_perm('payout.manage')
+def payments_health():
+    """Is money arriving? Last signals per provider, a 7-day tally, and orders that need a look."""
+    with db() as con:
+        last = con.execute("SELECT provider, source, MAX(at) AS at FROM payment_events GROUP BY 1,2").fetchall()
+        tally = con.execute("""SELECT result, COUNT(*)::int AS n FROM payment_events WHERE at > NOW() - INTERVAL '7 days' GROUP BY 1 ORDER BY 2 DESC""").fetchall()
+        recent = con.execute("SELECT at, provider, source, event, reference, order_id, result FROM payment_events ORDER BY id DESC LIMIT 40").fetchall()
+        # A reference exists, the hold is still running, but nothing confirmed after 20 minutes: the buyer may have paid and we never heard.
+        silent = con.execute("""SELECT id, total, currency, buyer_currency, payment_reference, created_at FROM orders
+                                WHERE status='Awaiting payment' AND payment_reference IS NOT NULL AND created_at < NOW() - INTERVAL '20 minutes'
+                                ORDER BY id DESC LIMIT 25""").fetchall()
+        refunds = con.execute("SELECT id, total, currency, payment_reference, paid_at FROM orders WHERE status='Refund needed' ORDER BY id DESC LIMIT 25").fetchall()
+        mismatches = con.execute("SELECT COUNT(*)::int AS n FROM payment_events WHERE result='Amount mismatch' AND at > NOW() - INTERVAL '30 days'").fetchone()['n']
+    return jsonify(providers=payment_providers.status(), last=[dict(r, at=iso(r['at'])) for r in last], tally=tally,
+                   recent=[dict(r, at=iso(r['at'])) for r in recent],
+                   silent=[dict(r, created_at=iso(r['created_at']), total=float(r['total'])) for r in silent],
+                   refunds=[dict(r, paid_at=iso(r['paid_at']), total=float(r['total'])) for r in refunds], mismatches=mismatches)
 
 
 @bp.get('/api/staff/payments')
