@@ -132,7 +132,7 @@ async function loadTraderFinance() {
 
 async function loadTraderManagement() {
   if (!currentUser || currentUser.role !== "trader") { openAuth("trader"); return; }
-  setMoreView("summary");
+  setMoreView(moreHomeView());
   await Promise.all([loadTraderSummary(), loadNotifications(document.getElementById("management-notifications-panel"), 3), loadChatSettings(), loadSearchVisibility()]);
 }
 
@@ -1227,13 +1227,15 @@ document.addEventListener("click", event => {
 });
 
 
-/* More tab (desktop): Summary shows here; Statistics, Search visibility and Buyer chat open as their own screen, and the back arrow returns to the rows. */
+/* More tab: every panel (Summary, Statistics, Search visibility, Buyer chat) is opened from a button row and takes over the screen;
+   the back arrow returns to the rows. On desktop the Summary also shows under the rows; on tablet and phone the rows are the home screen. */
+function moreHomeView() { return window.matchMedia("(min-width: 900px)").matches ? "summary" : "home"; }
 function setMoreView(name) {
   const page = document.getElementById("page-trader-management");
   if (!page) return;
   page.dataset.moreView = name;
   page.querySelectorAll(".more-pane").forEach(p => { p.hidden = p.dataset.pane !== name; });
-  if (name !== "summary") window.scrollTo({ top: 0 });
+  if (name !== moreHomeView()) window.scrollTo({ top: 0 });
 }
 document.addEventListener("click", event => {
   const button = event.target.closest?.("[data-more-pane]");
@@ -1242,7 +1244,9 @@ document.addEventListener("click", event => {
 document.addEventListener("click", event => {
   const back = event.target.closest?.("#page-trader-management .management-back-button");
   const page = document.getElementById("page-trader-management");
-  if (!back || !page || (page.dataset.moreView || "summary") === "summary" || !window.matchMedia("(min-width: 900px)").matches) return;
+  if (!back || !page) return;
+  const home = moreHomeView();
+  if ((page.dataset.moreView || home) === home) return;
   event.preventDefault(); event.stopImmediatePropagation();
-  setMoreView("summary");
+  setMoreView(home);
 }, true);

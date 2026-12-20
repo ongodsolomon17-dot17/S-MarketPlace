@@ -92,7 +92,13 @@ document.addEventListener("click", async event => {
     document.getElementById("auth-title").textContent = "How would you like to continue?";
     return;
   }
-  if (closest("[data-logout]")) { await logout(); return; }
+  if (closest("[data-logout]")) {
+    const sure = typeof confirmDanger === "function"
+      ? await confirmDanger({ title: "Log out?", message: "Are you sure you want to log out of your account?", confirmLabel: "Continue", cancelLabel: "Back", tone: "warn" })
+      : true;
+    if (sure) await logout();
+    return;
+  }
 
   /* ---- trader tools: products ---- */
   if (closest("[data-open-create-panel]")) { openTraderCreatePanel(); return; }
