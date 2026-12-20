@@ -567,7 +567,7 @@ body.trader-layout .trader-card-copy h4 { display: block; }
 /* ===== Settings hub (js/settings-hub.js): layout only, same colours and tokens as the rest of the trader screens ===== */
 body.trader-layout #settings-content.sh-on > :not(.sh-hub):not(.sh-open) { display: none !important; }
 body.trader-layout #settings-content.sh-on.sh-in-screen > .sh-hub .sh-home { display: none; }
-body.trader-layout #settings-content.sh-on > .sh-open { display: grid; max-width: 680px; margin: 0 auto; }
+body.trader-layout #settings-content.sh-on > .sh-open { display: grid; width: 100%; max-width: 680px; margin: 0 auto; }
 body.trader-layout #settings-content.sh-on > .sh-open > .fold-head { display: none; }
 body.trader-layout #settings-content.sh-on > .sh-open > :not(.fold-head) { display: revert; }
 body.trader-layout #settings-content.sh-on > form.sh-open { display: grid; }

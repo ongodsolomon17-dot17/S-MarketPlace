@@ -67,7 +67,7 @@
 
   let openEl = null, signature = "", building = false;
 
-  const isTrader = () => typeof currentUser !== "undefined" && currentUser && currentUser.role === "trader";
+  const isTrader = () => typeof currentUser !== "undefined" && !!currentUser;   // traders and buyers both use the hub
   const esc = value => (typeof escapeHTML === "function" ? escapeHTML(value) : String(value));
 
   function sections() {
@@ -104,12 +104,16 @@
   function buildHub() {
     const secs = sections();
     const placed = new Set(), user = currentUser;
+    const buyer = user.role !== "trader";
+    const BUYER = { shop: ["Profile", "How you appear to traders and where we reach you."], delivery: ["Delivery & Location", "Your saved delivery addresses."] };
+    const label = group => (buyer && BUYER[group.key] ? BUYER[group.key][0] : group.title);
+    const note = key => (buyer && BUYER[key] ? BUYER[key][1] : DESC[key]);
     let n = 0;
     const idFor = el => { if (!el.dataset.shId) el.dataset.shId = "s" + (++n) + "-" + (el.id || "x"); return el.dataset.shId; };
     secs.forEach(el => { delete el.dataset.shId; });
     n = 0;
     const cards = [], rowsList = [];
-    const rowOf = (key, title, ic, pills) => `<section class="more-row sh-rowgroup" aria-label="${esc(title)}"><div class="more-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${ICONS[ic]}</svg></div><div class="more-row-copy"><h2>${esc(title)}</h2><p>${esc(DESC[key])}</p></div><div class="more-row-pills">${pills.join("")}</div></section>`;
+    const rowOf = (key, title, ic, pills) => `<section class="more-row sh-rowgroup" aria-label="${esc(title)}"><div class="more-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${ICONS[ic]}</svg></div><div class="more-row-copy"><h2>${esc(title)}</h2><p>${esc(note(key))}</p></div><div class="more-row-pills">${pills.join("")}</div></section>`;
     const pillOf = (el, id, group) => { const t = headingOf(el), v = statusOf(el), tag = recommended(el); const after = group === "account"; return `<button type="button" class="more-pill" data-sh-open="${id}"${group === "delivery" ? ' style="font-weight:700"' : ""}>${after ? "" : pillIcon(el)}<span>${esc(t)}</span>${v ? `<small class="sh-pill-val">${esc(v)}</small>` : ""}${tag ? `<em class="sh-pill-tag">${esc(tag)}</em>` : ""}${after ? pillIcon(el) : ""}${CHEV}</button>`; };
     GROUPS.forEach(group => {
       const rows = [], pills = [];
@@ -122,11 +126,11 @@
         if (group.key === "account") {
           const initials = ((user.first_name || "")[0] || "") + ((user.last_name || "")[0] || "");
           const avatar = user.profile_picture ? `<img class="sh-avatar" src="${esc(user.profile_picture)}" alt="">` : `<span class="sh-avatar sh-initials" aria-hidden="true">${esc(initials.toUpperCase())}</span>`;
-          rows.push(`<button class="sh-row sh-row-big" type="button" data-sh-open="${id}">${avatar}<span class="sh-row-text">${esc(headingOf(el))}<small>Trader account · ${esc(user.email || "")} · Account @ ${esc(user.id)}</small></span><span class="sh-chev" aria-hidden="true"></span></button>`);
+          rows.push(`<button class="sh-row sh-row-big" type="button" data-sh-open="${id}">${avatar}<span class="sh-row-text">${esc(headingOf(el))}<small>${user.role === "trader" ? "Trader" : "Buyer"} account · ${esc(user.email || "")} · Account @ ${esc(user.id)}</small></span><span class="sh-chev" aria-hidden="true"></span></button>`);
         } else rows.push(rowHTML(el, id));
       });
-      if (pills.length) rowsList.push(rowOf(group.key, group.title, group.icon, pills));
-      if (rows.length) cards.push(`<section class="sh-card" aria-label="${esc(group.title)}"><h2 class="sh-card-head">${icon(group.icon)}<span>${esc(group.title)}</span></h2>${rows.join("")}</section>`);
+      if (pills.length) rowsList.push(rowOf(group.key, label(group), group.icon, pills));
+      if (rows.length) cards.push(`<section class="sh-card" aria-label="${esc(label(group))}"><h2 class="sh-card-head">${icon(group.icon)}<span>${esc(label(group))}</span></h2>${rows.join("")}</section>`);
     });
     const rest = secs.filter(el => !placed.has(el) && !el.classList.contains("profile-summary") && headingOf(el));
     if (rest.length) rowsList.push(rowOf("more", "More settings", "more", rest.map(el => pillOf(el, idFor(el), "more"))));
