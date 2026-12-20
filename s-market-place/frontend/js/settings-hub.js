@@ -36,6 +36,35 @@
     { key: "business", title: "Business Presence", icon: "brief", items: ["#links-settings", "#schat-section"] }
   ];
 
+  const DESC = {
+    account: "Your standing and account status.", display: "Choose how the app looks on this device.",
+    shop: "How you and your shop appear, and where you get paid.", security: "Keep your account and payouts safe.",
+    notify: "Choose which updates reach you.", delivery: "Delivery prices, pickup point and saved addresses.",
+    business: "Where shoppers can find you elsewhere.", more: "Other settings for your account."
+  };
+  const PILL = {
+    "#standing-settings": '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+    ".theme-preferences": ICONS.display,
+    "#profile-edit-form": '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+    "#banner-section": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/>',
+    "#payout-form": '<rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 11h20"/>',
+    "#cb-card": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+    "#pin-section": '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+    "#mfa-settings": '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4"/>',
+    "#password-form": '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',
+    "#security-section": ICONS.security,
+    "#devices-settings": '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+    "#notify-settings": ICONS.bell,
+    "#delivery-mode-settings": '<path d="M2 6h11v10H2zM13 9h5l3 3v4h-8"/>',
+    "#sponsor-settings": '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h4.5a1.5 1.5 0 010 3H9"/>',
+    "#pickup-settings": '<path d="M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+    "#address-settings": '<path d="M3 11l9-8 9 8M5 10v10h14V10"/>',
+    "#links-settings": '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
+    "#schat-section": '<path d="M4 5h16v11H9l-5 4z"/>'
+  };
+  const pillIcon = el => { const k = Object.keys(PILL).find(sel => el.matches(sel)); return `<svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${k ? PILL[k] : ICONS.more}</svg>`; };
+  const CHEV = '<svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>';
+
   let openEl = null, signature = "", building = false;
 
   const isTrader = () => typeof currentUser !== "undefined" && currentUser && currentUser.role === "trader";
@@ -79,23 +108,28 @@
     const idFor = el => { if (!el.dataset.shId) el.dataset.shId = "s" + (++n) + "-" + (el.id || "x"); return el.dataset.shId; };
     secs.forEach(el => { delete el.dataset.shId; });
     n = 0;
-    const cards = [];
+    const cards = [], rowsList = [];
+    const rowOf = (key, title, ic, pills) => `<section class="more-row sh-rowgroup" aria-label="${esc(title)}"><div class="more-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${ICONS[ic]}</svg></div><div class="more-row-copy"><h2>${esc(title)}</h2><p>${esc(DESC[key])}</p></div><div class="more-row-pills">${pills.join("")}</div></section>`;
+    const pillOf = (el, id, group) => { const t = headingOf(el), v = statusOf(el), tag = recommended(el); const after = group === "account"; return `<button type="button" class="more-pill" data-sh-open="${id}"${group === "delivery" ? ' style="font-weight:700"' : ""}>${after ? "" : pillIcon(el)}<span>${esc(t)}</span>${v ? `<small class="sh-pill-val">${esc(v)}</small>` : ""}${tag ? `<em class="sh-pill-tag">${esc(tag)}</em>` : ""}${after ? pillIcon(el) : ""}${CHEV}</button>`; };
     GROUPS.forEach(group => {
-      const rows = [];
+      const rows = [], pills = [];
       group.items.forEach(sel => {
         const el = secs.find(s => s.matches(sel));
         if (!el || placed.has(el)) return;
         placed.add(el);
         const id = idFor(el);
+        if (headingOf(el)) pills.push(pillOf(el, id, group.key));
         if (group.key === "account") {
           const initials = ((user.first_name || "")[0] || "") + ((user.last_name || "")[0] || "");
           const avatar = user.profile_picture ? `<img class="sh-avatar" src="${esc(user.profile_picture)}" alt="">` : `<span class="sh-avatar sh-initials" aria-hidden="true">${esc(initials.toUpperCase())}</span>`;
           rows.push(`<button class="sh-row sh-row-big" type="button" data-sh-open="${id}">${avatar}<span class="sh-row-text">${esc(headingOf(el))}<small>Trader account · ${esc(user.email || "")} · Account @ ${esc(user.id)}</small></span><span class="sh-chev" aria-hidden="true"></span></button>`);
         } else rows.push(rowHTML(el, id));
       });
+      if (pills.length) rowsList.push(rowOf(group.key, group.title, group.icon, pills));
       if (rows.length) cards.push(`<section class="sh-card" aria-label="${esc(group.title)}"><h2 class="sh-card-head">${icon(group.icon)}<span>${esc(group.title)}</span></h2>${rows.join("")}</section>`);
     });
     const rest = secs.filter(el => !placed.has(el) && !el.classList.contains("profile-summary") && headingOf(el));
+    if (rest.length) rowsList.push(rowOf("more", "More settings", "more", rest.map(el => pillOf(el, idFor(el), "more"))));
     if (rest.length) cards.push(`<section class="sh-card" aria-label="More settings"><h2 class="sh-card-head">${icon("more")}<span>More settings</span></h2>${rest.map(el => rowHTML(el, idFor(el))).join("")}</section>`);
 
     const hub = document.createElement("div");
@@ -104,8 +138,10 @@
       <div class="sh-bar" hidden><button class="sh-back" type="button" data-sh-back aria-label="Back to settings">${icon("back")}</button><h2 class="sh-bar-title"></h2></div>
       <div class="sh-home">
         <div class="sh-grid">${cards.join("")}</div>
+        <div class="sh-rowlist">${rowsList.join("")}
+          <section class="more-row sh-rowgroup sh-rowlogout" aria-label="Log out"><div class="more-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${ICONS.out}</svg></div><div class="more-row-copy"><h2>Log out</h2><p>Sign out of your account on this device.</p></div><div class="more-row-pills"><button type="button" class="more-pill" data-logout><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${ICONS.out}</svg><span>Log out</span>${CHEV}</button></div></section>
+        </div>
         <div class="sh-foot">
-          <button class="sh-row sh-plain" type="button" data-page-link="trader-dashboard">${icon("tool")}<span class="sh-row-text">Back to account centre</span><span class="sh-chev" aria-hidden="true"></span></button>
           ${user.is_admin ? `<button class="sh-row sh-plain" type="button" data-page-link="admin"><span class="sh-row-text">🛠 Admin</span><span class="sh-chev" aria-hidden="true"></span></button>` : ""}
           <button class="sh-row sh-logout" type="button" data-logout>${icon("out")}<span class="sh-row-text">Log out</span></button>
         </div>
@@ -165,5 +201,16 @@
   root.addEventListener("change", event => { if (event.target.matches("[data-theme-choice]")) setTimeout(() => { signature = ""; refresh(); }, 0); });
   /* a fresh Settings visit always starts on the cards */
   document.addEventListener("click", event => { if (event.target.closest("[data-page-link='settings'], [data-page='settings']")) openEl = null; }, true);
+  /* the round back arrow at the top left (same as the More tab): inside a settings screen it returns to the cards, otherwise it leaves Settings */
+  const topBack = document.querySelector("[data-settings-back]");
+  if (topBack) {
+    const aim = () => { const trader = typeof currentUser !== "undefined" && currentUser && currentUser.role === "trader"; topBack.dataset.pageLink = trader ? "trader-dashboard" : "account"; };
+    topBack.addEventListener("click", event => {
+      aim();
+      if (root.classList.contains("sh-in-screen")) { event.preventDefault(); event.stopImmediatePropagation(); showHome(); }
+    }, true);
+    new MutationObserver(aim).observe(root, { childList: true });
+    aim();
+  }
   refresh();
 })();

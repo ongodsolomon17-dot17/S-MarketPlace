@@ -2,7 +2,9 @@
 - **Settings (traders)** is now grouped cards with one row per setting: Account, Display, Profile & Shop, Security, Notifications, Delivery & Location, Business Presence (two balanced columns on desktop and tablet, one column on phones). A row opens that section on its own screen with a Back arrow. Row names come from each section's own heading, so nothing is renamed; every form, id and handler is unchanged, and any section not mapped lands in "More settings". New file `js/settings-hub.js` (the old fold toggles stay in place but are not shown in this layout). No colours changed.
 - **Log out** (anywhere in the app) now asks first: "Are you sure you want to log out of your account?" with Back and Continue.
 - **More tab on tablet and phone:** Summary, Statistics, Search visibility and Buyer chat are no longer dumped on the page. The Overview / Shop / Account rows are the home screen and each panel opens from its button, with the back arrow returning to the rows (same as desktop).
-- Service worker v35.
+- Settings has the round back arrow at the top left (like the More tab): inside a settings screen it returns to the cards, on the cards it leaves Settings. The extra "Back to account centre" row was removed.
+- **Desktop Settings (900px and wider)** now uses the same row structure as the More tab: icon tile, title and note, and button pills that open each section. Tablet and phone keep the cards. Log out is a smaller centred row at the bottom (still asks to confirm).
+- Service worker v37.
 
 # v9.20 — Delivery controlled per country, cross-border hubs, cargo and self-delivery
 - **Per-country delivery switches** (Admin > Delivery, country picker): *Dynamic delivery* and *Stech Mart delivery* for each country, with its own saved rates in local money. Stech Mart delivery needs the super admin's **permission** for that country (give/withdraw) and dynamic delivery on first. PIN required, audit-logged, traders in the country notified. Nigeria's old state is migrated automatically. Reverses the v9.19 rule that hid dynamic delivery outside Nigeria: every country can use it.

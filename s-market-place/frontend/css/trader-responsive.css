@@ -603,3 +603,23 @@ body.trader-layout #settings-content .sh-row:focus-visible, body.trader-layout #
   body.trader-layout #settings-content .sh-grid { display: block; column-count: 2; column-gap: 16px; }
   body.trader-layout #settings-content .sh-grid > .sh-card { margin: 0 0 14px; display: inline-block; width: 100%; }
 }
+
+/* Settings: round back arrow at the top left, title beside it (same as the More tab) */
+body.trader-layout #page-settings.is-active { display: grid; grid-template-columns: 38px minmax(0, 1fr); column-gap: 10px; align-content: start; }
+body.trader-layout #page-settings.is-active > * { grid-column: 1 / -1; min-width: 0; }
+body.trader-layout #page-settings.is-active > .page-back-button { grid-column: 1; grid-row: 1; }
+body.trader-layout #page-settings.is-active > .page-intro { grid-column: 2; grid-row: 1; }
+
+/* Settings on desktop: the same rows as the More tab (icon tile, title and note, button pills). Tablet and phone keep the cards. */
+body.trader-layout #settings-content .sh-rowlist { display: none; }
+@media (min-width: 900px) {
+  body.trader-layout #settings-content .sh-grid, body.trader-layout #settings-content .sh-foot { display: none; }
+  body.trader-layout #page-settings, body.trader-layout #settings-content.account-card { max-width: none; margin-left: 0; margin-right: 0; }
+  body.trader-layout #settings-content .sh-rowlist { display: flex; flex-direction: column; gap: 14px; }
+  body.trader-layout #settings-content .sh-rowgroup .more-pill small { color: var(--tl-muted); font-size: 12px; font-weight: 500; }
+  body.trader-layout #settings-content .sh-rowgroup .more-pill em { padding: 2px 8px; border-radius: 99px; font-size: 11px; font-style: normal; font-weight: 700; color: var(--tl-blue-bright); background: var(--tl-soft); }
+  body.trader-layout #settings-content .sh-rowlogout { width: min(509px, 100%); margin: 6px auto 0; border-color: rgba(217, 45, 74, .35); }
+  body.trader-layout #settings-content .sh-rowlogout .more-row-icon { color: var(--tl-red); background: rgba(217, 45, 74, .1); }
+  body.trader-layout #settings-content .sh-rowlogout .more-pill, body.trader-layout #settings-content .sh-rowlogout .pill-ico { color: var(--tl-red); }
+  body.trader-layout #settings-content .sh-rowlogout .more-row-copy { flex-basis: 200px; }
+}
