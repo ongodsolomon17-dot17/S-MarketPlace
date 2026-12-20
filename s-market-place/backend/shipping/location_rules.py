@@ -25,7 +25,7 @@ def clean_location(data, require_coords):
             return None, 'Please pick the location on the map, use GPS or choose a suggestion so we know exactly where it is.'
         clean.update(latitude=None, longitude=None, geo_source='none', place_id='')
         return clean, None
-    if isinstance(lat, bool) or isinstance(lng, bool) or not valid_coordinates(lat, lng):
+    if isinstance(lat, bool) or isinstance(lng, bool) or not valid_coordinates(lat, lng, clean['country']):
         return None, 'That location is outside the area we deliver to or is not valid.'
     clean['latitude'], clean['longitude'] = round(float(lat), 6), round(float(lng), 6)
     source = str(data.get('geo_source') or 'pin')

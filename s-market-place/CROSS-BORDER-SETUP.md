@@ -46,3 +46,6 @@ Paid subscriptions run only in Nigeria (traders elsewhere get Pro features free 
 
 ## Delivery inside a country (price cards)
 In **Delivery prices**, each non-Nigerian country has a "Delivery inside your country" card. Fill the prices in local money, set the days and heaviest parcel, tick "Use this card…" and save. Until it is on, traders' own flat fees apply. Free-delivery products stay free. A started kilo counts as a full kilo: 1.5 kg is charged as 2 kg.
+
+## Hubs, cargo and self-delivery (v9.20)
+Traders can add a hub address in the destination country, tick products already at the hub, or choose to deliver themselves. Cargo orders hold escrow until the slowest cargo days + 14. See DELIVERY-SETUP.md (sections C and D).

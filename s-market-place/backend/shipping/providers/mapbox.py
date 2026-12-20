@@ -1,5 +1,6 @@
 """Mapbox provider (Geocoding v6; map tiles for the picker)."""
 import config
+from shipping import maps_common as _mc
 from shipping.maps_common import MapsError, blank_location, decode_point, encode_point, http_json, valid_coordinates
 
 NAME = 'mapbox'
@@ -11,7 +12,7 @@ def server_key():
 
 
 def _params(**extra):
-    return {'access_token': config.MAPBOX_SERVER_TOKEN, 'country': config.DELIVERY_COUNTRY, **extra}
+    return {'access_token': config.MAPBOX_SERVER_TOKEN, 'country': _mc.country(), **extra}
 
 
 def _from_feature(f, lat=None, lng=None):
@@ -26,7 +27,7 @@ def _from_feature(f, lat=None, lng=None):
         'area': ((ctx.get('neighborhood') or {}).get('name') or (ctx.get('locality') or {}).get('name') or '')[:120],
         'city': ((ctx.get('place') or {}).get('name') or (ctx.get('district') or {}).get('name') or '')[:80],
         'state': (ctx.get('region') or {}).get('name', '')[:80],
-        'country': ((ctx.get('country') or {}).get('country_code') or config.DELIVERY_COUNTRY).lower()[:2],
+        'country': ((ctx.get('country') or {}).get('country_code') or _mc.country()).lower()[:2],
         'landmark': p.get('name', '')[:160] if p.get('feature_type') == 'poi' else '',
         'latitude': float(lat), 'longitude': float(lng), 'place_id': '', 'formatted': p.get('full_address') or p.get('place_formatted', '')[:300],
     }

@@ -7,8 +7,8 @@ class RatesError(Exception):
     pass
 
 
-def load_active_rates(con):
-    row = con.execute('SELECT * FROM delivery_rate_config WHERE is_active LIMIT 1').fetchone()
+def load_active_rates(con, country='ng'):
+    row = con.execute('SELECT * FROM delivery_rate_config WHERE is_active AND country=%s LIMIT 1', (country or 'ng',)).fetchone()
     if not row:
         raise RatesError('Delivery prices have not been set up yet. Please try again later.')
     return dict(row)

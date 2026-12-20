@@ -126,10 +126,14 @@ async function refreshCheckoutQuote(note) {
     checkoutQuote = quote;
     if (quote.cross_border) {
       const money = n => formatPrice(n, quote.currency);
-      box.innerHTML = `<h3>International delivery</h3><p class="muted">Ships from ${escapeHTML(quote.ships_from)} · arrives in about ${quote.eta_min}–${quote.eta_max} days.</p>
+      const when = quote.eta_min ? ` · cargo arrives in about ${quote.eta_min}–${quote.eta_max} days` : "";
+      const parts = (quote.parts || []).map(x => `<p class="quote-total"><span>${escapeHTML(x.label)}</span><strong>${x.amount > 0 ? money(x.amount) : "Free"}</strong></p>`).join("");
+      box.innerHTML = `<h3>International delivery</h3><p class="muted">Ships from ${escapeHTML(quote.ships_from)}${when}.</p>
         <p class="quote-total"><span>Items</span><strong>${money(quote.items_total)}</strong></p>
-        <p class="quote-total"><span>Delivery</span><strong>${quote.delivery_total > 0 ? money(quote.delivery_total) : "Free"}</strong></p>
-        <p class="muted">You pay in ${escapeHTML(quote.currency)}. The price includes the exchange rate.</p>`;
+        ${parts || `<p class="quote-total"><span>Delivery</span><strong>${quote.delivery_total > 0 ? money(quote.delivery_total) : "Free"}</strong></p>`}
+        <p class="quote-total"><span>Delivery total</span><strong>${quote.delivery_total > 0 ? money(quote.delivery_total) : "Free"}</strong></p>
+        <p class="muted">You pay in ${escapeHTML(quote.currency)}. The price includes the exchange rate.</p>
+        ${quote.customs_note ? '<p class="muted">Customs: import duties or taxes may apply when the parcel enters your country. They are your responsibility and are not included in this price.</p>' : ""}`;
       document.getElementById("checkout-total").textContent = `${money(quote.charge_total)} (includes ${money(quote.delivery_total)} delivery)`;
       submit.disabled = false;
       feedback.textContent = "";

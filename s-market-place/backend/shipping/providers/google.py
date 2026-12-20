@@ -1,5 +1,6 @@
 """Google Maps provider (Places API New + Geocoding API)."""
 import config
+from shipping import maps_common as _mc
 from shipping.maps_common import MapsError, http_json
 
 NAME = 'google'
@@ -19,7 +20,7 @@ def _headers(mask):
 
 def autocomplete(text, token=''):
     """Suggestions while someone types an address (Places API New)."""
-    body = {'input': text, 'includedRegionCodes': [config.DELIVERY_COUNTRY]}
+    body = {'input': text, 'includedRegionCodes': [_mc.country()]}
     if token:
         body['sessionToken'] = token
     data = _call('POST', 'https://places.googleapis.com/v1/places:autocomplete', json=body,
@@ -46,7 +47,7 @@ def _clean_geocode(result):
         'area': (_component(comps, 'sublocality', 'sublocality_level_1', 'neighborhood') or _component(comps, 'administrative_area_level_3'))[:120],
         'city': (_component(comps, 'locality', 'administrative_area_level_2') or _component(comps, 'administrative_area_level_1'))[:80],
         'state': _component(comps, 'administrative_area_level_1')[:80],
-        'country': (next((c['short_name'] for c in comps if 'country' in c.get('types', [])), config.DELIVERY_COUNTRY) or config.DELIVERY_COUNTRY).lower()[:2],
+        'country': (next((c['short_name'] for c in comps if 'country' in c.get('types', [])), _mc.country()) or _mc.country()).lower()[:2],
         'landmark': (_component(comps, 'point_of_interest', 'establishment', 'premise'))[:160],
         'latitude': float(loc['lat']), 'longitude': float(loc['lng']),
         'place_id': result.get('place_id', '')[:300], 'formatted': result.get('formatted_address', '')[:300],
@@ -65,11 +66,11 @@ def place_details(place_id):
 def reverse_geocode(lat, lng):
     """Address and nearby landmark for a pin."""
     data = _call('GET', 'https://maps.googleapis.com/maps/api/geocode/json',
-                    params={'latlng': f'{float(lat):.6f},{float(lng):.6f}', 'region': config.DELIVERY_COUNTRY, 'key': config.GOOGLE_MAPS_SERVER_KEY})
+                    params={'latlng': f'{float(lat):.6f},{float(lng):.6f}', 'region': _mc.country(), 'key': config.GOOGLE_MAPS_SERVER_KEY})
     if data.get('status') not in ('OK', 'ZERO_RESULTS'):
         raise MapsError('The address for this pin could not be found.')
     if not data.get('results'):
-        return {'address': '', 'area': '', 'city': '', 'state': '', 'country': config.DELIVERY_COUNTRY, 'landmark': '',
+        return {'address': '', 'area': '', 'city': '', 'state': '', 'country': _mc.country(), 'landmark': '',
                 'latitude': float(lat), 'longitude': float(lng), 'place_id': '', 'formatted': ''}
     cleaned = _clean_geocode(data['results'][0])
     cleaned['latitude'], cleaned['longitude'] = float(lat), float(lng)       # keep exactly where the pin is
@@ -79,7 +80,7 @@ def reverse_geocode(lat, lng):
 def geocode_text(text):
     """Coordinates for an address typed by hand (best effort; may return None)."""
     data = _call('GET', 'https://maps.googleapis.com/maps/api/geocode/json',
-                    params={'address': text, 'region': config.DELIVERY_COUNTRY, 'components': f'country:{config.DELIVERY_COUNTRY.upper()}', 'key': config.GOOGLE_MAPS_SERVER_KEY})
+                    params={'address': text, 'region': _mc.country(), 'components': f'country:{_mc.country().upper()}', 'key': config.GOOGLE_MAPS_SERVER_KEY})
     if data.get('status') != 'OK' or not data.get('results'):
         return None
     return _clean_geocode(data['results'][0])

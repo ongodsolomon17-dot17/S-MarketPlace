@@ -6,13 +6,31 @@ from flask import Blueprint, g, jsonify, request
 import config
 from auth import require_login, require_role
 from database import db
-from shipping import maps_service
+import countries
+from shipping import maps_common, maps_service
 from shipping.audit import audit
 from shipping.location_rules import clean_location
 from helpers import TOO_MANY_MESSAGE, json_body, too_many_requests
 
 bp = Blueprint('locations', __name__)
 log = logging.getLogger('shipping.locations')
+
+
+@bp.before_request
+def _limit_maps_to_country():
+    """Searches and pins are limited to ONE country per request: the one the page asks for (?country=gh), else the server default."""
+    code = str(request.args.get('country') or '').strip().lower()
+    g._maps_token = maps_common.set_country(code if code and code in countries.CATALOGUE else None)
+
+
+@bp.teardown_request
+def _release_maps_country(_error):
+    token = g.pop('_maps_token', None)
+    if token is not None:
+        try:
+            maps_common.reset_country(token)
+        except ValueError:
+            pass
 
 
 def _maps(fn, *args):
@@ -127,4 +145,6 @@ def save_pickup():
              clean['latitude'], clean['longitude'], clean['place_id'], clean['geo_source']))
         audit(con, g.user['id'], 'pickup_address_saved', f"trader:{g.user['id']}",
               {'from': dict(before) if before else None, 'to': {'address': clean['address'], 'latitude': clean['latitude'], 'longitude': clean['longitude']}})
+        from routes.shipping_admin import maybe_default_dynamic          # Stech Mart delivery is the default where it is on
+        maybe_default_dynamic(con, g.user['id'])
     return jsonify(message='Collection address saved.')

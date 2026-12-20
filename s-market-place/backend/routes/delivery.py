@@ -149,7 +149,7 @@ def report_problem(item_id):
         if problem:
             return problem
         if config.DISPUTE_WINDOW_DAYS > 0 and con.execute(
-                "SELECT 1 FROM order_items WHERE id=%s AND delivered_at IS NOT NULL AND delivered_at < NOW() - make_interval(days => %s)",
+                "SELECT 1 FROM order_items WHERE id=%s AND delivered_at IS NOT NULL AND delivered_at < NOW() - make_interval(days => %s) AND (hold_until IS NULL OR hold_until < NOW())",
                 (item_id, config.DISPUTE_WINDOW_DAYS)).fetchone():
             return jsonify(error=f'The {config.DISPUTE_WINDOW_DAYS}-day window to report a problem has passed. Please contact support through chat.'), 409
         con.execute('INSERT INTO disputes(order_item_id, buyer_id, reason_type, details, photo1, photo2) VALUES(%s,%s,%s,%s,%s,%s)',

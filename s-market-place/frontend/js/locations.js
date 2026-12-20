@@ -49,6 +49,7 @@ function loadLeaflet() {
   return leafletPromise;
 }
 
+const COUNTRY_CENTRES = { ng: [6.5244, 3.3792], gh: [5.6037, -0.187], ke: [-1.2921, 36.8219], za: [-26.2041, 28.0473], bj: [6.3703, 2.3912], tg: [6.1725, 1.2314], ci: [5.36, -4.0083], sn: [14.7167, -17.4677], cm: [3.848, 11.5021], ug: [0.3476, 32.5825], tz: [-6.7924, 39.2083], rw: [-1.9441, 30.0619], et: [9.03, 38.74], zm: [-15.3875, 28.3228], zw: [-17.8252, 31.0335], bw: [-24.6282, 25.9231], eg: [30.0444, 31.2357], ma: [33.5731, -7.5898], gb: [51.5072, -0.1276], ie: [53.3498, -6.2603], fr: [48.8566, 2.3522], de: [52.52, 13.405], us: [38.9072, -77.0369], ca: [45.4215, -75.6972], in: [28.6139, 77.209], ae: [25.2048, 55.2708] };
 const LOCATION_FIELDS = ["address", "area", "city", "state", "landmark"];
 
 /**
@@ -88,7 +89,8 @@ async function pickLocation(options = {}) {
     <p class="ui-error" role="alert"></p>
     <div class="ui-actions"><button type="button" class="outline-button" data-ui-cancel>Cancel</button><button type="button" class="primary-button" data-ui-ok>${escapeHTML(options.button || "Save location")}</button></div>`;
 
-  const state = { latitude: initial.latitude ?? null, longitude: initial.longitude ?? null, place_id: initial.place_id || "", geo_source: initial.geo_source && initial.geo_source !== "none" ? initial.geo_source : "pin", country: initial.country || cfg.country || "ng" };
+  const scopeCountry = options.country || (typeof currentUser !== "undefined" && currentUser && currentUser.country) || cfg.country || "ng";   // searches and pins stay inside this country
+  const state = { latitude: initial.latitude ?? null, longitude: initial.longitude ?? null, place_id: initial.place_id || "", geo_source: initial.geo_source && initial.geo_source !== "none" ? initial.geo_source : "pin", country: initial.country || scopeCountry };
   const el = id => document.getElementById("loc-" + id);
   const setStatus = text => { const s = el("status"), f = el("full-status"); if (s) s.textContent = text; if (f) f.textContent = text; };
 
@@ -111,13 +113,13 @@ async function pickLocation(options = {}) {
   };
   const reverse = async (lat, lng, source) => {
     setStatus("Finding the address…");
-    try { applyLocation((await apiRequest(`/api/locations/reverse?lat=${lat}&lng=${lng}&source=${source}`)).location, { moveMap: false }); }
+    try { applyLocation((await apiRequest(`/api/locations/reverse?lat=${lat}&lng=${lng}&source=${source}&country=${scopeCountry}`)).location, { moveMap: false }); }
     catch (error) { state.latitude = lat; state.longitude = lng; state.geo_source = source; setStatus(`${error.message} The pin is saved. Please type the address.`); }
   };
 
   // map with a draggable pin
   const mapFailed = () => { const box = el("map"); if (box) box.outerHTML = '<p class="muted">The map could not load. You can still use search, GPS or type the address.</p>'; };
-  const startPoint = () => state.latitude != null ? { lat: state.latitude, lng: state.longitude } : { lat: 6.5244, lng: 3.3792 };
+  const startPoint = () => state.latitude != null ? { lat: state.latitude, lng: state.longitude } : ((c) => ({ lat: c[0], lng: c[1] }))(COUNTRY_CENTRES[scopeCountry] || COUNTRY_CENTRES.ng);
   const onPin = (lat, lng) => reverse(lat, lng, "pin");
   if (hasMap && cfg.provider === "google") {
     loadGoogleMaps(cfg.google_browser_key).then(() => {
@@ -155,7 +157,7 @@ async function pickLocation(options = {}) {
     if (q.length < 3) { list.hidden = true; return; }
     timer = setTimeout(async () => {
       try {
-        const { suggestions } = await apiRequest(`/api/locations/search?q=${encodeURIComponent(q)}&token=${token}`);
+        const { suggestions } = await apiRequest(`/api/locations/search?q=${encodeURIComponent(q)}&token=${token}&country=${scopeCountry}`);
         list.innerHTML = suggestions.map(s => `<li><button type="button" data-loc-pick="${escapeHTML(s.place_id)}">${escapeHTML(s.text)}</button></li>`).join("") || '<li class="muted">No matches. Move the pin or type the address.</li>';
         list.hidden = false;
       } catch (error) { setStatus(error.message); list.hidden = true; }
@@ -166,7 +168,7 @@ async function pickLocation(options = {}) {
     if (!b) return;
     list.hidden = true;
     setStatus("Getting the location…");
-    try { applyLocation((await apiRequest(`/api/locations/place?place_id=${encodeURIComponent(b.dataset.locPick)}`)).location); token = Math.random().toString(36).slice(2); }
+    try { applyLocation((await apiRequest(`/api/locations/place?place_id=${encodeURIComponent(b.dataset.locPick)}&country=${scopeCountry}`)).location); token = Math.random().toString(36).slice(2); }
     catch (error) { setStatus(error.message); }
   });
 

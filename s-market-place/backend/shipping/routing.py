@@ -22,7 +22,7 @@ def haversine_m(a, b):
 def route_distance(con, origin, dest):
     """Returns (meters, method) where method is 'road' or 'straight_line_estimate'. Raises MapsError if neither is allowed."""
     for point in (origin, dest):
-        if not valid_coordinates(*point):
+        if not valid_coordinates(*point, '*'):
             raise MapsError('A delivery location is not valid.', 400)
     module = maps_service.provider()
     key = (round(origin[0], 4), round(origin[1], 4), round(dest[0], 4), round(dest[1], 4), module.NAME if module else 'none')

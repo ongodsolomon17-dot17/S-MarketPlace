@@ -22,10 +22,10 @@
           ${r.decision_reason && !["approved", "pending"].includes(r.status) ? `<p class="muted">${esc(r.decision_reason)}</p>` : ""}</div>
         <div class="cb-actions">
           ${r.status === "info_needed" ? `<button class="outline-button" type="button" data-cb-answer="${r.id}">Answer</button>` : ""}
-          ${r.status === "approved" ? `<button class="outline-button" type="button" data-cb-act="pause" data-id="${r.id}">Pause</button>` : ""}
+          ${r.status === "approved" ? `<button class="outline-button" type="button" data-cb-setup="${r.id}">Delivery &amp; hub</button><button class="outline-button" type="button" data-cb-act="pause" data-id="${r.id}">Pause</button>` : ""}
           ${r.status === "paused" && r.by_admin === false ? `<button class="outline-button" type="button" data-cb-act="resume" data-id="${r.id}">Resume</button>` : ""}
           ${["pending", "info_needed"].includes(r.status) ? `<button class="outline-button" type="button" data-cb-act="cancel" data-id="${r.id}">Cancel request</button>` : ""}
-        </div></div>`).join("");
+        </div><div class="cb-setup" id="cb-setup-${r.id}" hidden></div></div>`).join("");
     host.innerHTML = `<p class="muted">Your shop is in <strong>${esc(d.origin_name)}</strong>. With approval from the admins of another country, shoppers there can see and buy your products. They pay in their own money, parcels are collected from your pickup address, and delivery is priced by that country's admins.</p>
       ${rows || '<p class="muted">You are not selling in any other country yet.</p>'}
       ${d.has_pickup ? "" : '<p class="form-error">Add your pickup address first (Settings → Pickup address). It is where parcels are collected.</p>'}
@@ -49,6 +49,8 @@
       } catch (e) { fb.textContent = e.message; }
     };
     host.onclick = async e => {
+      const setup = e.target.closest("[data-cb-setup]");
+      if (setup) { const pane = host.querySelector(`#cb-setup-${setup.dataset.cbSetup}`); pane.hidden = !pane.hidden; if (!pane.hidden) drawSetup(pane, setup.dataset.cbSetup); return; }
       const act = e.target.closest("[data-cb-act]"), ans = e.target.closest("[data-cb-answer]");
       try {
         if (act) { await post(`/api/trader/cross-border/${act.dataset.id}/${act.dataset.cbAct}`); drawTraderCard(host); }
@@ -58,6 +60,42 @@
           await post(`/api/trader/cross-border/${ans.dataset.cbAnswer}/answer`, { message: text }); drawTraderCard(host);
         }
       } catch (err) { fail(err); }
+    };
+  }
+
+  /* delivery choice + hub for one approved country */
+  async function drawSetup(pane, rid) {
+    let d;
+    try { d = await apiRequest(`/api/trader/cross-border/${rid}/hub`); } catch (e) { pane.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+    const h = d.hub;
+    pane.innerHTML = `<h4>How parcels reach buyers there</h4>
+      <label class="cb-opt"><input type="radio" name="cb-del-${rid}" value="platform" ${d.self_delivery ? "" : "checked"}> <span><strong>Stech Mart delivery</strong> (default). We price it and collect the delivery fee. Goods go by cargo, or locally from your hub.</span></label>
+      <label class="cb-opt"><input type="radio" name="cb-del-${rid}" value="self" ${d.self_delivery ? "checked" : ""}> <span><strong>I deliver myself.</strong> Buyers pay your own delivery fee and you keep it. You arrange the parcel.</span></label>
+      <h4>Your hub in that country <small class="muted">(optional)</small></h4>
+      <p class="muted">Where your goods first arrive there. It can simply be your pickup point. Tick the products that are already stored at the hub and buyers get a local delivery price, with no cargo wait.${d.hub_priced_by_engine ? "" : " Local pricing is not switched on there yet, so cargo is used for now."}</p>
+      ${h ? `<p><strong>${esc(h.address)}</strong>, ${esc(h.city || "")} ${esc(h.state || "")}<br><small class="muted">${esc(h.contact_name)} · ${esc(h.contact_phone)}</small></p>` : '<p class="muted">No hub set. All orders go by cargo.</p>'}
+      <button class="outline-button" type="button" data-hub-edit>${h ? "Change hub" : "Add hub address"}</button>
+      ${h ? `<button class="outline-button" type="button" data-hub-del>Remove hub</button>
+        <p class="muted">Products already at the hub:</p>
+        <div class="cb-stock">${d.products.map(p => `<label><input type="checkbox" data-hub-pid="${p.id}" ${p.at_hub ? "checked" : ""}> ${esc(p.name)}</label>`).join("") || '<p class="muted">You have no products yet.</p>'}</div>
+        <button class="primary-button" type="button" data-hub-stock>Save products at hub</button>` : ""}`;
+    pane.onclick = async e => {
+      try {
+        if (e.target.matches(`input[name="cb-del-${rid}"]`)) {
+          showToast((await post(`/api/trader/cross-border/${rid}/delivery`, { self_delivery: e.target.value === "self" }, "PUT")).message);
+        } else if (e.target.closest("[data-hub-edit]")) {
+          const picked = await pickLocation({ title: "Hub address", country: d.dest, initial: h || {}, withContact: true, withNotes: true,
+            contactLabels: { name: "Contact person at the hub", phone: "Contact phone" }, button: "Save hub" });
+          if (!picked) return;
+          showToast((await post(`/api/trader/cross-border/${rid}/hub`, { contact_name: picked.name, contact_phone: picked.phone, address: picked.address, area: picked.area, city: picked.city, state: picked.state, latitude: picked.latitude, longitude: picked.longitude, place_id: picked.place_id, geo_source: picked.geo_source, notes: picked.pickup_notes || "" }, "PUT")).message);
+          drawSetup(pane, rid);
+        } else if (e.target.closest("[data-hub-del]")) {
+          showToast((await post(`/api/trader/cross-border/${rid}/hub`, {}, "DELETE")).message); drawSetup(pane, rid);
+        } else if (e.target.closest("[data-hub-stock]")) {
+          const ids = [...pane.querySelectorAll("[data-hub-pid]:checked")].map(i => Number(i.dataset.hubPid));
+          showToast((await post(`/api/trader/cross-border/${rid}/hub-stock`, { product_ids: ids }, "PUT")).message);
+        }
+      } catch (err) { fail(err); drawSetup(pane, rid); }
     };
   }
 

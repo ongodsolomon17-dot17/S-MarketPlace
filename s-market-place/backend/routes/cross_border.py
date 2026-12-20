@@ -14,10 +14,12 @@ import countries as cc
 import escrow_service
 import moderation
 import payment_providers
+import platform_settings as ps
 import staff_service as ss
 from auth import current_user, require_login, require_perm, require_role
 from database import db
 from helpers import iso, json_body, too_many_requests, TOO_MANY_MESSAGE
+from shipping.location_rules import clean_location
 
 bp = Blueprint('cross_border', __name__)
 REPLY_HOURS = 72
@@ -44,7 +46,7 @@ def readiness(con, origin, dest):
 
 def _view(r, names):
     return {'id': r['id'], 'dest': r['dest_country'], 'dest_name': names.get(r['dest_country'], r['dest_country'].upper()), 'status': r['status'], 'label': LABEL[r['status']],
-            'plan': r['plan'], 'link': r['link'], 'info_request': r['info_request'], 'decision_reason': r['decision_reason'], 'created_at': iso(r['created_at']),
+            'plan': r['plan'], 'self_delivery': r['self_delivery'], 'link': r['link'], 'info_request': r['info_request'], 'decision_reason': r['decision_reason'], 'created_at': iso(r['created_at']),
             'decided_at': iso(r['decided_at']), 'due_at': iso(r['due_at']), 'by_admin': r['decided_by'] is not None}
 
 
@@ -110,6 +112,98 @@ def request_corridor():
         for admin_id in _dest_admins(con, dest):
             escrow_service.notify(con, admin_id, 'Cross-border request', f'{shop} asks to sell in your country. Reply within {REPLY_HOURS} hours.', 'admin')
     return jsonify(message='Request sent. The admins of that country reply within 72 hours.', id=row['id'])
+
+
+def _approved(con, rid):
+    row = con.execute("SELECT * FROM cross_border_requests WHERE id=%s AND trader_id=%s AND status='approved' FOR UPDATE", (rid, g.user['id'])).fetchone()
+    return row
+
+
+@bp.get('/api/trader/cross-border/<int:rid>/hub')
+@require_role('trader')
+def get_hub(rid):
+    with db() as con:
+        row = con.execute("SELECT * FROM cross_border_requests WHERE id=%s AND trader_id=%s", (rid, g.user['id'])).fetchone()
+        if not row:
+            return jsonify(error='Request not found.'), 404
+        hub = con.execute('SELECT contact_name, contact_phone, address, area, city, state, notes, latitude, longitude FROM trader_hubs WHERE trader_id=%s AND country=%s', (g.user['id'], row['dest_country'])).fetchone()
+        flags = ps.delivery_flags(con, row['dest_country'])
+        at_hub = {r['product_id'] for r in con.execute('SELECT product_id FROM product_hub_stock WHERE country=%s', (row['dest_country'],)).fetchall()}
+        products = [{'id': p['id'], 'name': p['name'], 'at_hub': p['id'] in at_hub} for p in con.execute('SELECT id, name FROM products WHERE trader_id=%s AND is_active ORDER BY name LIMIT 500', (g.user['id'],)).fetchall()]
+    return jsonify(dest=row['dest_country'], approved=row['status'] == 'approved', self_delivery=row['self_delivery'], hub=dict(hub) if hub else None, products=products,
+                   hub_priced_by_engine=flags['dynamic'])
+
+
+@bp.put('/api/trader/cross-border/<int:rid>/hub')
+@require_role('trader')
+def save_hub(rid):
+    """Where this trader's goods first arrive in the buyer's country. Goods flagged 'at my hub' are delivered locally from here."""
+    data = json_body()
+    with db() as con:
+        row = _approved(con, rid)
+        if not row:
+            return jsonify(error='This country is not open to you yet.'), 409
+        dest = row['dest_country']
+        clean, error = clean_location({**data, 'country': dest}, require_coords=True)
+        name, phone, notes = str(data.get('contact_name', '')).strip(), str(data.get('contact_phone', '')).strip(), str(data.get('notes', '')).strip()
+        if error or not (2 <= len(name) <= 120) or not (6 <= len(phone) <= 30) or len(notes) > 300:
+            return jsonify(error=error or 'Add a contact name and phone for the hub (notes up to 300 characters).'), 400
+        con.execute("""INSERT INTO trader_hubs(trader_id, country, contact_name, contact_phone, address, area, city, state, notes, latitude, longitude, updated_at)
+                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW()) ON CONFLICT (trader_id, country) DO UPDATE SET contact_name=EXCLUDED.contact_name,
+                       contact_phone=EXCLUDED.contact_phone, address=EXCLUDED.address, area=EXCLUDED.area, city=EXCLUDED.city, state=EXCLUDED.state, notes=EXCLUDED.notes,
+                       latitude=EXCLUDED.latitude, longitude=EXCLUDED.longitude, updated_at=NOW()""",
+                    (g.user['id'], dest, name, phone, clean['address'], clean['area'], clean['city'], clean['state'], notes, clean['latitude'], clean['longitude']))
+    return jsonify(message='Hub saved.')
+
+
+@bp.delete('/api/trader/cross-border/<int:rid>/hub')
+@require_role('trader')
+def delete_hub(rid):
+    with db() as con:
+        row = con.execute('SELECT dest_country FROM cross_border_requests WHERE id=%s AND trader_id=%s', (rid, g.user['id'])).fetchone()
+        if not row:
+            return jsonify(error='Request not found.'), 404
+        con.execute('DELETE FROM trader_hubs WHERE trader_id=%s AND country=%s', (g.user['id'], row['dest_country']))
+        con.execute('DELETE FROM product_hub_stock WHERE country=%s AND product_id IN (SELECT id FROM products WHERE trader_id=%s)', (row['dest_country'], g.user['id']))
+    return jsonify(message='Hub removed. Everything goes by cargo again.')
+
+
+@bp.put('/api/trader/cross-border/<int:rid>/hub-stock')
+@require_role('trader')
+def save_hub_stock(rid):
+    """Tick the products that are already at the hub (the rest are sent by cargo when ordered). Needs a hub address."""
+    ids = json_body().get('product_ids')
+    if not isinstance(ids, list) or len(ids) > 500 or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+        return jsonify(error='Send a list of product ids.'), 400
+    with db() as con:
+        row = _approved(con, rid)
+        if not row:
+            return jsonify(error='This country is not open to you yet.'), 409
+        dest = row['dest_country']
+        if not con.execute('SELECT 1 FROM trader_hubs WHERE trader_id=%s AND country=%s', (g.user['id'], dest)).fetchone():
+            return jsonify(error='Set the hub address first.'), 409
+        mine = {r['id'] for r in con.execute('SELECT id FROM products WHERE trader_id=%s', (g.user['id'],)).fetchall()}
+        if not set(ids) <= mine:
+            return jsonify(error='One of those products is not yours.'), 403
+        con.execute('DELETE FROM product_hub_stock WHERE country=%s AND product_id = ANY(%s)', (dest, list(mine)))
+        for pid in set(ids):
+            con.execute('INSERT INTO product_hub_stock(product_id, country) VALUES(%s,%s)', (pid, dest))
+    return jsonify(message=f'{len(set(ids))} product(s) marked as at your hub.')
+
+
+@bp.put('/api/trader/cross-border/<int:rid>/delivery')
+@require_role('trader')
+def set_corridor_delivery(rid):
+    """Stech Mart delivery is the default. A trader may deliver cross-border orders themselves instead: they then charge their own flat fee and keep it."""
+    value = json_body().get('self_delivery')
+    if not isinstance(value, bool):
+        return jsonify(error='Choose Stech Mart delivery or delivering yourself.'), 400
+    with db() as con:
+        row = _approved(con, rid)
+        if not row:
+            return jsonify(error='This country is not open to you yet.'), 409
+        con.execute('UPDATE cross_border_requests SET self_delivery=%s WHERE id=%s', (value, rid))
+    return jsonify(message='You deliver these orders and keep your delivery fee.' if value else 'Stech Mart delivery is used for this country.')
 
 
 def _dest_admins(con, dest):
@@ -390,7 +484,7 @@ def save_domestic_rate(code):
     return jsonify(message='Delivery prices saved.' if enabled else 'Saved. The card is switched off, so traders\' own fees apply.')
 
 
-def domestic_fees(con, country, shop_fee, product_lines, offer_lines, deal_lines, product_rows):
+def domestic_fees(con, country, shop_fee, product_lines, offer_lines, deal_lines, product_rows, skip=()):
     """Replace each shop's flat fee with the country's price card. Returns (new shop_fee, eta or None). Raises ValueError(message) for an over-limit parcel."""
     if not country or country == 'ng':
         return shop_fee, None
@@ -412,7 +506,7 @@ def domestic_fees(con, country, shop_fee, product_lines, offer_lines, deal_lines
     names = {r['id']: (r['store_name'] or r['username']) for r in con.execute('SELECT id, store_name, username FROM users WHERE id = ANY(%s)', (list(per_shop),)).fetchall()}
     currency = cc.country_row(con, country)['currency']
     for tid, s in per_shop.items():
-        if Decimal(str(shop_fee.get(tid, 0))) <= 0:
+        if tid in skip or Decimal(str(shop_fee.get(tid, 0))) <= 0:
             continue                              # the trader offers free delivery: the card never overrides that
         if s['kg'] > card['max_kg']:
             raise ValueError(f"The parcel from {names.get(tid, 'a shop')} is heavier than the {card['max_kg']} kg delivery limit. Please split it into separate orders.")

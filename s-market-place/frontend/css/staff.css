@@ -70,3 +70,13 @@ button.st-link,.st-linkbtn{background:none;border:0}
 .cb-actions{display:flex;gap:6px;flex-wrap:wrap}
 
 .st-sub{margin:12px 0 4px;font-size:.9rem}
+.cb-setup{flex:1 1 100%;padding:10px 0 4px}
+.cb-setup h4{margin:12px 0 6px}
+.cb-setup .cb-opt{display:flex!important;flex-direction:row!important;gap:10px;align-items:flex-start;margin:6px 0;cursor:pointer;font-weight:400}
+.cb-setup .cb-opt input{margin:4px 0 0!important;flex:0 0 auto;width:auto!important;min-height:0!important;padding:0!important}
+.cb-setup .cb-opt span{flex:1}
+.cb-setup p{margin:6px 0}
+.cb-setup .cb-stock{max-height:220px;overflow:auto;margin:6px 0}
+.cb-setup .cb-stock label{display:flex;gap:8px;align-items:center;margin:4px 0}
+.cb-setup .cb-stock input{width:auto}
+.cb-setup button{margin:6px 8px 6px 0}

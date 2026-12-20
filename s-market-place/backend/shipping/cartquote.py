@@ -64,13 +64,13 @@ def groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, 
 
 def fingerprint(cart_key, dropoff):
     """Same cart + same drop-off point -> same fingerprint. `cart_key` is built from the merged product/offer/deal quantities."""
-    point = [round(float(dropoff['latitude']), 5), round(float(dropoff['longitude']), 5)] if valid_coordinates(dropoff.get('latitude'), dropoff.get('longitude')) else None
+    point = [round(float(dropoff['latitude']), 5), round(float(dropoff['longitude']), 5)] if valid_coordinates(dropoff.get('latitude'), dropoff.get('longitude'), '*') else None
     return hashlib.sha256(json.dumps([cart_key, point], sort_keys=True).encode()).hexdigest()
 
 
 def create_quote(con, buyer_id, fp, quote):
-    row = con.execute('SELECT quote_ttl_minutes FROM delivery_rate_config WHERE is_active LIMIT 1').fetchone()
-    minutes = row['quote_ttl_minutes'] if row else DEFAULT_TTL_MINUTES
+    row = con.execute('SELECT MIN(quote_ttl_minutes) AS quote_ttl_minutes FROM delivery_rate_config WHERE is_active').fetchone()
+    minutes = (row and row['quote_ttl_minutes']) or DEFAULT_TTL_MINUTES
     quote_id = 'Q' + secrets.token_urlsafe(24)
     expires = datetime.now(timezone.utc) + timedelta(minutes=minutes)
     con.execute('INSERT INTO delivery_quotes(id, buyer_id, fingerprint, payload, delivery_total_kobo, expires_at) VALUES(%s,%s,%s,%s::jsonb,%s,%s)',

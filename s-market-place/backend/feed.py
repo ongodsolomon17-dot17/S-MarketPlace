@@ -233,7 +233,7 @@ def feed_page(con, user_id, visitor_id, seed, offset, limit):
         return [], False
     rows = con.execute(
         """SELECT p.*, u.country AS shop_country, u.store_name, u.username AS trader_username, u.is_verified AS trader_verified,
-                  (u.delivery_mode = 'dynamic' AND u.country = 'ng' AND COALESCE((SELECT s.value FROM platform_settings s WHERE s.key = 'platform_delivery'), 'off') = 'on') AS dynamic_delivery, 
+                  (u.delivery_mode = 'dynamic' AND COALESCE((SELECT cs.dynamic_delivery_on FROM country_settings cs WHERE cs.country = u.country), FALSE)) AS dynamic_delivery, 
                   (SELECT COUNT(*) FROM product_likes l WHERE l.product_id = p.id)::int AS like_count
            FROM products p JOIN users u ON u.id = p.trader_id
            WHERE p.id = ANY(%s) AND p.is_active AND p.stock > 0 AND """ + countries.visible_sql(countries.viewer_country(_viewer())), (page_ids,)).fetchall()

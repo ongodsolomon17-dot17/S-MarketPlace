@@ -28,19 +28,19 @@ def _pickup(con, trader_id):
 
 def quote_groups(con, groups, dropoff):
     shipments, reserved = [], {}
-    platform_on = platform_settings.platform_delivery_on(con)
+    flags = {}
     for trader_id in sorted(groups):
         group = groups[trader_id]
         seller = con.execute('SELECT delivery_mode, country FROM users WHERE id=%s', (trader_id,)).fetchone()
-        # The distance engine prices in naira, so it only ever runs for Nigerian shops. Everyone else uses a price card or their flat fee.
-        mode = seller['delivery_mode'] if (seller['country'] or 'ng') == 'ng' else 'flat'
+        country = seller['country'] or 'ng'
+        flag = flags.setdefault(country, platform_settings.delivery_flags(con, country))     # each country has its own switches and its own rates
         base = {'trader_id': trader_id, 'items': group['items'], 'items_value_kobo': group['items_value_kobo']}
-        if platform_on and mode == 'dynamic' and group['lines']:      # deal-only baskets have no weight and keep today's behaviour (no fee)
-            if not valid_coordinates(dropoff.get('latitude'), dropoff.get('longitude')):
+        if seller['delivery_mode'] == 'dynamic' and flag['dynamic'] and group['lines']:      # deal-only baskets have no weight and keep today's behaviour (no fee)
+            if not valid_coordinates(dropoff.get('latitude'), dropoff.get('longitude'), '*'):
                 raise DeliveryUnavailable('Choose your exact delivery location (search, GPS or the map pin) so we can price delivery.', 422)
             pickup = _pickup(con, trader_id)
             q = pricing.quote_shipment(con, trader_id, group['lines'], (pickup['latitude'], pickup['longitude']),
-                                       (float(dropoff['latitude']), float(dropoff['longitude'])))
+                                       (float(dropoff['latitude']), float(dropoff['longitude'])), country)
             # Items the seller marked "free delivery" ship in the same parcel but the buyer is never charged for them:
             # the buyer's fee is what the PAID items alone would cost, and the seller covers the extra the free items add.
             paid_lines = [l for l in group['lines'] if getattr(l, 'paid_delivery', True)]
@@ -50,9 +50,17 @@ def quote_groups(con, groups, dropoff):
                 fee_for_buyer = 0
                 if paid_lines:
                     pq = pricing.quote_shipment(con, trader_id, paid_lines, (pickup['latitude'], pickup['longitude']),
-                                                (float(dropoff['latitude']), float(dropoff['longitude'])))
+                                                (float(dropoff['latitude']), float(dropoff['longitude'])), country)
                     fee_for_buyer = min(pq['fee_kobo'], q['fee_kobo'])
                 free_extra = q['fee_kobo'] - fee_for_buyer
+            if not flag['platform']:
+                # Dynamic price, but the trader delivers: the buyer pays the engine's price and it is the trader's own delivery income, exactly like a flat fee.
+                shipments.append({**base, 'pricing_mode': 'flat', 'engine': 'dynamic-self', 'pickup': pickup, 'dropoff': dropoff, 'packages': q['packages'],
+                                  'actual_g': q['actual_g'], 'volumetric_g': q['volumetric_g'], 'chargeable_g': q['chargeable_g'], 'distance_m': q['distance_m'],
+                                  'distance_method': q['distance_method'], 'rates_id': q['rates_id'], 'full_fee_kobo': fee_for_buyer, 'sponsor_trader_kobo': 0,
+                                  'sponsor_platform_kobo': 0, 'buyer_fee_kobo': fee_for_buyer, 'promo_id': None, 'promo_name': '', 'breakdown': q['breakdown'],
+                                  'free_items_kobo': 0})
+                continue
             spons = sponsorship.compute(con, trader_id, fee_for_buyer, group['items_value_kobo'], reserved)
             spons['trader_kobo'] += free_extra
             shipments.append({**base, 'pricing_mode': 'dynamic', 'engine': q['engine'], 'pickup': pickup, 'dropoff': dropoff,

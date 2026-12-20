@@ -231,6 +231,10 @@ SCHEMA = [
         per_item_minor BIGINT NOT NULL DEFAULT 0 CHECK (per_item_minor >= 0), per_kg_minor BIGINT NOT NULL DEFAULT 0 CHECK (per_kg_minor >= 0),
         free_over_minor BIGINT, eta_min_days SMALLINT NOT NULL DEFAULT 5, eta_max_days SMALLINT NOT NULL DEFAULT 10,
         max_kg NUMERIC(8,2) NOT NULL DEFAULT 30, updated_by BIGINT, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (dest_country, origin_country))""",
+    "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS dynamic_delivery_on BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS platform_delivery_allowed BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS platform_delivery_on BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS delivery_migrated BOOLEAN NOT NULL DEFAULT FALSE",
     """CREATE TABLE IF NOT EXISTS domestic_delivery_rates (
         country VARCHAR(2) PRIMARY KEY, base_fee_minor BIGINT NOT NULL CHECK (base_fee_minor >= 0),
         per_item_minor BIGINT NOT NULL DEFAULT 0 CHECK (per_item_minor >= 0), per_kg_minor BIGINT NOT NULL DEFAULT 0 CHECK (per_kg_minor >= 0),
@@ -753,7 +757,6 @@ SCHEMA = [
         max_distance_km INTEGER NOT NULL CHECK (max_distance_km > 0), max_weight_kg NUMERIC(8,2) NOT NULL CHECK (max_weight_kg > 0),
         round_up_to_kobo INTEGER NOT NULL DEFAULT 10000 CHECK (round_up_to_kobo >= 1),
         quote_ttl_minutes INTEGER NOT NULL DEFAULT 15 CHECK (quote_ttl_minutes BETWEEN 1 AND 240))""",
-    "CREATE UNIQUE INDEX IF NOT EXISTS uq_delivery_rate_active ON delivery_rate_config((TRUE)) WHERE is_active",
     """CREATE TABLE IF NOT EXISTS route_cache (
         origin_lat NUMERIC(8,4) NOT NULL, origin_lng NUMERIC(8,4) NOT NULL, dest_lat NUMERIC(8,4) NOT NULL, dest_lng NUMERIC(8,4) NOT NULL,
         provider VARCHAR(10) NOT NULL, meters INTEGER NOT NULL CHECK (meters >= 0), created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -870,6 +873,27 @@ SCHEMA = [
     "ALTER TABLE flash_deals ADD COLUMN IF NOT EXISTS category VARCHAR(40) NOT NULL DEFAULT 'General'",
     "ALTER TABLE flash_deals ADD COLUMN IF NOT EXISTS extra_images JSONB NOT NULL DEFAULT '[]'::jsonb",
     "CREATE INDEX IF NOT EXISTS idx_flash_deals_category ON flash_deals(category)",
+    "ALTER TABLE delivery_rate_config ADD COLUMN IF NOT EXISTS country VARCHAR(2) NOT NULL DEFAULT 'ng'",
+    "DROP INDEX IF EXISTS uq_delivery_rate_active",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_delivery_rate_active_country ON delivery_rate_config(country) WHERE is_active",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS delivery_mode_chosen BOOLEAN NOT NULL DEFAULT FALSE",
+    "UPDATE users SET delivery_mode_chosen=TRUE WHERE delivery_mode='dynamic' AND NOT delivery_mode_chosen",
+    # Nigeria keeps working exactly as before: its old global Stech Mart delivery switch becomes Nigeria's own switch (once).
+    """UPDATE country_settings SET platform_delivery_allowed=TRUE, delivery_migrated=TRUE,
+              dynamic_delivery_on=COALESCE((SELECT value='on' FROM platform_settings WHERE key='platform_delivery'), FALSE),
+              platform_delivery_on=COALESCE((SELECT value='on' FROM platform_settings WHERE key='platform_delivery'), FALSE)
+       WHERE country='ng' AND NOT delivery_migrated""",
+    # Cross-border delivery: a hub in the buyer's country, goods flagged as already at that hub, and the trader's per-corridor choice of who delivers.
+    """CREATE TABLE IF NOT EXISTS trader_hubs (
+        trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, country VARCHAR(2) NOT NULL,
+        contact_name VARCHAR(120) NOT NULL, contact_phone VARCHAR(30) NOT NULL, address VARCHAR(300) NOT NULL, area VARCHAR(120) NOT NULL DEFAULT '',
+        city VARCHAR(80) NOT NULL, state VARCHAR(80) NOT NULL DEFAULT '', notes VARCHAR(300) NOT NULL DEFAULT '',
+        latitude DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN -90 AND 90), longitude DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (trader_id, country))""",
+    """CREATE TABLE IF NOT EXISTS product_hub_stock (
+        product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE, country VARCHAR(2) NOT NULL, PRIMARY KEY (product_id, country))""",
+    "ALTER TABLE cross_border_requests ADD COLUMN IF NOT EXISTS self_delivery BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE order_items ADD COLUMN IF NOT EXISTS hold_until TIMESTAMPTZ",
 ]
 
 _schema_ready = False

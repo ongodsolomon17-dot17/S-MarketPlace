@@ -153,7 +153,7 @@ def auto_release(con):
     if warn:
         soon = con.execute(
             f"""SELECT oi.id, oi.trader_id, o.buyer_id, oi.product_name FROM order_items oi JOIN orders o ON o.id = oi.order_id
-                WHERE oi.escrow_status='held' AND oi.release_warned_at IS NULL
+                WHERE oi.escrow_status='held' AND oi.release_warned_at IS NULL AND (oi.hold_until IS NULL OR oi.hold_until < NOW())
                   AND oi.delivered_at < NOW() - INTERVAL '{warn} days' AND oi.delivered_at >= NOW() - INTERVAL '{days} days'
                 ORDER BY oi.id LIMIT 100 FOR UPDATE OF oi SKIP LOCKED""").fetchall()
         for line in soon:
@@ -164,7 +164,7 @@ def auto_release(con):
                    f"{line['product_name']} will be released to you automatically in {left} day(s) if there is no dispute.", 'orders')
             con.execute('UPDATE order_items SET release_warned_at = NOW() WHERE id = %s', (line['id'],))
     due = con.execute(
-        f"""SELECT id FROM order_items WHERE escrow_status='held' AND delivered_at < NOW() - INTERVAL '{days} days'
+        f"""SELECT id FROM order_items WHERE escrow_status='held' AND delivered_at < NOW() - INTERVAL '{days} days' AND (hold_until IS NULL OR hold_until < NOW())
             ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED""").fetchall()
     return sum(1 for line in due if release_item(con, line['id']))
 

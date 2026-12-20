@@ -27,10 +27,10 @@ def active_engine_name():
     return 'platform' if config.DELIVERY_PRICING_ENGINE == 'platform' else 'local'
 
 
-def quote_shipment(con, trader_id, lines, origin, destination):
+def quote_shipment(con, trader_id, lines, origin, destination, country='ng'):
     """lines: list[ShipLine]; origin/destination: (lat, lng). Raises DeliveryUnavailable on any problem."""
     try:
-        rates = load_active_rates(con)
+        rates = load_active_rates(con, country)
         pack = build_packages(lines, rates['volumetric_divisor'])
         meters, method = route_distance(con, origin, destination)
     except RatesError as error:

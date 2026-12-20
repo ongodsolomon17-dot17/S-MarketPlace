@@ -9,6 +9,7 @@ from decimal import Decimal
 import psycopg
 from flask import Blueprint, current_app, g, jsonify, request
 
+import cb_delivery_service
 import config
 import countries
 import maintenance
@@ -72,13 +73,13 @@ def _parse_cart(items):
     return product_quantities, deal_quantities, offer_quantities
 
 
-def _dropoff(shipping):
+def _dropoff(shipping, country=None):
     """The buyer's delivery point as stored on shipments: contact + address + coordinates (when given and inside the delivery country)."""
     out = {key: str(shipping.get(key, '')).strip() for key in ('name', 'phone', 'address', 'city', 'state', 'area', 'landmark')}
     out['geo_source'] = str(shipping.get('geo_source', ''))[:12]
     try:
         lat, lng = shipping.get('latitude'), shipping.get('longitude')
-        if lat not in (None, '') and lng not in (None, '') and valid_coordinates(float(lat), float(lng)):
+        if lat not in (None, '') and lng not in (None, '') and valid_coordinates(float(lat), float(lng), country or g.user.get('country')):
             out['latitude'], out['longitude'] = round(float(lat), 6), round(float(lng), 6)
         else:
             out['latitude'] = out['longitude'] = None
@@ -87,7 +88,24 @@ def _dropoff(shipping):
     return out
 
 
-def _cross_border_quote(con, product_lines, offer_lines, deal_lines, product_rows):
+def _priced_traders(con, product_lines, offer_lines):
+    """Traders in this (home-country) cart whose delivery is priced by their country's distance engine, and the subset whose delivery Stech Mart
+    performs (so it receives the fee). Everyone else keeps the flat rule or the country's price card."""
+    ids = {r['trader_id'] for r, _ in product_lines}
+    for offer, _q in offer_lines:
+        row = con.execute('SELECT trader_id FROM products WHERE id=%s', (offer['product_id'],)).fetchone()
+        ids.add(row['trader_id'])
+    priced, platform, flags = set(), set(), {}
+    for r in con.execute("SELECT id, country FROM users WHERE id = ANY(%s) AND delivery_mode='dynamic'", (list(ids),)).fetchall():
+        flag = flags.setdefault(r['country'] or 'ng', platform_settings.delivery_flags(con, r['country'] or 'ng'))
+        if flag['dynamic']:
+            priced.add(r['id'])
+            if flag['platform']:
+                platform.add(r['id'])
+    return priced, platform
+
+
+def _cross_border_quote(con, product_lines, offer_lines, deal_lines, product_rows, dropoff):
     """For a cart from another country: the whole price in the buyer's currency, delivery from the destination admins' price card. None for a home-country cart."""
     buyer = g.user.get('country') or countries.DEFAULT_COUNTRY
     trader_ids = {r['trader_id'] for r in product_rows.values()} | {r['trader_id'] for r, _ in deal_lines}
@@ -111,16 +129,17 @@ def _cross_border_quote(con, product_lines, offer_lines, deal_lines, product_row
     total = sum((r['price'] * q for r, q in product_lines), Decimal('0')) + sum((min(of['amount'], product_rows[of['product_id']]['price']) * q for of, q in offer_lines), Decimal('0')) \
         + sum((r['price'] * q for r, q in deal_lines), Decimal('0'))
     items_minor = countries.convert_minor(total, o['currency'], pay_currency, fx[0], fx[1])
-    units = sum(q for _, q in product_lines) + sum(q for _, q in offer_lines) + sum(q for _, q in deal_lines)
-    weight = sum((Decimal(str(con.execute('SELECT ship_weight_kg FROM products WHERE id=%s', (r['id'],)).fetchone()['ship_weight_kg'] or 0.5)) * q for r, q in product_lines), Decimal('0')) \
-        + Decimal('0.5') * (sum(q for _, q in offer_lines) + sum(q for _, q in deal_lines))
-    quote, why = cross_border.delivery_quote_minor(con, origin, buyer, units, weight, items_minor)
-    if why:
-        raise CheckoutError(why, 409)
+    try:
+        priced = cb_delivery_service.price_cart(con, origin, buyer, pay_currency, product_lines, offer_lines, deal_lines, product_rows, dropoff)
+    except cb_delivery_service.CargoError as error:
+        raise CheckoutError(error.message, error.status)
     d = countries.country_row(con, buyer)
-    return {'cross_border': True, 'currency': pay_currency, 'symbol': d['currency_symbol'], 'ships_from': o['name'],
-            'items_total': float(countries.minor_to_major(items_minor, pay_currency)), 'delivery_total': float(countries.minor_to_major(quote['fee_minor'], pay_currency)),
-            'charge_total': float(countries.minor_to_major(items_minor + quote['fee_minor'], pay_currency)), 'eta_min': quote['eta_min'], 'eta_max': quote['eta_max'],
+    delivery = priced['delivery_minor']
+    return {'cross_border': True, 'currency': pay_currency, 'symbol': d['currency_symbol'], 'ships_from': priced['ships_from'],
+            'items_total': float(countries.minor_to_major(items_minor, pay_currency)), 'delivery_total': float(countries.minor_to_major(delivery, pay_currency)),
+            'charge_total': float(countries.minor_to_major(items_minor + delivery, pay_currency)), 'eta_min': priced['eta_min'], 'eta_max': priced['eta_max'],
+            'parts': [{'label': x['label'], 'amount': float(countries.minor_to_major(x['minor'], pay_currency))} for x in priced['parts']],
+            'cargo': priced['cargo'], 'customs_note': bool(priced['cargo']),
             'shipments': [], 'discount_total': 0, 'full_fee_total': 0, 'quote_id': ''}
 
 
@@ -165,12 +184,13 @@ def checkout_quote():
                 if not row or row['trader_id'] == g.user['id']:
                     raise CheckoutError('A Fast Finger deal in your cart has ended or sold out.')
                 deal_lines.append((row, deal_quantities[deal_id]))
-            cb = _cross_border_quote(con, product_lines, offer_lines, deal_lines, product_rows)
+            cb = _cross_border_quote(con, product_lines, offer_lines, deal_lines, product_rows, dropoff)
             if cb:
                 return jsonify(**cb)
             shop_fee = cartquote.shop_flat_fees(product_quantities, product_rows, offer_lines)
+            priced, _platform = _priced_traders(con, product_lines, offer_lines)
             try:
-                shop_fee, eta = cross_border.domestic_fees(con, g.user.get('country') or countries.DEFAULT_COUNTRY, shop_fee, product_lines, offer_lines, deal_lines, product_rows)
+                shop_fee, eta = cross_border.domestic_fees(con, g.user.get('country') or countries.DEFAULT_COUNTRY, shop_fee, product_lines, offer_lines, deal_lines, product_rows, skip=priced)
             except ValueError as error:
                 raise CheckoutError(str(error), 409)
             groups = cartquote.groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, shop_fee)
@@ -290,6 +310,7 @@ def checkout():
                 raise CheckoutError('Online payment is not available in your country yet. Please try again later.', 503)
             origin_currency = countries.country_row(con, origin or buyer_country)['currency']
             charge_minor, cb_delivery_minor, fx_effective, fresh, quote_id, fee_to_charge, dynamic_traders = None, 0, Decimal('1'), None, '', {}, set()
+            cb_hold_pids, cb_eta_max = set(), None
 
             if cross:
                 # Cross-border: the destination country's admins set the delivery price; the platform collects it. Items are charged in the buyer's money.
@@ -298,30 +319,30 @@ def checkout():
                     raise CheckoutError('Prices for that country are not ready yet. Please try again later.', 503)
                 fx_effective = fx[0] * (1 + fx[1] / 100)
                 items_minor = countries.convert_minor(total, origin_currency, pay_currency, fx[0], fx[1])
-                units = sum(q for _, q in product_lines) + sum(q for _, q in offer_lines) + sum(q for _, q in deal_lines)
-                weight = sum(Decimal('0.5') * q for _, q in offer_lines) + sum(Decimal('0.5') * q for _, q in deal_lines)
-                for row, quantity in product_lines:
-                    w = con.execute('SELECT ship_weight_kg FROM products WHERE id=%s', (row['id'],)).fetchone()['ship_weight_kg']
-                    weight += Decimal(str(w if w is not None else 0.5)) * quantity
-                quote, why = cross_border.delivery_quote_minor(con, origin, buyer_country, units, weight, items_minor)
-                if why:
-                    raise CheckoutError(why, 409)
-                cb_delivery_minor = quote['fee_minor']
-                charge_minor = items_minor + cb_delivery_minor
-                shop_fee = {}
+                try:
+                    priced = cb_delivery_service.price_cart(con, origin, buyer_country, pay_currency, product_lines, offer_lines, deal_lines, product_rows, _dropoff(shipping, buyer_country))
+                except cb_delivery_service.CargoError as error:
+                    raise CheckoutError(error.message, error.status)
+                cb_delivery_minor = priced['platform_fee_minor']                 # Stech Mart's delivery: collected by the platform
+                charge_minor = items_minor + priced['delivery_minor']
+                cb_hold_pids, cb_eta_max = priced['cargo_pids'], priced['eta_max']
+                self_fees = priced['self_fees']                                  # a trader who delivers themselves is credited their own fee (origin money)
+                total += sum(self_fees.values(), Decimal('0'))
+                shop_fee = dict(self_fees)
+                fee_to_charge = dict(self_fees)
             else:
                 # Delivery: each shop charges its highest item fee once, however many of its items are bought.
                 # The fee is kept on that shop's first line and is never part of the marketplace commission.
                 shop_fee = cartquote.shop_flat_fees(product_quantities, product_rows, offer_lines)
+                priced, platform_traders = _priced_traders(con, product_lines, offer_lines)
                 try:
-                    shop_fee, _eta = cross_border.domestic_fees(con, buyer_country, shop_fee, product_lines, offer_lines, deal_lines, product_rows)
+                    shop_fee, _eta = cross_border.domestic_fees(con, buyer_country, shop_fee, product_lines, offer_lines, deal_lines, product_rows, skip=priced)
                 except ValueError as error:
                     raise CheckoutError(str(error), 409)
                 # Delivery priced by the engine (dynamic-mode traders) or by the flat rule (everyone else): one shipment per trader.
                 dropoff = _dropoff(shipping)
                 groups = cartquote.groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, shop_fee)
-                dynamic_traders = ({r['id'] for r in con.execute("SELECT id FROM users WHERE id = ANY(%s) AND delivery_mode='dynamic' AND COALESCE(country,'ng')='ng'", (list(groups),)).fetchall()
-                                    if groups[r['id']]['lines']} if platform_settings.platform_delivery_on(con) else set())
+                dynamic_traders = {tid for tid in priced if tid in groups and groups[tid]['lines']}
                 fp = cartquote.fingerprint([sorted(product_quantities.items()), sorted(deal_quantities.items()), sorted(offer_quantities.items())], dropoff)
                 quote_id = str(data.get('quote_id') or '')[:60]
                 if dynamic_traders and not quote_id:
@@ -332,9 +353,12 @@ def checkout():
                 if quote_id and fresh['delivery_total_kobo'] != stored['delivery_total_kobo']:
                     raise CheckoutError('The delivery price changed. Please review the new price before paying.', 409)
                 for dynamic_id in dynamic_traders:
-                    shop_fee.pop(dynamic_id, None)                  # their delivery is the platform's service: it is NOT the trader's income
+                    shop_fee.pop(dynamic_id, None)                  # a platform-delivered shop's fee is the platform's service: it is NOT the trader's income
+                for sh in fresh['shipments']:                       # ...but when the trader delivers, the engine's price becomes their own delivery fee
+                    if sh['trader_id'] in dynamic_traders and sh['trader_id'] not in platform_traders:
+                        shop_fee[sh['trader_id']] = Decimal(sh['buyer_fee_kobo']) / 100
                 fee_to_charge = dict(shop_fee)
-                total += sum(shop_fee.values(), Decimal('0.00')) + Decimal(sum(sh['buyer_fee_kobo'] for sh in fresh['shipments'] if sh['trader_id'] in dynamic_traders)) / 100
+                total += sum(shop_fee.values(), Decimal('0.00')) + Decimal(sum(sh['buyer_fee_kobo'] for sh in fresh['shipments'] if sh['trader_id'] in platform_traders)) / 100
                 charge_minor = None if pay_currency == 'NGN' else countries.to_minor(total, pay_currency)
 
             hold_minutes = config.ORDER_HOLD_MINUTES
@@ -368,6 +392,9 @@ def checkout():
                 con.execute('UPDATE flash_deals SET quantity = quantity - %s, '
                             'sold_at = CASE WHEN quantity - %s <= 0 THEN COALESCE(sold_at, NOW()) ELSE sold_at END WHERE id=%s',
                             (quantity, quantity, row['id']))
+            if cb_hold_pids and cb_eta_max is not None:       # cargo takes a while: escrow is held until the slowest delivery day + 14 days
+                con.execute('UPDATE order_items SET hold_until = NOW() + make_interval(days => %s) WHERE order_id=%s AND product_id = ANY(%s)',
+                            (int(cb_eta_max) + cb_delivery_service.CARGO_EXTRA_HOLD_DAYS, order['id'], list(cb_hold_pids)))
             if fresh:
                 shipping_shipments.save_shipments(con, order['id'], g.user['id'], fresh, quote_id or None)
             if quote_id:

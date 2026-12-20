@@ -19,37 +19,49 @@ async function loadAdminDelivery() {
   }
   const box = document.getElementById("admin-delivery-switch");
   try {
-    const { enabled } = await apiRequest("/api/admin/delivery/platform");
-    box.innerHTML = `<h2>Who delivers?</h2>
-      <p class="delivery-switch-state ${enabled ? "is-on" : "is-off"}" role="status">
-        <span class="switch-dot" aria-hidden="true"></span>
-        <strong>${enabled ? "Stech Mart delivery is ON" : "Stech Mart delivery is OFF"}</strong></p>
-      <p class="muted">${enabled
-        ? "Stech Mart collects from sellers on dynamic delivery, ships and delivers. Buyers pay a delivery price worked out from distance and weight, and it goes to Stech Mart. Sellers on flat fees still deliver themselves."
-        : "Every seller delivers their own orders and is credited the delivery fee they set. Stech Mart does not collect or ship anything."}</p>
+    const qs = deliveryCountry ? `?country=${encodeURIComponent(deliveryCountry)}` : "";
+    const { country: c, countries: choices, is_super: isSuper } = await apiRequest("/api/admin/delivery/rates" + qs);
+    deliveryCountry = c.country; deliverySym = c.symbol || "₦";
+    const picker = choices && choices.length > 1 ? `<label class="dd-country">Country <select id="dd-country">${choices.map(o => `<option value="${escapeHTML(o.code)}" ${o.code === c.country ? "selected" : ""}>${escapeHTML(o.name)}</option>`).join("")}</select></label>` : `<p class="muted">Country: <strong>${escapeHTML(c.name)}</strong> (${escapeHTML(c.currency)})</p>`;
+    const row = (title, on, text, buttons) => `<div class="dd-row"><p class="delivery-switch-state ${on ? "is-on" : "is-off"}" role="status"><span class="switch-dot" aria-hidden="true"></span><strong>${title}: ${on ? "ON" : "OFF"}</strong></p><p class="muted">${text}</p><div class="dd-actions">${buttons}</div></div>`;
+    const dynBtn = c.dynamic_on ? `<button type="button" class="outline-button" data-dd="dynamic_on" data-val="0">Switch OFF</button>` : `<button type="button" class="primary-button" data-dd="dynamic_on" data-val="1" ${c.has_rates ? "" : "disabled"}>Switch ON</button>`;
+    const platBtn = c.platform_on ? `<button type="button" class="outline-button" data-dd="platform_on" data-val="0">Switch OFF (traders deliver)</button>` : `<button type="button" class="primary-button" data-dd="platform_on" data-val="1" ${c.platform_allowed && c.dynamic_on ? "" : "disabled"}>Switch ON (Stech Mart delivers)</button>`;
+    const allowBtn = isSuper ? `<button type="button" class="outline-button" data-dd="platform_allowed" data-val="${c.platform_allowed ? 0 : 1}">${c.platform_allowed ? "Withdraw permission" : "Give permission for this country"}</button>` : "";
+    box.innerHTML = `<h2>Delivery in ${escapeHTML(c.name)}</h2>${picker}
+      ${row("Dynamic delivery", c.dynamic_on, c.dynamic_on ? `Traders here can price delivery by distance and weight using the rates below (in ${escapeHTML(c.currency)}). If Stech Mart delivery is off, the trader delivers and keeps the fee.` : (c.has_rates ? "Rates are saved. Switch this on to let traders in this country use distance-and-weight delivery." : "Save this country's delivery rates below first, then switch this on."), dynBtn)}
+      ${row("Stech Mart delivery", c.platform_on, c.platform_on ? "Stech Mart collects, ships and delivers dynamic orders here and receives the delivery fee. Traders can still choose to deliver themselves and keep their fee." : (c.platform_allowed ? (c.dynamic_on ? "Permission is given. Switch it on when your delivery team is ready." : "Permission is given. Switch dynamic delivery on first.") : "Needs the super admin's permission for this country before it can be switched on."), platBtn + allowBtn)}
       <ul class="muted switch-notes">
         <li>Orders already placed keep the delivery arrangement they were bought with.</li>
         <li>Prices shown to a buyer a moment before you switch are refused at payment, and the buyer sees the new price.</li>
-      </ul>
-      <button type="button" class="${enabled ? "outline-button" : "primary-button"}" data-platform-delivery="${enabled ? "off" : "on"}">${enabled ? "Switch OFF (sellers deliver)" : "Switch ON (Stech Mart delivers)"}</button>`;
+        <li>Traders in this country are told when either switch changes.</li></ul>`;
   } catch (error) {
     box.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;
   }
 }
 
+let deliveryCountry = "";
+let deliverySym = "₦";
+
+document.addEventListener("change", event => {
+  if (event.target.id !== "dd-country") return;
+  deliveryCountry = event.target.value;
+  loadAdminDelivery(); loadAdminRates();
+});
+
 document.addEventListener("click", async event => {
-  const button = event.target.closest?.("[data-platform-delivery]");
+  const button = event.target.closest?.("[data-dd]");
   if (!button) return;
-  const turnOn = button.dataset.platformDelivery === "on";
-  const sure = await confirmDanger({
-    title: turnOn ? "Switch Stech Mart delivery ON?" : "Switch Stech Mart delivery OFF?",
-    message: turnOn ? "Buyers of sellers on dynamic delivery will pay Stech Mart for delivery, and your team must collect and deliver those orders."
-                    : "Sellers will deliver themselves and be credited the delivery fees they set. New orders will no longer be priced by Stech Mart.",
+  const turnOn = button.dataset.val === "1", key = button.dataset.dd;
+  const names = { dynamic_on: "dynamic delivery", platform_on: "Stech Mart delivery", platform_allowed: "Stech Mart delivery permission" };
+  const sure = await confirmDanger({ title: `${turnOn ? "Switch ON" : "Switch OFF"} ${names[key]}?`,
+    message: key === "platform_on" ? (turnOn ? "Buyers pay Stech Mart for delivery and your team must collect and deliver those orders." : "Traders deliver themselves and are credited the fees. New orders are no longer priced for Stech Mart delivery.")
+      : key === "platform_allowed" ? (turnOn ? "The country admin will be able to switch Stech Mart delivery on." : "Stech Mart delivery stops in this country straight away.")
+      : (turnOn ? "Traders here can choose distance-and-weight pricing." : "Traders here go back to their own flat fees."),
     confirmLabel: turnOn ? "Switch ON" : "Switch OFF", tone: turnOn ? "primary" : "danger" });
   if (!sure) return;
   button.disabled = true;
   try {
-    const result = await apiRequest("/api/admin/delivery/platform", { method: "PUT", body: JSON.stringify({ enabled: turnOn }) });
+    const result = await apiRequest("/api/admin/delivery/platform", { method: "PUT", body: JSON.stringify({ country: deliveryCountry, [key]: turnOn }) });
     showToast(result.message);
   } catch (error) { showToast(error.message); }
   loadAdminDelivery();
@@ -59,11 +71,11 @@ document.addEventListener("click", async event => {
 const kv = (v) => (v === null || v === undefined ? "" : escapeHTML(String(v)));
 const bandRow = (kind, a = "", b = "") => `<div class="adm-band-row" data-band="${kind}">
   <input type="number" min="0" step="any" inputmode="decimal" placeholder="${kind === "dist" ? "Up to km" : "Up to kg"}" value="${kv(a)}" aria-label="${kind === "dist" ? "Up to km" : "Up to kg"}">
-  <input type="number" min="0" step="any" inputmode="decimal" placeholder="${kind === "dist" ? "₦ per km" : "Extra ₦"}" value="${kv(b)}" aria-label="${kind === "dist" ? "Naira per km" : "Extra naira"}">
+  <input type="number" min="0" step="any" inputmode="decimal" placeholder="${kind === "dist" ? `${deliverySym} per km` : `Extra ${deliverySym}`}" value="${kv(b)}" aria-label="${kind === "dist" ? "Money per km" : "Extra money"}">
   <button type="button" class="outline-button" data-band-remove aria-label="Remove row">×</button></div>`;
 const extraRow = (e = {}) => `<div class="adm-band-row" data-extra>
   <input type="text" maxlength="40" placeholder="Name (e.g. Fuel)" value="${kv(e.name)}" aria-label="Charge name">
-  <select aria-label="Charge type"><option value="fixed" ${e.type !== "percent" ? "selected" : ""}>₦ fixed</option><option value="percent" ${e.type === "percent" ? "selected" : ""}>% of fee</option></select>
+  <select aria-label="Charge type"><option value="fixed" ${e.type !== "percent" ? "selected" : ""}>${escapeHTML(deliverySym)} fixed</option><option value="percent" ${e.type === "percent" ? "selected" : ""}>% of fee</option></select>
   <input type="number" min="0" step="any" inputmode="decimal" placeholder="Amount" value="${e.type === "percent" ? kv((e.percent_bp || 0) / 100) : kv(e.amount)}" aria-label="Amount">
   <button type="button" class="outline-button" data-band-remove aria-label="Remove charge">×</button></div>`;
 
@@ -72,14 +84,16 @@ async function loadAdminRates() {
   if (!box) return;
   box.innerHTML = skeletonHTML(2);
   try {
-    const { rates: r, engine, history } = await apiRequest("/api/admin/delivery/rates");
+    const { rates: r, engine, history, country: cinfo } = await apiRequest("/api/admin/delivery/rates" + (deliveryCountry ? `?country=${encodeURIComponent(deliveryCountry)}` : ""));
+    const sym = (cinfo && cinfo.symbol) || "₦";
+    deliverySym = sym;
     const x = r || { min_fee: "", volumetric_divisor: 5000, max_distance_km: "", max_weight_kg: "", round_up_to: 100, quote_ttl_minutes: 15, distance_bands: [], weight_bands: [], extra_charges: [] };
-    box.innerHTML = `<h2>Delivery rates</h2>
+    box.innerHTML = `<h2>Delivery rates${cinfo ? ` · ${escapeHTML(cinfo.name)} (${escapeHTML(cinfo.currency)})` : ""}</h2>
       <p class="muted">Pricing engine: <strong>${escapeHTML(engine)}</strong> (set on the server). ${r ? "" : "<strong>No rates saved yet: dynamic delivery is refused until you save them.</strong>"}</p>
       <form id="rates-form" class="adm-bands" novalidate>
         <div class="adm-form">
-          <label>Minimum fee (₦)<input name="min_fee" type="number" min="0" step="any" value="${kv(x.min_fee)}" required></label>
-          <label>Round up to (₦)<input name="round_up_to" type="number" min="1" step="any" value="${kv(x.round_up_to)}"></label>
+          <label>Minimum fee (${escapeHTML(sym)})<input name="min_fee" type="number" min="0" step="any" value="${kv(x.min_fee)}" required></label>
+          <label>Round up to (${escapeHTML(sym)})<input name="round_up_to" type="number" min="1" step="any" value="${kv(x.round_up_to)}"></label>
           <label>Volumetric divisor<input name="volumetric_divisor" type="number" min="1" step="any" value="${kv(x.volumetric_divisor)}"></label>
           <label>Max distance (km)<input name="max_distance_km" type="number" min="1" step="any" value="${kv(x.max_distance_km)}" required></label>
           <label>Max weight (kg)<input name="max_weight_kg" type="number" min="1" step="any" value="${kv(x.max_weight_kg)}" required></label>
@@ -121,6 +135,7 @@ document.addEventListener("submit", async event => {
   const num = n => form.elements[n].value.trim();
   const rows = sel => [...form.querySelectorAll(`[data-band="${sel}"]`)].map(r => [...r.querySelectorAll("input")].map(i => i.value.trim()));
   const payload = {
+    country: deliveryCountry,
     min_fee: num("min_fee"), round_up_to: num("round_up_to"), volumetric_divisor: num("volumetric_divisor"),
     max_distance_km: num("max_distance_km"), max_weight_kg: num("max_weight_kg"), quote_ttl_minutes: num("quote_ttl_minutes"),
     distance_bands: rows("dist").map(([a, b]) => ({ upto_km: a, per_km: b })),

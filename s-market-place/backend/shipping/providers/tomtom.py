@@ -1,5 +1,6 @@
 """TomTom provider (Search API: typeahead, geocode, reverse geocode; map tiles for the picker)."""
 import config
+from shipping import maps_common as _mc
 from shipping.maps_common import MapsError, blank_location, decode_point, encode_point, http_json, valid_coordinates
 
 NAME = 'tomtom'
@@ -22,14 +23,14 @@ def _from_address(addr, lat, lng, landmark='', place_id=''):
         'area': (addr.get('municipalitySubdivision') or addr.get('localName') or '')[:120],
         'city': (addr.get('municipality') or addr.get('countrySecondarySubdivision') or addr.get('countrySubdivision') or '')[:80],
         'state': (addr.get('countrySubdivisionName') or addr.get('countrySubdivision') or '')[:80],
-        'country': (addr.get('countryCode') or config.DELIVERY_COUNTRY).lower()[:2],
+        'country': (addr.get('countryCode') or _mc.country()).lower()[:2],
         'landmark': landmark[:160], 'latitude': float(lat), 'longitude': float(lng), 'place_id': place_id[:300], 'formatted': freeform[:300],
     }
 
 
 def autocomplete(text, token=''):
     data = http_json('GET', f'{BASE}/search/2/search/{_quote(text)}.json',
-                     params=_params(countrySet=config.DELIVERY_COUNTRY.upper(), limit=6, typeahead='true', idxSet='Str,Addr,PAD,POI,Geo'))
+                     params=_params(countrySet=_mc.country().upper(), limit=6, typeahead='true', idxSet='Str,Addr,PAD,POI,Geo'))
     out = []
     for r in data.get('results', []):
         pos = r.get('position') or {}
@@ -69,7 +70,7 @@ def place_details(place_id):
 
 
 def geocode_text(text):
-    data = http_json('GET', f'{BASE}/search/2/geocode/{_quote(text)}.json', params=_params(countrySet=config.DELIVERY_COUNTRY.upper(), limit=1))
+    data = http_json('GET', f'{BASE}/search/2/geocode/{_quote(text)}.json', params=_params(countrySet=_mc.country().upper(), limit=1))
     results = data.get('results') or []
     if not results or 'lat' not in (results[0].get('position') or {}):
         return None

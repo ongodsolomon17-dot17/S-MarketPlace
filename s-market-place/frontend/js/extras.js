@@ -241,17 +241,20 @@ async function loadDeliveryMode() {
   if (!box) return;
   try {
     const info = await apiRequest("/api/trader/delivery-mode");
-    if (currentUser.country && currentUser.country !== "ng") {
-      box.querySelector(".fold-body").innerHTML = '<p class="muted">Delivery in your country: set a delivery fee on each product (or free delivery). If the marketplace has a delivery price card for your country, shoppers are charged that price instead, and it still goes to you. Free-delivery products stay free.</p>';
+    const dynamic = info.mode === "dynamic" && info.dynamic_available, stech = info.platform_delivery_on;
+    if (!info.dynamic_available) {
+      box.querySelector(".fold-body").innerHTML = '<p class="muted">You deliver yourself and keep the delivery fee: set a fee on each product (or free delivery). Dynamic delivery, priced by distance and weight, has not been switched on in your country yet. We will tell you when it is. If your country has a delivery price card, shoppers are charged that card price instead and it still goes to you.</p>';
       return;
     }
-    const dynamic = info.mode === "dynamic";
+    const dynName = stech ? "Stech Mart delivery" : "Dynamic delivery";
     const warn = dynamic && info.products_missing_weight ? `<p class="form-error">${info.products_missing_weight} product(s) have no shipping weight. Buyers cannot order them until you add it.</p>` : "";
-    const platformNote = info.platform_delivery_on ? "" : '<p class="muted"><strong>Stech Mart delivery is currently switched off.</strong> You deliver your own orders, and buyers pay the delivery fee you set on each product (credited to you).</p>';
-    box.querySelector(".fold-body").innerHTML = `${platformNote}<p class="muted">${dynamic
-      ? "Dynamic: the delivery fee is worked out from distance and parcel weight at checkout."
-      : "Flat: you set a delivery fee on each product (or free delivery)."}</p>${warn}
-      <button type="button" class="outline-button" data-delivery-mode="${dynamic ? "flat" : "dynamic"}">${dynamic ? "Go back to flat fees" : "Switch to dynamic delivery"}</button>
+    const text = dynamic
+      ? (stech ? "Stech Mart collects from your collection address, delivers to the buyer and receives the delivery fee. The price comes from distance and weight."
+               : "The delivery price comes from distance and weight at checkout. You deliver the order and keep the fee.")
+      : (stech ? "You deliver yourself and keep the delivery fee you set on each product (or free delivery). Stech Mart delivery is available if you would rather not deliver."
+               : "You deliver yourself and keep the delivery fee you set on each product (or free delivery). Dynamic delivery is available if you want distance-and-weight pricing.");
+    box.querySelector(".fold-body").innerHTML = `<p><strong>Now: ${dynamic ? dynName : "You deliver (your own fees)"}</strong>${stech && !dynamic && !info.chosen ? " · Stech Mart delivery is the recommended default" : ""}</p><p class="muted">${text}</p>${warn}
+      <button type="button" class="outline-button" data-delivery-mode="${dynamic ? "flat" : "dynamic"}">${dynamic ? "I will deliver myself (flat fees)" : `Switch to ${dynName.toLowerCase()}`}</button>
       ${!dynamic && !info.has_pickup_address ? '<p class="muted">Set your collection address below first.</p>' : ""}`;
   } catch (e) { box.querySelector(".fold-body").innerHTML = `<p class="muted">${escapeHTML(e.message)}</p>`; }
 }
