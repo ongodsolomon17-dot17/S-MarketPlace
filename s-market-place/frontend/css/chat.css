@@ -220,3 +220,26 @@
 }
 .cm-icon-btn img { display: block; object-fit: contain; pointer-events: none; }
 .cm-tick img { display: inline-block; vertical-align: middle; }
+
+/* v9.22 full-bleed chat: the chat page uses the whole width next to the side menu, no side gaps */
+body.trader-layout #page-chat { max-width: none !important; margin-left: 0 !important; margin-right: 0 !important; }
+body.trader-layout main:has(#page-chat.is-active) { padding: 0 0 0 var(--tl-sb, 0px) !important; }
+body.trader-layout #page-chat .chat-shell { height: calc(100dvh - var(--tl-hd, 56px)); border-width: 0 0 0 1px; border-radius: 0; }
+@media (max-width: 899px) {
+  body.trader-layout main:has(#page-chat.is-active) { padding: 0 !important; }
+  body.trader-layout #page-chat .chat-shell { border-width: 0; height: calc(100dvh - 56px - 60px); }
+  body.chat-thread-open.trader-layout #page-chat .chat-shell { height: var(--vv-h, 100dvh); }
+}
+/* swipe to reply + clearing the header cards */
+#chat-messages .cm-row, #chat-context .cm-context { touch-action: pan-y; }
+#chat-messages .cm-row::before { content: "↩"; position: absolute; left: 6px; top: 50%; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; color: var(--tl-blue-bright); background: var(--tl-soft); font-size: 16px; opacity: var(--sw, 0); transform: translateY(-50%) scale(calc(.5 + var(--sw, 0) * .5)); pointer-events: none; }
+.cm-row.is-swiping, .cm-context.is-swiping { transition: none; user-select: none; }
+.cm-row, .cm-context { transition: transform .18s ease, opacity .18s ease; }
+.cm-context { position: relative; }
+.cm-context-x { position: absolute; top: 6px; right: 8px; z-index: 2; display: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; color: var(--tl-muted); background: var(--tl-soft); font: 400 18px/24px inherit; cursor: pointer; }
+.cm-context-x:hover { color: var(--tl-ink); }
+@media (hover: hover) and (pointer: fine) {
+  .cm-context { padding-right: 40px; }
+  .cm-context-x { display: block; opacity: 0; transition: opacity .15s ease; }
+  .cm-context:hover .cm-context-x, .cm-context-x:focus-visible { opacity: 1; }
+}

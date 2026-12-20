@@ -1,3 +1,9 @@
+# v9.22 — Chat: full-width layout, swipe to reply, clearable header cards
+- **Full-bleed chat:** the chat page no longer sits in a centred 1120px box with side padding. It now fills the space from the side menu to the right edge (desktop) and edge to edge on tablet and phone.
+- **Swipe to reply:** on touch screens, drag a message to the right past the arrow and it is set as the reply (a short buzz confirms). Vertical scrolling and short drags do nothing; buttons, voice notes and videos inside a message are not hijacked.
+- **Clear the order and product cards above the messages:** swipe a card left or right on touch screens. On a PC with a mouse, a small × appears when you hover the card. It is remembered per conversation on that device (a different order or product shows its card again).
+- Service worker v39. No backend or database changes.
+
 # v9.21 — Trader Settings redesign (layout only) and a tidier More tab
 - **Settings (traders)** is now grouped cards with one row per setting: Account, Display, Profile & Shop, Security, Notifications, Delivery & Location, Business Presence (two balanced columns on desktop and tablet, one column on phones). A row opens that section on its own screen with a Back arrow. Row names come from each section's own heading, so nothing is renamed; every form, id and handler is unchanged, and any section not mapped lands in "More settings". New file `js/settings-hub.js` (the old fold toggles stay in place but are not shown in this layout). No colours changed.
 - **Log out** (anywhere in the app) now asks first: "Are you sure you want to log out of your account?" with Back and Continue.

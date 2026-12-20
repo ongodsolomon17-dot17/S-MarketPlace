@@ -233,18 +233,26 @@
     if (p.last_seen) { return "Last seen " + escapeHTML(shortTime(p.last_seen)); }
     return "";
   }
+  /* the order and product cards above the messages can be cleared (per person, per conversation, remembered on this device) */
+  function ctxKey(kind) {
+    const c = S.active; if (!c) return "";
+    const id = kind === "order" ? c.order && c.order.order_id : c.product && c.product.id;
+    return `chatCtxHide:${S.meId}:${S.activeId}:${kind}:${id}`;
+  }
+  function ctxHidden(kind) { try { return localStorage.getItem(ctxKey(kind)) === "1"; } catch (_) { return false; } }
+  const ctxX = (kind) => `<button type="button" class="cm-context-x" data-ctx-dismiss="${kind}" aria-label="Clear this card" title="Clear">×</button>`;
   function contextBarHTML() {
     const c = S.active; if (!c) return "";
     let html = "";
-    if (c.order) {
+    if (c.order && !ctxHidden("order")) {
       const o = c.order;
-      html += `<div class="cm-context cm-order"><div class="cm-context-main"><strong>📦 Order #${o.order_id} · ${escapeHTML(o.product_name)} × ${o.quantity}</strong>
+      html += `<div class="cm-context cm-order" data-ctx-kind="order">${ctxX("order")}<div class="cm-context-main"><strong>📦 Order #${o.order_id} · ${escapeHTML(o.product_name)} × ${o.quantity}</strong>
         <span>${money(o.total)} · <b>${escapeHTML(o.payment_status)}</b> · ${escapeHTML(o.escrow)} · Delivery: <b>${escapeHTML(o.delivery)}</b></span>
         ${o.reference ? `<span class="muted">Transaction ref: ${escapeHTML(o.reference)}</span>` : ""}</div></div>`;
     }
-    if (c.product) {
+    if (c.product && !ctxHidden("product")) {
       const p = c.product, img = safeMedia(p.image);
-      html += `<div class="cm-context cm-product">${img ? `<img src="${escapeHTML(img)}" alt="">` : ""}<div class="cm-context-main"><strong>${escapeHTML(p.name)}</strong><span>${money(p.price)} · ${p.available ? "In stock" : "Unavailable"} · ${escapeHTML(p.store_name)}</span></div>
+      html += `<div class="cm-context cm-product" data-ctx-kind="product">${ctxX("product")}${img ? `<img src="${escapeHTML(img)}" alt="">` : ""}<div class="cm-context-main"><strong>${escapeHTML(p.name)}</strong><span>${money(p.price)} · ${p.available ? "In stock" : "Unavailable"} · ${escapeHTML(p.store_name)}</span></div>
         <span class="cm-context-actions"><button type="button" class="outline-button" data-open-product="${p.id}">View</button>${c.can_offer ? `<button type="button" class="outline-button" id="chat-offer-btn" title="${c.my_role === "trader" ? "Make a special offer for this buyer" : "Make an offer"}">${c.my_role === "trader" ? "Special offer" : "Make offer"}</button>` : ""}</span></div>`;
     }
     return html;
@@ -731,6 +739,58 @@
   }, 500);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { S.nextSync = 0; S.lastActivity = Date.now(); markRead(); } });
   ["pointerdown", "keydown"].forEach((name) => document.addEventListener(name, () => { S.lastActivity = Date.now(); }, { passive: true }));
+
+
+  /* ---------------------------------------------------------------- touch gestures: swipe a message right to reply; swipe a header card sideways to clear it */
+  function clearContext(kind) {
+    try { localStorage.setItem(ctxKey(kind), "1"); } catch (_) {}
+    const box = $("chat-context"); if (box) box.innerHTML = contextBarHTML();
+  }
+  let sw = null, swipedAt = 0;
+  document.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" || !event.isPrimary || !event.target.closest) return;
+    if (event.target.closest("button, a, audio, video, input, textarea, select, .cm-menu")) return;
+    const row = event.target.closest("#chat-messages .cm-row[data-message-id]");
+    const card = row ? null : event.target.closest("#chat-context .cm-context");
+    const el = row || card; if (!el) return;
+    sw = { el, row: !!row, x: event.clientX, y: event.clientY, dx: 0, axis: null, id: row ? Number(row.dataset.messageId) : 0, kind: card ? card.dataset.ctxKind : "" };
+  }, { passive: true });
+  document.addEventListener("pointermove", (event) => {
+    if (!sw || !event.isPrimary) return;
+    const rawX = event.clientX - sw.x, rawY = event.clientY - sw.y;
+    if (!sw.axis) {
+      if (Math.abs(rawX) < 8 && Math.abs(rawY) < 8) return;
+      sw.axis = Math.abs(rawX) > Math.abs(rawY) * 1.4 ? "x" : "y";
+      if (sw.axis === "y") { sw = null; return; }
+      sw.el.classList.add("is-swiping");
+    }
+    sw.dx = sw.row ? Math.max(0, Math.min(rawX, 96)) : Math.max(-220, Math.min(rawX, 220));
+    sw.el.style.transform = `translateX(${sw.dx}px)`;
+    if (sw.row) sw.el.style.setProperty("--sw", String(Math.min(1, sw.dx / 56)));
+    else sw.el.style.opacity = String(Math.max(0.25, 1 - Math.abs(sw.dx) / 260));
+  }, { passive: true });
+  function endSwipe(cancelled) {
+    if (!sw) return; const g = sw; sw = null;
+    if (g.axis !== "x") return;
+    swipedAt = Date.now();
+    g.el.classList.remove("is-swiping");
+    g.el.style.transform = ""; g.el.style.opacity = ""; g.el.style.removeProperty("--sw");
+    if (cancelled) return;
+    if (g.row && g.dx >= 56) {
+      const m = S.messages.find((x) => x.id === g.id);
+      if (m && !m.deleted && m.id > 0 && !(S.active && S.active.blocked)) {
+        S.replyTo = m; S.editing = null; renderReplyBar(); try { navigator.vibrate && navigator.vibrate(12); } catch (_) {}
+        focusIfDesktop($("chat-input"));
+      }
+    } else if (!g.row && Math.abs(g.dx) >= 90) clearContext(g.kind);
+  }
+  document.addEventListener("pointerup", () => endSwipe(false), { passive: true });
+  document.addEventListener("pointercancel", () => endSwipe(true), { passive: true });
+  document.addEventListener("click", (event) => { if (Date.now() - swipedAt < 400 && event.target.closest && event.target.closest("#chat-messages, #chat-context")) { event.stopPropagation(); event.preventDefault(); } }, true);
+  document.addEventListener("click", (event) => {
+    const x = event.target.closest && event.target.closest("[data-ctx-dismiss]");
+    if (x) { event.preventDefault(); clearContext(x.dataset.ctxDismiss); }
+  });
 
   /* ---------------------------------------------------------------- events */
   document.addEventListener("click", (event) => {
