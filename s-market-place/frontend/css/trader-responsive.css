@@ -623,3 +623,30 @@ body.trader-layout #settings-content .sh-rowlist { display: none; }
   body.trader-layout #settings-content .sh-rowlogout .more-pill, body.trader-layout #settings-content .sh-rowlogout .pill-ico { color: var(--tl-red); }
   body.trader-layout #settings-content .sh-rowlogout .more-row-copy { flex-basis: 200px; }
 }
+
+/* ===== v9.22 full-width pages: no centred 1120/1040/760 boxes and no wide side gaps anywhere.
+   Pages run from the side menu (or the screen edge) to the right edge with one small, equal gutter. ===== */
+body.trader-layout main { max-width: none; }
+body.trader-layout .page-panel,
+body.trader-layout .page-intro, body.trader-layout .subscription-panel, body.trader-layout .trader-workspace,
+body.trader-layout .store-page, body.trader-layout .marketplace-section, body.trader-layout .dashboard-layout,
+body.trader-layout .about-hero, body.trader-layout .about-section, body.trader-layout .about-process-grid, body.trader-layout .about-trust-section, body.trader-layout .about-final-card,
+body.trader-layout .trader-finance-page > .panel-list, body.trader-layout .trader-management-page > .panel-list,
+body.trader-layout .management-feature-nav, body.trader-layout .management-panel,
+body.trader-layout .notification-list, body.trader-layout .follow-list { max-width: none; }
+body.trader-layout .page-panel, body.trader-layout .notification-list, body.trader-layout .follow-list,
+body.trader-layout .trader-finance-page > .panel-list, body.trader-layout .trader-management-page > .panel-list,
+body.trader-layout .management-feature-nav, body.trader-layout .store-page, body.trader-layout .marketplace-section,
+body.trader-layout .dashboard-layout, body.trader-layout .about-section, body.trader-layout .about-process-grid,
+body.trader-layout .about-trust-section, body.trader-layout .about-final-card, body.trader-layout .subscription-panel { margin-left: 0; margin-right: 0; }
+body.trader-layout #page-trader-products, body.trader-layout #page-trader-orders, body.trader-layout #page-trader-fulfilled,
+body.trader-layout #page-trader-notifications, body.trader-layout #page-settings { max-width: none; }
+body.trader-layout #settings-content.account-card { max-width: none; }
+body.trader-layout .page-back-button { margin-left: 0; }
+body.trader-layout .marketplace-section, body.trader-layout .dashboard-layout { padding-left: 0; padding-right: 0; }
+@media (min-width: 900px) {
+  body.trader-layout main { padding: 20px 20px 56px calc(var(--tl-sb) + 20px); }
+}
+@media (max-width: 899px) {
+  body.trader-layout main { padding-right: 14px; padding-left: 14px; }
+}

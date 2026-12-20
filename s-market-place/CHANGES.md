@@ -1,3 +1,8 @@
+## v9.23 — Full-width pages (whole system)
+- Removed the centred 1120/1040/760px boxes and the wide side gutters on every page (home, product, store, cart, dashboard, finance, management, orders, products, notifications, liked/following/activity/deals, about, settings, admin).
+- Uniform gutters: 20px on desktop (next to the sidebar), 14px on tablet and phone. Chat remains edge to edge.
+- Layout only; no colours, names or data changed. Service worker cache v40.
+
 # v9.22 — Chat: full-width layout, swipe to reply, clearable header cards
 - **Full-bleed chat:** the chat page no longer sits in a centred 1120px box with side padding. It now fills the space from the side menu to the right edge (desktop) and edge to edge on tablet and phone.
 - **Swipe to reply:** on touch screens, drag a message to the right past the arrow and it is set as the reply (a short buzz confirms). Vertical scrolling and short drags do nothing; buttons, voice notes and videos inside a message are not hijacked.
