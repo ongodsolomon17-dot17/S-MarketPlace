@@ -189,7 +189,7 @@ body .account-tile:hover { transform: translateY(-2px); }
 
 /* payment success pop-up */
 .payment-success{position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:1rem;background:rgba(5,8,18,.72);backdrop-filter:blur(3px);animation:ps-fade .2s ease}
-.payment-success-card{width:min(360px,100%);text-align:center;background:var(--tl-card,#141b33);color:inherit;border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:1.4rem 1.2rem;box-shadow:0 20px 50px rgba(0,0,0,.45);animation:ps-pop .35s cubic-bezier(.2,1.2,.4,1)}
+.payment-success-card{width:min(360px,100%);text-align:center;background:var(--tl-surface,#141b33);color:var(--tl-ink,inherit);border:1px solid var(--tl-line,rgba(255,255,255,.1));border-radius:20px;padding:1.4rem 1.2rem;box-shadow:0 20px 50px rgba(0,0,0,.35);animation:ps-pop .35s cubic-bezier(.2,1.2,.4,1)}
 .payment-success-card img{display:block;margin:0 auto .3rem}
 .payment-success-card h2{margin:.2rem 0 .4rem}
 .payment-success-card p{margin:0 0 1rem;opacity:.85}
@@ -514,3 +514,41 @@ body.trader-layout .more-pill .category-count { color: #fff; font: 600 11px/1.5 
 .auth-or { display: flex; align-items: center; gap: 10px; color: var(--muted, #6b7280); font-size: .85rem; margin: 6px 0 10px; }
 .auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .25; }
 .auth-google-btn { display: flex; justify-content: center; min-height: 44px; }
+
+/* ---- v9.25 contrast fixes: every text/background pair readable in BOTH themes (colours only, no layout) ---- */
+/* dark: the bright blue is used for links, outline buttons and tags on navy, so use a lighter blue there */
+html:not([data-theme="light"]) body.trader-layout { --tl-blue-bright: #4a97ff; }
+html:not([data-theme="light"]) body.trader-layout .product-card .off-ribbon,
+html:not([data-theme="light"]) .order-steps .is-current .step-dot { background: #1773ee; }
+/* header subtitle sits on the dark header in both themes */
+.site-header .brand small, body.trader-layout .brand small { color: #aab6dc; }
+/* the amber "Messages" card: dark text on amber */
+body.trader-layout .community-preview.community-message-preview, body.trader-layout .community-preview.community-message-preview strong,
+body.trader-layout .community-preview.community-message-preview small, body.trader-layout .community-preview.community-message-preview span { color: #2a1700; }
+html:not([data-theme="light"]) .delivery-tag.is-free { color: #43d391; }
+/* cart + owned-product rows: the old purple palette was only readable on the dark theme */
+html[data-theme="light"] .cart-item-copy p, html[data-theme="light"] .owned-product small { color: #52617a; }
+html[data-theme="light"] .remove-button { color: #c4302b; }
+html[data-theme="light"] .qty-button { background: #eef3fb; color: #192238; border-color: rgba(43,68,105,.35); font-weight: 700; }
+html[data-theme="light"] .qty-button:hover { background: #dfe9f8; }
+html[data-theme="light"] .owned-product-main label { color: #192238; }
+html[data-theme="light"] .price-edit-input, html[data-theme="light"] .stock-edit-input { background: #fff; color: #192238; border-color: rgba(43,68,105,.35); }
+html[data-theme="light"] .cart-thumb { color: #285ba4; }
+html[data-theme="light"] .image-placeholder, html[data-theme="light"] .image-placeholder small { color: #52617a; }
+html[data-theme="light"] .about-process-card > span:first-child { color: #245da8; }
+/* dark: the empty-photo label was dark purple on navy */
+html:not([data-theme="light"]) .image-placeholder, html:not([data-theme="light"]) .image-placeholder small { color: #9aa6cc; }
+/* light theme: the old pale-purple text colours (made for the dark theme) turned into slate */
+html[data-theme="light"] .mini-heading span, html[data-theme="light"] .browse-note, html[data-theme="light"] .trader-card p, html[data-theme="light"] .trader-card small,
+html[data-theme="light"] .auth-brand small, html[data-theme="light"] .order-line small, html[data-theme="light"] .owned-info small, html[data-theme="light"] .delivery-details,
+html[data-theme="light"] .earn-box small, html[data-theme="light"] .notice small { color: #52617a; }
+html[data-theme="light"] .trader-card h4 { color: #192238; }
+html[data-theme="light"] .auth-tabs button { color: #192238; border-color: rgba(43,68,105,.3); }
+html[data-theme="light"] .auth-close { color: #192238; }
+html[data-theme="light"] .search-panel label, html[data-theme="light"] .panel-form label, html[data-theme="light"] .auth-card label { color: #34435b; }
+html[data-theme="light"] .auth-intro { color: #52617a; }
+html[data-theme="light"] .auth-intro strong { color: #192238; }
+html[data-theme="light"] .role-choice { color: #192238; background: #f3f6fb; border-color: rgba(43,68,105,.28); }
+html[data-theme="light"] .role-choice small { color: #52617a; }
+html[data-theme="light"] .role-choice:hover { background: #e4edfa; border-color: #285ba4; }
+html[data-theme="light"] .auth-footnote { color: #52617a; }

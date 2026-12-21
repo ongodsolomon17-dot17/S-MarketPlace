@@ -37,7 +37,9 @@ def weight_surcharge_kobo(chargeable_g, bands):
 def price(rates, distance_m, chargeable_g):
     """Returns {'fee_kobo', 'breakdown': [...]} for one shipment."""
     if distance_m > rates['max_distance_km'] * 1000:
-        raise QuoteRefused('This delivery is farther than we currently cover.')
+        km, limit = ceil_div(distance_m, 1000), int(rates['max_distance_km'])
+        raise QuoteRefused(f'This delivery is farther than we currently cover. It is about {km} km from the seller and delivery covers up to {limit} km. '
+                           'If that looks wrong, move the pin closer to your real address on the map.')
     if chargeable_g > float(rates['max_weight_kg']) * 1000:
         raise QuoteRefused('This parcel is heavier than we can deliver.')
     distance = distance_charge_kobo(distance_m, rates['distance_bands'])

@@ -1,3 +1,9 @@
+## v9.25 - Settings fixes, theme switch, contrast, delivery message
+- Admin: the new Settings layout now has an Admin row for admins on desktop too (it was only in the phone/tablet footer).
+- Theme: new pill switch (sun / moon, tooltips, keyboard friendly) using the app's own colours. Fixed the bug where the Theme section dropped below the Log out button after choosing a theme (the page re-drew and the open screen was forgotten; also a click inside Settings wrongly reset it).
+- Contrast: scanned every page, popup and both themes. Fixed the light-theme cart (item line, Remove, +/- buttons), payment success pop-up (hard-coded dark card), login/register choices, auth text, admin earnings notes, About numbers, header subtitle, amber Messages card; dark theme blue text/buttons/tags, empty-photo label and free-delivery tag.
+- Delivery: the "farther than we currently cover" message now says the real distance and the limit, and a computer's rough GPS fix now warns the buyer to drag the pin. See the report for the likely cause. Service worker v44.
+
 ## v9.24 - SMS phone verification (any provider)
 - `SMS_PROVIDER` on Render picks the company: twilio, twilio_verify, vonage, termii, africastalking, infobip. Keys only on Render; a provider without keys is OFF, no fallback. See SMS-SETUP.md.
 - New: `backend/sms_service.py`, `routes/phone_verify.py` (`/api/phone/status|send|verify`). Database: `users.phone_verified_at`, `security_codes.new_phone`, table `sms_sends`, unique index so one verified number belongs to one account (all idempotent).

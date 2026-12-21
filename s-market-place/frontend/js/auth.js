@@ -273,21 +273,21 @@ function renderSettings() {
         <p><strong>${trader ? "Trader account" : "Buyer account"}</strong> · @${escapeHTML(user.username)} · Account ID ${user.id}</p></div>
     </div>
 
-    <section class="theme-preferences panel-form" aria-labelledby="theme-preferences-title">
+    <section class="theme-preferences panel-form" id="theme-preferences" aria-labelledby="theme-preferences-title">
       <div class="theme-preferences-copy">
         <p class="eyebrow">DISPLAY</p>
         <h3 id="theme-preferences-title">Theme</h3>
         <p>Choose the look that feels right. Your choice is saved on this device.</p>
       </div>
-      <fieldset class="theme-options">
+      <fieldset class="theme-switcher" role="group" aria-label="Theme switcher">
         <legend>Choose a theme</legend>
-        <label class="theme-option">
-          <input type="radio" name="theme-preference" data-theme-choice value="dark" ${getThemePreference() === "dark" ? "checked" : ""}>
-          <span class="theme-choice-swatch theme-choice-dark" aria-hidden="true"></span><span>Dark</span>
+        <label class="theme-btn" data-tooltip="Light Mode">
+          <input type="radio" name="theme-preference" data-theme-choice value="light" aria-label="Switch to light theme" ${getThemePreference() === "light" ? "checked" : ""}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>
         </label>
-        <label class="theme-option">
-          <input type="radio" name="theme-preference" data-theme-choice value="light" ${getThemePreference() === "light" ? "checked" : ""}>
-          <span class="theme-choice-swatch theme-choice-light" aria-hidden="true"></span><span>Light</span>
+        <label class="theme-btn" data-tooltip="Dark Mode">
+          <input type="radio" name="theme-preference" data-theme-choice value="dark" aria-label="Switch to dark theme" ${getThemePreference() === "dark" ? "checked" : ""}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7z"/></svg>
         </label>
       </fieldset>
     </section>

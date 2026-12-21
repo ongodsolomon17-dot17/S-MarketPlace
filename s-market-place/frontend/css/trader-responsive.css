@@ -650,3 +650,24 @@ body.trader-layout .marketplace-section, body.trader-layout .dashboard-layout { 
 @media (max-width: 899px) {
   body.trader-layout main { padding-right: 14px; padding-left: 14px; }
 }
+
+/* ---- v9.25 theme switch pill (layout/style of the switch only; the app's own colours are used) ---- */
+.theme-switcher { position: relative; display: inline-flex; align-items: center; gap: 8px; width: auto; margin: 0; padding: 6px; border: 1px solid var(--tl-line, var(--ui-border)); border-radius: 999px; background: var(--tl-soft, rgba(128,128,128,.14)); backdrop-filter: blur(8px); justify-self: start; }
+.theme-switcher legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+.theme-switcher .theme-btn { position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--tl-muted, var(--ui-text-soft)); cursor: pointer; transition: background-color .2s ease, transform .15s ease, box-shadow .2s ease, color .2s ease; }
+.theme-switcher .theme-btn:hover { transform: scale(1.08); color: var(--tl-ink, inherit); }
+.theme-switcher .theme-btn input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.theme-switcher .theme-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.theme-switcher .theme-btn:has(input:checked) { background: var(--tl-surface, #fff); color: var(--tl-blue, var(--ui-blue)); box-shadow: 0 2px 6px rgba(0,0,0,.22); }
+.theme-switcher .theme-btn:has(input:focus-visible) { outline: 2px solid var(--tl-blue, var(--ui-blue)); outline-offset: 2px; }
+.theme-switcher .theme-btn::after { content: attr(data-tooltip); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%) translateY(4px); padding: 5px 10px; border-radius: 6px; background: var(--tl-ink, #111); color: var(--tl-surface, #fff); font-size: 12px; font-weight: 500; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility .2s ease; box-shadow: 0 4px 10px rgba(0,0,0,.15); z-index: 10; }
+.theme-switcher .theme-btn::before { content: ""; position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%) translateY(4px); border: 5px solid transparent; border-top-color: var(--tl-ink, #111); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility .2s ease; z-index: 10; }
+.theme-switcher .theme-btn:hover::after, .theme-switcher .theme-btn:hover::before, .theme-switcher .theme-btn:has(input:focus-visible)::after, .theme-switcher .theme-btn:has(input:focus-visible)::before { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+/* the settings form rules (labels as grid, margins) must not squash the theme pill */
+body.trader-layout #settings-content .theme-switcher { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; width: auto; margin: 4px 0 0; padding: 6px; border: 1px solid var(--tl-line); border-radius: 999px; background: var(--tl-soft); justify-self: start; }
+body.trader-layout #settings-content .theme-switcher .theme-btn { display: flex; flex: none; align-items: center; justify-content: center; gap: 0; width: 40px; height: 40px; padding: 0; margin: 0; border: 0; border-radius: 50%; background: transparent; color: var(--tl-muted); font-size: 0; }
+body.trader-layout #settings-content .theme-switcher .theme-btn:has(input:checked) { background: var(--tl-surface); color: var(--tl-blue-bright); box-shadow: 0 2px 6px rgba(0,0,0,.22); }
+body.trader-layout #settings-content .theme-switcher .theme-btn:hover { color: var(--tl-ink); }
+body.trader-layout #settings-content .theme-switcher .theme-btn:has(input:checked):hover { color: var(--tl-blue-bright); }
+body.trader-layout #settings-content.sh-on > .sh-open > .theme-switcher { display: inline-flex; }
+body.trader-layout #settings-content.sh-on > .theme-preferences.sh-open { grid-template-columns: 1fr; }

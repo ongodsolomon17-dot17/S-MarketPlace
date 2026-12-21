@@ -178,9 +178,11 @@ async function pickLocation(options = {}) {
     setStatus("Waiting for your location… please allow access.");
     navigator.geolocation.getCurrentPosition(
       async pos => {
-        const { latitude, longitude } = pos.coords;
+        const { latitude, longitude, accuracy } = pos.coords;
         if (map) map.moveTo(latitude, longitude);
         await reverse(latitude, longitude, "gps");
+        /* computers often give a rough location from the internet connection, sometimes hundreds of km away: tell the user to fix the pin */
+        if (accuracy > 3000) setStatus(`Your device only gave an approximate location (about ${Math.round(accuracy / 1000)} km wide). Please drag the pin to your exact address, otherwise delivery may be refused as too far.`);
       },
       () => setStatus("We could not get your location. Allow location access in your browser, or search for your address."),
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });

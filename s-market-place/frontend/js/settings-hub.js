@@ -143,6 +143,7 @@
       <div class="sh-home">
         <div class="sh-grid">${cards.join("")}</div>
         <div class="sh-rowlist">${rowsList.join("")}
+          ${user.is_admin ? `<section class="more-row sh-rowgroup sh-rowadmin" aria-label="Admin"><div class="more-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div><div class="more-row-copy"><h2>Admin</h2><p>Run the marketplace.</p></div><div class="more-row-pills"><button type="button" class="more-pill" data-page-link="admin"><span>Open admin</span>${CHEV}</button></div></section>` : ""}
           <section class="more-row sh-rowgroup sh-rowlogout" aria-label="Log out"><div class="more-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${ICONS.out}</svg></div><div class="more-row-copy"><h2>Log out</h2><p>Sign out of your account on this device.</p></div><div class="more-row-pills"><button type="button" class="more-pill" data-logout><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${ICONS.out}</svg><span>Log out</span>${CHEV}</button></div></section>
         </div>
         <div class="sh-foot">
@@ -186,12 +187,14 @@
     if (present && sig === signature) return;
     building = true;
     try {
-      const keep = openEl && openEl.isConnected ? openEl.id || null : (openEl ? openEl.id || null : null);
+      const keepEl = openEl && openEl.isConnected && openEl.parentElement === root ? openEl : null;
+      const keepId = !keepEl && openEl ? openEl.id || null : null;       // the page was re-drawn: find the same section again by id
       signature = sig;
       buildHub();
       root.classList.add("sh-on");
-      const target = keep && root.querySelector(`:scope > #${CSS.escape(keep)}`);
-      if (target) showScreen(target); else { openEl = null; root.classList.remove("sh-in-screen"); }
+      const target = keepEl || (keepId && root.querySelector(`:scope > #${CSS.escape(keepId)}`));
+      if (target) showScreen(target);
+      else { openEl = null; root.classList.remove("sh-in-screen"); sections().forEach(el => el.classList.remove("sh-open")); }   // never leave a section showing under the cards
     } finally { building = false; }
   }
 
@@ -204,7 +207,7 @@
   /* choosing a theme changes the Display status text */
   root.addEventListener("change", event => { if (event.target.matches("[data-theme-choice]")) setTimeout(() => { signature = ""; refresh(); }, 0); });
   /* a fresh Settings visit always starts on the cards */
-  document.addEventListener("click", event => { if (event.target.closest("[data-page-link='settings'], [data-page='settings']")) openEl = null; }, true);
+  document.addEventListener("click", event => { if (event.target.closest("[data-page-link='settings'], button[data-page='settings'], a[data-page='settings']")) openEl = null; }, true);
   /* the round back arrow at the top left (same as the More tab): inside a settings screen it returns to the cards, otherwise it leaves Settings */
   const topBack = document.querySelector("[data-settings-back]");
   if (topBack) {
