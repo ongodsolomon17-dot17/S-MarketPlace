@@ -19,7 +19,7 @@ import payment_service
 import stock_alerts
 from auth import require_login
 from database import db
-from routes import cross_border
+from routes import cross_border, phone_verify
 from helpers import (TOO_MANY_MESSAGE, int_arg, iso, json_body, too_many_requests)
 import platform_settings
 import subscription_service
@@ -219,6 +219,13 @@ def checkout():
         return jsonify(error='Your cart contains too many or invalid items.'), 400
     if not isinstance(shipping, dict):
         return jsonify(error='Enter your delivery details.'), 400
+
+    # --- a phone must be verified before the first paid order (only when SMS verification is switched on)
+    if phone_verify.required_for(g.user):
+        with db() as con:
+            first = not con.execute('SELECT 1 FROM orders WHERE buyer_id=%s AND paid_at IS NOT NULL LIMIT 1', (g.user['id'],)).fetchone()
+        if first:
+            return phone_verify.gate(g.user)
 
     # --- validate delivery details
     ship = {key: str(shipping.get(key, '')).strip() for key in ('name', 'phone', 'address', 'city', 'state')}

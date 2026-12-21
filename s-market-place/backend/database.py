@@ -258,6 +258,16 @@ SCHEMA = [
         expires_at TIMESTAMPTZ NOT NULL, used_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
     "CREATE INDEX IF NOT EXISTS idx_security_codes_user ON security_codes(user_id, purpose, id DESC)",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMPTZ",
+    "ALTER TABLE security_codes ADD COLUMN IF NOT EXISTS new_phone VARCHAR(40)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS users_phone_verified_idx ON users(phone) WHERE phone_verified_at IS NOT NULL AND phone <> ''",
+    """CREATE TABLE IF NOT EXISTS sms_sends (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+        phone VARCHAR(40) NOT NULL, provider VARCHAR(30) NOT NULL, ok BOOLEAN NOT NULL DEFAULT FALSE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_sms_sends_user ON sms_sends(user_id, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_sms_sends_phone ON sms_sends(phone, created_at DESC)",
     """CREATE TABLE IF NOT EXISTS security_log (
         id BIGSERIAL PRIMARY KEY,
         user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,

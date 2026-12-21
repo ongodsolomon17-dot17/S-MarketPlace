@@ -164,7 +164,7 @@ def logout_all_devices():
 EVENT_LABEL = {'login': 'Signed in', 'login_failed': 'Wrong password', 'locked': 'Account locked after wrong passwords',
                'password_changed': 'Password changed', 'password_reset': 'Password reset', 'reset_requested': 'Password reset asked for',
                'logout_all': 'Logged out of all devices', 'email_changed': 'Email changed', 'email_change_requested': 'Email change asked for',
-               'email_change_bad_password': 'Wrong password while changing email', 'email_verified': 'Email verified',
+               'email_change_bad_password': 'Wrong password while changing email', 'email_verified': 'Email verified', 'phone_code_sent': 'Phone code sent', 'phone_verified': 'Phone verified',
                'pin_failed': 'Wrong PIN', 'admin_login': 'Admin signed in', 'admin_mfa_failed': 'Wrong authenticator code'}
 
 

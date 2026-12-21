@@ -13,6 +13,7 @@ from auth import require_login, require_role
 from database import db
 from helpers import (TOO_MANY_MESSAGE, iso, json_body, too_many_requests)
 from routes.trader_tools import check_pin
+from routes import phone_verify
 
 bp = Blueprint('wallet', __name__)
 
@@ -185,6 +186,9 @@ def request_payout():
         return jsonify(error='Payouts are paused while your account is suspended. Open Account → Moderation to see why and to appeal.'), 403
     with db() as con:
         con.execute('SELECT id FROM users WHERE id=%s FOR UPDATE', (g.user['id'],))       # one request at a time per trader
+        blocked = phone_verify.gate(g.user)
+        if blocked:
+            return blocked
         err = check_pin(con, g.user['id'], data.get('pin'), required=True)
         if err:
             return err

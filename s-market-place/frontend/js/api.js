@@ -49,6 +49,10 @@ async function apiRequest(url, options = {}) {
     const error = new Error(data.error || "Something went wrong.");
     error.status = response.status;
     error.data = data;
+    if (data.phone_required && typeof window.phoneVerifyFlow === "function" && !window.__phoneFlowOpen) {
+      window.__phoneFlowOpen = true;            // a text-message check is needed: open the verify screen once
+      setTimeout(() => window.phoneVerifyFlow().finally(() => { window.__phoneFlowOpen = false; }), 50);
+    }
     throw error;
   }
   return data;

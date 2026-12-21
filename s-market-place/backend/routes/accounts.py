@@ -624,6 +624,8 @@ def edit_profile():
             return jsonify(message='We sent a 6-digit code to the new email. Enter it to finish the change.', email_pending=new_email, user=user)
 
     try:
+        if 'phone' in fields and fields['phone'] != str(user.get('phone', '')):
+            fields['phone_verified_at'] = None                 # a new number must be verified again
         with db() as con:
             row = con.execute('UPDATE users SET ' + ', '.join(f'{key}=%s' for key in fields)
                               + f' WHERE id=%s RETURNING {USER_COLUMNS}', (*fields.values(), user['id'])).fetchone()

@@ -1,3 +1,10 @@
+## v9.24 - SMS phone verification (any provider)
+- `SMS_PROVIDER` on Render picks the company: twilio, twilio_verify, vonage, termii, africastalking, infobip. Keys only on Render; a provider without keys is OFF, no fallback. See SMS-SETUP.md.
+- New: `backend/sms_service.py`, `routes/phone_verify.py` (`/api/phone/status|send|verify`). Database: `users.phone_verified_at`, `security_codes.new_phone`, table `sms_sends`, unique index so one verified number belongs to one account (all idempotent).
+- Required before a first paid order and before payouts, only when SMS is switched on (`SMS_VERIFY_REQUIRED=0` lifts it). Editing the phone clears verification.
+- Limits: 60s cooldown, 5/hour per person, 5/day per number, per-IP limits, `SMS_DAILY_LIMIT` platform cap, 5 tries per code.
+- App: Settings > Security shows phone status and "Verify my phone"; the verify screen opens by itself when checkout or payout asks for it. Service worker v41.
+
 ## v9.23 — Full-width pages (whole system)
 - Removed the centred 1120/1040/760px boxes and the wide side gutters on every page (home, product, store, cart, dashboard, finance, management, orders, products, notifications, liked/following/activity/deals, about, settings, admin).
 - Uniform gutters: 20px on desktop (next to the sidebar), 14px on tablet and phone. Chat remains edge to edge.

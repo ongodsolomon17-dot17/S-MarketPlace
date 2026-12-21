@@ -67,6 +67,7 @@ function securityCardHTML() {
   return `<section id="security-section" class="panel-form">
     <h3>Sign-in safety</h3>
     <p class="muted">Email: <strong>${escapeHTML(currentUser.email)}</strong> ${verified ? '<span class="badge badge-paid">Verified</span>' : '<span class="badge badge-pending">Not verified</span>'}</p>
+    <p class="muted" id="phone-verify-row"></p>
     <div class="pin-actions">
       ${verified ? "" : '<button type="button" class="outline-button" data-verify-email>Verify my email</button>'}
       <button type="button" class="outline-button is-danger-outline" data-logout-all>Log out of all devices</button>
@@ -89,16 +90,54 @@ async function loadSecurityLog() {
   } catch (error) { target.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`; }
 }
 
+/* ---------------------------------------------------------------- phone verification (text message) */
+async function phoneVerifyFlow() {
+  try {
+    const status = await apiRequest("/api/phone/status");
+    if (!status.enabled) { showToast("Phone verification is not switched on yet."); return false; }
+    if (status.verified) { showToast("Your phone is already verified."); return true; }
+    if (!status.has_phone) { showToast("Add a valid phone number in Settings → Profile first."); return false; }
+    if (status.resend_in <= 0) showToast((await apiRequest("/api/phone/send", { method: "POST" })).message);
+    for (;;) {
+      const code = await askText({ title: "Verify your phone", message: `Enter the 6-digit code we texted to ${status.phone}.`, label: "6-digit code", inputmode: "numeric", maxlength: 6, button: "Verify" });
+      if (code === null) return false;
+      try {
+        const result = await apiRequest("/api/phone/verify", { method: "POST", body: JSON.stringify({ code: code.trim() }) });
+        currentUser = result.user;
+        showToast(result.message);
+        document.getElementById("security-section")?.remove();
+        initSecuritySection();
+        return true;
+      } catch (error) { showToast(error.message); if (error.status !== 400) return false; }
+    }
+  } catch (error) { showToast(error.message); return false; }
+}
+window.phoneVerifyFlow = phoneVerifyFlow;
+
+async function fillPhoneRow() {
+  const row = document.getElementById("phone-verify-row");
+  if (!row) return;
+  try {
+    const status = await apiRequest("/api/phone/status");
+    if (!status.enabled) { row.remove(); return; }
+    row.innerHTML = `Phone: <strong>${escapeHTML(status.phone || "not added")}</strong> ${status.verified ? '<span class="badge badge-paid">Verified</span>' : '<span class="badge badge-pending">Not verified</span>'}
+      ${status.verified ? "" : '<div class="pin-actions"><button type="button" class="outline-button" data-verify-phone>Verify my phone</button></div>'}`;
+  } catch (_) { row.remove(); }
+}
+
 function initSecuritySection() {
   const anchor = document.getElementById("password-form");
   if (!anchor || !currentUser || document.getElementById("security-section")) return;
   anchor.insertAdjacentHTML("afterend", securityCardHTML());
   loadSecurityLog();
+  fillPhoneRow();
 }
 
 document.addEventListener("click", async event => {
   if (!event.target.closest) return;
   if (event.target.closest("[data-forgot-password]")) { forgotPasswordFlow(); return; }
+
+  if (event.target.closest("[data-verify-phone]")) { await phoneVerifyFlow(); return; }
 
   if (event.target.closest("[data-verify-email]")) {
     try {

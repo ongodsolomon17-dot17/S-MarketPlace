@@ -96,6 +96,27 @@ PIN_PEPPER = os.environ.get('PIN_PEPPER', '') or SECRET_KEY
 # Optional: only allow trader chat links on these websites (comma separated, e.g. wa.me,t.me). Empty = any public https site.
 CHAT_ALLOWED_HOSTS = [h.strip().lower() for h in os.environ.get('CHAT_ALLOWED_HOSTS', '').split(',') if h.strip()]
 
+# --------------------------------------------------------------------------- SMS phone verification
+# Choose the company with SMS_PROVIDER: twilio, twilio_verify, vonage, termii, africastalking or infobip (more can be added in sms_service.py).
+# All keys live ONLY here on Render, never in the website code. A chosen provider without its keys is OFF and never falls back to another company.
+#   SMS_ACCOUNT      twilio / twilio_verify: Account SID      africastalking: username
+#   SMS_API_KEY      vonage: API key   termii / africastalking / infobip: API key
+#   SMS_API_SECRET   twilio / twilio_verify: Auth Token       vonage: API secret
+#   SMS_SENDER       the sender name or number (twilio: From number or Messaging Service SID "MG...")
+#   SMS_SERVICE_ID   twilio_verify only: the Verify Service SID ("VA...")
+#   SMS_BASE_URL     infobip: your https base URL; termii / africastalking: optional https override
+#   SMS_DAILY_LIMIT  most texts the whole platform may send per day (default 500): stops "SMS pumping" bills
+#   SMS_VERIFY_REQUIRED  1 (default) = a verified phone is needed before a first order and before payouts, when SMS is on
+SMS_PROVIDER = os.environ.get('SMS_PROVIDER', '').strip().lower()
+SMS_ACCOUNT = os.environ.get('SMS_ACCOUNT', '').strip()
+SMS_API_KEY = os.environ.get('SMS_API_KEY', '').strip()
+SMS_API_SECRET = os.environ.get('SMS_API_SECRET', '').strip()
+SMS_SENDER = os.environ.get('SMS_SENDER', '').strip()
+SMS_SERVICE_ID = os.environ.get('SMS_SERVICE_ID', '').strip()
+SMS_BASE_URL = os.environ.get('SMS_BASE_URL', '').strip().rstrip('/')
+SMS_DAILY_LIMIT = int(os.environ.get('SMS_DAILY_LIMIT', '500') or 500)
+SMS_VERIFY_REQUIRED = os.environ.get('SMS_VERIFY_REQUIRED', '1') != '0'
+
 # --------------------------------------------------------------------------- built-in chat
 # AI features (assistant, translation, smart replies). Choose the company with AI_PROVIDER: anthropic, openai or gemini.
 #   anthropic: ANTHROPIC_API_KEY            openai: OPENAI_API_KEY (+ OPENAI_BASE_URL for Groq, OpenRouter, Together... any OpenAI-compatible service)

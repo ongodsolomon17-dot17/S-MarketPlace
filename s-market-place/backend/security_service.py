@@ -24,12 +24,12 @@ def _hash_code(user_id, purpose, code):
     return hmac.new(config.SECRET_KEY.encode(), f'{user_id}:{purpose}:{code}'.encode(), hashlib.sha256).hexdigest()
 
 
-def new_code(con, user_id, purpose, new_email=None):
+def new_code(con, user_id, purpose, new_email=None, new_phone=None):
     """Make a fresh 6-digit code (older unused ones of the same kind stop working) and return it."""
     code = f'{secrets.randbelow(1000000):06d}'
     con.execute('UPDATE security_codes SET used_at=NOW() WHERE user_id=%s AND purpose=%s AND used_at IS NULL', (user_id, purpose))
-    con.execute('INSERT INTO security_codes(user_id, purpose, code_hash, new_email, expires_at) VALUES(%s,%s,%s,%s,%s)',
-                (user_id, purpose, _hash_code(user_id, purpose, code), new_email, _now() + timedelta(minutes=CODE_MINUTES)))
+    con.execute('INSERT INTO security_codes(user_id, purpose, code_hash, new_email, new_phone, expires_at) VALUES(%s,%s,%s,%s,%s,%s)',
+                (user_id, purpose, _hash_code(user_id, purpose, code), new_email, new_phone, _now() + timedelta(minutes=CODE_MINUTES)))
     return code
 
 
