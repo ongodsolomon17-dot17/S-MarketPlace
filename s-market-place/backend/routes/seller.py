@@ -96,10 +96,33 @@ def clean_product_fields(data, partial, trader_id=None):
         fields['show_quantity'] = data.get('show_quantity', True)
         if not isinstance(fields['show_quantity'], bool):
             return None, 'Choose whether to show how many are left.'
-    if 'delivery_fee' in data or not partial:
+    dynamic_shop = trader_id is not None and _is_dynamic_shop(trader_id)
+    kind = data.get('delivery_kind')
+    if kind not in (None, '', 'free', 'dynamic', 'flat', 'per_km'):
+        return None, 'Choose free delivery, buyer pays by distance and weight, a flat fee, or a price per km.'
+    if kind and dynamic_shop:
+        # A shop on STECH delivery chooses, per product, how the buyer is charged:
+        #   free     -> the buyer pays nothing        dynamic -> priced by distance and weight (no amount to type)
+        #   flat     -> one fixed amount you set       per_km  -> your own price for each km
+        fields['delivery_kind'], fields['delivery_per_km'] = kind, None
+        if kind == 'free':
+            fields['delivery_fee'] = Decimal('0.00')
+        elif kind == 'dynamic':
+            fields['delivery_fee'] = Decimal('0.01')            # 0.01 only marks "paid delivery"; it is never charged
+        elif kind == 'flat':
+            fields['delivery_fee'] = parse_money(data.get('delivery_fee'))
+            if fields['delivery_fee'] is None or not Decimal('1') <= fields['delivery_fee'] <= Decimal('1000000'):
+                return None, 'Enter the flat delivery fee (between 1 and 1,000,000), or choose another delivery option.'
+        else:
+            rate = parse_money(data.get('delivery_per_km'))
+            if rate is None or not Decimal('1') <= rate <= Decimal('100000'):
+                return None, 'Enter your price per km (between 1 and 100,000), or choose another delivery option.'
+            fields['delivery_fee'], fields['delivery_per_km'] = Decimal('0.01'), rate
+    elif 'delivery_fee' in data or not partial:
         # 0 (or empty) means free delivery; otherwise the trader's delivery fee for this item
         raw = data.get('delivery_fee')
-        if 'delivery_fee' not in data and not partial and trader_id is not None and _is_dynamic_shop(trader_id):
+        fields['delivery_kind'], fields['delivery_per_km'] = None, None
+        if 'delivery_fee' not in data and not partial and dynamic_shop:
             fields['delivery_fee'] = Decimal('0.01')            # a dynamic shop's new product is paid delivery (priced by distance and weight) unless Free is chosen
         elif raw in (None, '', 0, '0'):
             fields['delivery_fee'] = Decimal('0.00')
@@ -216,8 +239,8 @@ def create_product():
                            (g.user['id'], fields['name'])).fetchone()
         row = con.execute(
             'INSERT INTO products(trader_id,name,price,original_price,category,description,image,stock,show_quantity,extra_images,delivery_fee,'
-            'ship_weight_kg,ship_length_cm,ship_width_cm,ship_height_cm,units_per_package,hashtags) '
-            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *',
+            'ship_weight_kg,ship_length_cm,ship_width_cm,ship_height_cm,units_per_package,hashtags,delivery_kind,delivery_per_km) '
+            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *',
             (
                 g.user['id'],
                 fields['name'],
@@ -231,7 +254,7 @@ def create_product():
                 fields['extra_images'],
                 fields['delivery_fee'],
                 fields['ship_weight_kg'], fields['ship_length_cm'], fields['ship_width_cm'], fields['ship_height_cm'], fields['units_per_package'],
-                fields['hashtags']
+                fields['hashtags'], fields.get('delivery_kind'), fields.get('delivery_per_km')
             )
         ).fetchone()
 
@@ -249,11 +272,11 @@ def update_product(product_id):
     """Edit one of the trader's own products (price, stock, name, description, image or category)."""
     data = json_body()
     editable = ('name', 'price', 'original_price', 'category', 'description', 'image', 'extra_images', 'stock', 'show_quantity', 'delivery_fee',
-                'ship_weight_kg', 'ship_length_cm', 'ship_width_cm', 'ship_height_cm', 'units_per_package', 'hashtags')
+                'ship_weight_kg', 'ship_length_cm', 'ship_width_cm', 'ship_height_cm', 'units_per_package', 'hashtags', 'delivery_kind', 'delivery_per_km')
     data = {key: data[key] for key in editable if key in data}
     if not data:
         return jsonify(error='No product changes were provided.'), 400
-    fields, error = clean_product_fields(data, partial=True)
+    fields, error = clean_product_fields(data, partial=True, trader_id=g.user['id'])
     if error:
         return jsonify(error=error), 400
     with db() as con:

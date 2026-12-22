@@ -783,11 +783,17 @@
             <select id="pe-delivery">
               <option value="free">Free delivery</option>
               <option value="fee">Delivery fee</option>
+              <option value="flat" hidden disabled>Flat fee (I set the amount)</option>
+              <option value="per_km" hidden disabled>Price per km (I set the rate)</option>
             </select>
           </div>
           <div id="pe-delivery-fee-field" hidden>
             <label for="pe-delivery-fee">Fee (₦)</label>
             <input id="pe-delivery-fee" type="number" min="1" max="1000000" step="1" inputmode="numeric" placeholder="e.g. 2500">
+          </div>
+          <div id="pe-delivery-perkm-field" hidden>
+            <label for="pe-delivery-perkm">Price per km (₦)</label>
+            <input id="pe-delivery-perkm" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="e.g. 120">
           </div>
         </div>
         <p class="muted" id="pe-delivery-note">On dynamic delivery (Stech Mart delivers), buyers of "Delivery fee" items pay a price worked out from their location; this amount is used only when you deliver yourself. "Free delivery" items cost the buyer nothing and you cover their share of the shipping.</p>

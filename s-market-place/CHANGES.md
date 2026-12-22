@@ -1,3 +1,12 @@
+## v9.29 - Marketplace "Sell with us" banner sticks to the bottom
+- The banner now always sits at the bottom of the marketplace page, even with few products (CSS only, end of css/trader-responsive.css). Service worker v48.
+
+## v9.28 - Per-product flat fee and price-per-km for STECH-delivery shops
+- In the product editor, traders on dynamic delivery now choose per product: Free, Buyer pays (STECH price by distance and weight), Flat fee (you set the amount) or Price per km (you set the rate). Flat-fee shops are unchanged.
+- Flat fee: the buyer pays that amount; the trader delivers and keeps it. Price per km: rate x road km (rounded up) from the shop pickup to the buyer's exact location. If a parcel has several own-priced items, the highest result applies.
+- Mixed basket rule: if any item in the parcel is "Buyer pays (STECH)", STECH prices the whole parcel and own fees are ignored.
+- DB (additive): products.delivery_kind, products.delivery_per_km. Old products (NULL) behave as before. Product cards, cart and detail show the right tag. Service worker v47.
+
 ## v9.27 - Product editor follows the shop's delivery mode
 - Shops on STECH (dynamic) delivery no longer see a fee amount box: the choices are "Buyer pays (priced by distance and weight)" or "Free delivery", and new products default to Buyer pays (they used to silently become Free).
 - Paid-by-distance is stored as a 0.01 marker; it is never charged as a flat fee and shows as "Paid delivery". Flat shops are unchanged. Service worker v46.

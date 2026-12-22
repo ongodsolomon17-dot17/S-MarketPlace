@@ -30,6 +30,16 @@ def shop_flat_fees(product_quantities, product_rows, offer_lines):
     return shop_fee
 
 
+def _own_price(row):
+    """The seller's own way of charging for this product: {'kind':'flat','fee_kobo'}, {'kind':'per_km','per_km_kobo'}, or None (priced by the engine)."""
+    kind = row.get('delivery_kind')
+    if kind == 'flat' and row['delivery_fee'] >= 1:
+        return {'kind': 'flat', 'fee_kobo': naira_to_kobo(row['delivery_fee'])}
+    if kind == 'per_km' and row.get('delivery_per_km'):
+        return {'kind': 'per_km', 'per_km_kobo': naira_to_kobo(row['delivery_per_km'])}
+    return None
+
+
 def groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, shop_fee):
     """-> {trader_id: {'lines','items','items_value_kobo','flat_fee_kobo'}} ready for shipments.quote_groups()."""
     ids = sorted({row['id'] for row, _ in product_lines} | {o['product_id'] for o, _ in offer_lines})
@@ -40,17 +50,19 @@ def groups_from_cart(con, product_lines, offer_lines, deal_lines, product_rows, 
     def group(trader_id):
         return groups.setdefault(trader_id, {'lines': [], 'items': [], 'items_value_kobo': 0, 'flat_fee_kobo': naira_to_kobo(shop_fee.get(trader_id, 0))})
 
-    def add_product(row, quantity, price, paid=True):
+    def add_product(row, quantity, price, paid=True, own=None):
         prof = profiles[row['id']]
         dims = (prof['ship_length_cm'], prof['ship_width_cm'], prof['ship_height_cm'])
         entry = group(row['trader_id'])
         entry['lines'].append(ShipLine(row['id'], row['name'], quantity, prof['ship_weight_kg'], dims if all(d is not None for d in dims) else None,
                                        prof['units_per_package'] or 1, paid))
+        if paid:                                          # how the seller chose to charge for this item: own price (flat / per km) or the engine's
+            entry.setdefault('paid_kinds', []).append(own or {'kind': 'dynamic'})
         entry['items'].append({'product_id': row['id'], 'name': row['name'], 'quantity': quantity, 'unit_price_kobo': naira_to_kobo(price)})
         entry['items_value_kobo'] += naira_to_kobo(price) * quantity
 
     for row, quantity in product_lines:
-        add_product(row, quantity, row['price'], row['delivery_fee'] > 0)
+        add_product(row, quantity, row['price'], row['delivery_fee'] > 0, _own_price(row))
     for offer, quantity in offer_lines:
         row = product_rows[offer['product_id']]
         offer_fee = row['delivery_fee'] if offer['delivery_fee'] is None else offer['delivery_fee']

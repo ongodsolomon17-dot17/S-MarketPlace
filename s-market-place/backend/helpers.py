@@ -32,6 +32,8 @@ def product_dict(row):
     product['discount_percent'] = discount_percent(product.get('original_price'), product['price'])
     product['price'] = float(product['price'])
     product['delivery_fee'] = float(product.get('delivery_fee') or 0)
+    if product.get('delivery_per_km') is not None:
+        product['delivery_per_km'] = float(product['delivery_per_km'])
     if product.get('original_price') is not None:
         product['original_price'] = float(product['original_price'])
     for key in ('ship_weight_kg', 'ship_length_cm', 'ship_width_cm', 'ship_height_cm'):

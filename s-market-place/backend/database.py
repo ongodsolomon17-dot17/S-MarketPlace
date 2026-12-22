@@ -259,6 +259,8 @@ SCHEMA = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
     "CREATE INDEX IF NOT EXISTS idx_security_codes_user ON security_codes(user_id, purpose, id DESC)",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified_at TIMESTAMPTZ",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS delivery_kind VARCHAR(8) CHECK (delivery_kind IS NULL OR delivery_kind IN ('free','dynamic','flat','per_km'))",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS delivery_per_km NUMERIC(12,2) CHECK (delivery_per_km IS NULL OR (delivery_per_km > 0 AND delivery_per_km <= 100000))",
     "ALTER TABLE security_codes ADD COLUMN IF NOT EXISTS new_phone VARCHAR(40)",
     "CREATE UNIQUE INDEX IF NOT EXISTS users_phone_verified_idx ON users(phone) WHERE phone_verified_at IS NOT NULL AND phone <> ''",
     """CREATE TABLE IF NOT EXISTS sms_sends (

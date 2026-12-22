@@ -33,7 +33,7 @@ function productCardHTML(product) {
         <p class="product-description" data-open-product="${product.id}">${escapeHTML(product.description || "Tap to see the details.")}</p>
         <div class="product-bottom">
           ${priceHTML(product)}
-          <small class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? (product.dynamic_delivery ? "🚚 Paid delivery" : (Number(product.delivery_fee) < 1 ? "🚚 Paid delivery" : "🚚 " + formatPrice(product.delivery_fee))) : "🚚 Free delivery"}</small>
+          <small class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? (product.delivery_kind === "per_km" ? "🚚 " + formatPrice(product.delivery_per_km) + " per km (your location)" : product.dynamic_delivery ? "🚚 Paid delivery" : (Number(product.delivery_fee) < 1 ? "🚚 Paid delivery" : "🚚 " + formatPrice(product.delivery_fee))) : "🚚 Free delivery"}</small>
           <button class="small-add" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : "Sold out"}</button>
         </div>
         <div class="product-social">${likeButtonHTML(product)}${shareButtonHTML(product)}</div>
@@ -356,7 +356,7 @@ function productDetailHTML(product) {
       <p class="product-category">${escapeHTML(product.category)} · <button class="inline-store-link" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">${escapeHTML(product.store_name || "Trader shop")}</button>${verifiedBadgeHTML(product.trader_verified, true)}</p>
       <h1 class="detail-title">${escapeHTML(product.name)}</h1>
       <div class="detail-price">${priceHTML(product)}</div>
-      <p class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? (product.dynamic_delivery ? "🚚 Paid delivery · price shown at checkout from your location" : (Number(product.delivery_fee) < 1 ? "🚚 Paid delivery" : "🚚 Delivery " + formatPrice(product.delivery_fee))) : "🚚 Free delivery"}</p>
+      <p class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? (product.delivery_kind === "per_km" ? "🚚 " + formatPrice(product.delivery_per_km) + " per km (your location)" : product.dynamic_delivery ? "🚚 Paid delivery · price shown at checkout from your location" : (Number(product.delivery_fee) < 1 ? "🚚 Paid delivery" : "🚚 Delivery " + formatPrice(product.delivery_fee))) : "🚚 Free delivery"}</p>
       <span class="availability inline ${available ? "" : "sold-out"}">${stockLabel(product)}</span>
       ${foldableDescription(product.description || "The trader has not added a description yet.")}
       ${hashtagChipsHTML(product.hashtags)}

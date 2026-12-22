@@ -9,7 +9,8 @@ import json
 
 import platform_settings
 from shipping import pricing, sponsorship
-from shipping.maps_common import valid_coordinates
+from shipping.maps_common import MapsError, valid_coordinates
+from shipping.routing import route_distance
 from shipping.planning import plan_route
 from shipping.pricing import DeliveryUnavailable
 
@@ -26,6 +27,26 @@ def _pickup(con, trader_id):
     return pick
 
 
+def _own_priced_shipment(con, base, group, kinds, pickup, dropoff):
+    """The seller's own price: the highest flat fee, or their price per km x the route distance, whichever is higher (one charge per shop)."""
+    flat = max([k['fee_kobo'] for k in kinds if k['kind'] == 'flat'] or [0])
+    per_km = max([k['per_km_kobo'] for k in kinds if k['kind'] == 'per_km'] or [0])
+    meters, method, km = 0, '', 0
+    if per_km:
+        try:
+            meters, method = route_distance(con, (pickup['latitude'], pickup['longitude']), (float(dropoff['latitude']), float(dropoff['longitude'])))
+        except MapsError as error:
+            raise DeliveryUnavailable(str(error), 503)
+        km = max(1, -(-meters // 1000))
+    by_km = per_km * km
+    fee = max(flat, by_km)
+    label = f'Seller delivery ({km} km x your price per km)' if by_km > flat else 'Seller delivery fee'
+    return {**base, 'pricing_mode': 'flat', 'engine': 'own-km' if by_km > flat else 'flat', 'pickup': pickup, 'dropoff': dropoff, 'packages': [], 'actual_g': 0,
+            'volumetric_g': 0, 'chargeable_g': 0, 'distance_m': meters, 'distance_method': method, 'rates_id': None, 'full_fee_kobo': fee,
+            'sponsor_trader_kobo': 0, 'sponsor_platform_kobo': 0, 'buyer_fee_kobo': fee, 'promo_id': None, 'promo_name': '', 'free_items_kobo': 0,
+            'breakdown': [{'label': label, 'kobo': fee}] if fee else []}
+
+
 def quote_groups(con, groups, dropoff):
     shipments, reserved = [], {}
     flags = {}
@@ -39,6 +60,11 @@ def quote_groups(con, groups, dropoff):
             if not valid_coordinates(dropoff.get('latitude'), dropoff.get('longitude'), '*'):
                 raise DeliveryUnavailable('Choose your exact delivery location (search, GPS or the map pin) so we can price delivery.', 422)
             pickup = _pickup(con, trader_id)
+            kinds = group.get('paid_kinds') or []
+            if kinds and all(k['kind'] in ('flat', 'per_km') for k in kinds):
+                # Every paid item in this basket is priced by the SELLER (a flat fee and/or their own price per km): the seller delivers and keeps the fee.
+                shipments.append(_own_priced_shipment(con, base, group, kinds, pickup, dropoff))
+                continue
             q = pricing.quote_shipment(con, trader_id, group['lines'], (pickup['latitude'], pickup['longitude']),
                                        (float(dropoff['latitude']), float(dropoff['longitude'])), country)
             # Items the seller marked "free delivery" ship in the same parcel but the buyer is never charged for them:

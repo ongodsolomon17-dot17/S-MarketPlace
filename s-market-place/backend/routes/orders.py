@@ -170,7 +170,7 @@ def checkout_quote():
                 offered[offer['product_id']] = offered.get(offer['product_id'], 0) + offer_quantities[offer_id]
             product_rows, product_lines = {}, []
             for product_id in sorted(set(product_quantities) | set(offered)):
-                row = con.execute('SELECT id,trader_id,name,price,stock,show_quantity,delivery_fee FROM products WHERE id=%s AND is_active', (product_id,)).fetchone()
+                row = con.execute('SELECT id,trader_id,name,price,stock,show_quantity,delivery_fee,delivery_kind,delivery_per_km FROM products WHERE id=%s AND is_active', (product_id,)).fetchone()
                 if not row:
                     raise CheckoutError('A product in your cart is no longer available.')
                 if row['trader_id'] == g.user['id']:
@@ -266,7 +266,7 @@ def checkout():
             for product_id in sorted(set(product_quantities) | set(offered)):
                 quantity = product_quantities.get(product_id, 0)
                 needed = quantity + offered.get(product_id, 0)
-                row = con.execute('SELECT id,trader_id,name,price,stock,show_quantity,delivery_fee FROM products WHERE id=%s AND is_active FOR UPDATE',
+                row = con.execute('SELECT id,trader_id,name,price,stock,show_quantity,delivery_fee,delivery_kind,delivery_per_km FROM products WHERE id=%s AND is_active FOR UPDATE',
                                   (product_id,)).fetchone()
                 if not row:
                     raise CheckoutError('A product in your cart is no longer available.')
