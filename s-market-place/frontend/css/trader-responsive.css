@@ -682,3 +682,8 @@ body.trader-layout #settings-content.sh-on > .theme-preferences.sh-open { grid-t
 .theme-switcher .theme-btn img { width: 24px; height: 24px; object-fit: contain; pointer-events: none; opacity: .6; transition: opacity .2s ease; }
 .theme-switcher .theme-btn:has(input:checked) img, .theme-switcher .theme-btn:hover img { opacity: 1; }
 html:not([data-theme="light"]) .theme-switcher .theme-icon-dark { filter: invert(1); }
+
+/* v9.29 - "Sell with us" banner always sits at the bottom of the marketplace page,
+   even when there are only a few products (sticky-footer layout; no colour changes). */
+#page-home.is-active { display: flex; flex-direction: column; min-height: calc(100vh - 170px); min-height: calc(100dvh - 170px); }
+#page-home.is-active > .wide-promo { margin-top: auto; }
