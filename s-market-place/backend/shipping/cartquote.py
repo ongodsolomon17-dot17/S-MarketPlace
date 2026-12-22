@@ -22,7 +22,7 @@ def shop_flat_fees(product_quantities, product_rows, offer_lines):
     shop_fee = {}
     for product_id in product_quantities:
         row = product_rows[product_id]
-        shop_fee[row['trader_id']] = max(shop_fee.get(row['trader_id'], Decimal('0')), row['delivery_fee'])
+        shop_fee[row['trader_id']] = max(shop_fee.get(row['trader_id'], Decimal('0')), row['delivery_fee'] if row['delivery_fee'] >= 1 else Decimal('0'))
     for offer, _quantity in offer_lines:
         row = product_rows[offer['product_id']]
         fee = row['delivery_fee'] if offer['delivery_fee'] is None else offer['delivery_fee']

@@ -1,3 +1,7 @@
+## v9.27 - Product editor follows the shop's delivery mode
+- Shops on STECH (dynamic) delivery no longer see a fee amount box: the choices are "Buyer pays (priced by distance and weight)" or "Free delivery", and new products default to Buyer pays (they used to silently become Free).
+- Paid-by-distance is stored as a 0.01 marker; it is never charged as a flat fee and shows as "Paid delivery". Flat shops are unchanged. Service worker v46.
+
 ## v9.26 - Pop-up layering + close buttons, theme icons
 - "Set exact delivery location" (and every other pop-up made by the app) fell BEHIND the checkout window because its layer was lower; pop-ups now sit above all windows. Payment-success and incoming-call screens were raised too.
 - Every pop-up now has a round x (same as Cancel); the Rate-a-trader window got its missing x. Escape still closes only the top pop-up.

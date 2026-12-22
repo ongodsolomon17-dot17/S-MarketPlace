@@ -40,7 +40,13 @@ def _valid_image(url):
     return url.startswith('https://') and len(url) <= 500
 
 
-def clean_product_fields(data, partial):
+def _is_dynamic_shop(trader_id):
+    with db() as con:
+        row = con.execute('SELECT delivery_mode FROM users WHERE id=%s', (trader_id,)).fetchone()
+    return bool(row and row['delivery_mode'] == 'dynamic')
+
+
+def clean_product_fields(data, partial, trader_id=None):
     """Validate the product fields shared by "add" and "edit" (the category is handled separately).
 
     With partial=True only the fields present in `data` are checked (for edits).
@@ -93,7 +99,9 @@ def clean_product_fields(data, partial):
     if 'delivery_fee' in data or not partial:
         # 0 (or empty) means free delivery; otherwise the trader's delivery fee for this item
         raw = data.get('delivery_fee')
-        if raw in (None, '', 0, '0'):
+        if 'delivery_fee' not in data and not partial and trader_id is not None and _is_dynamic_shop(trader_id):
+            fields['delivery_fee'] = Decimal('0.01')            # a dynamic shop's new product is paid delivery (priced by distance and weight) unless Free is chosen
+        elif raw in (None, '', 0, '0'):
             fields['delivery_fee'] = Decimal('0.00')
         else:
             fields['delivery_fee'] = parse_money(raw)
@@ -184,7 +192,7 @@ def create_product():
         return jsonify(error='New products cannot be added while your account is suspended. Open Account → Moderation to see why and to appeal.'), 403
 
     data = json_body()
-    fields, error = clean_product_fields(data, partial=False)
+    fields, error = clean_product_fields(data, partial=False, trader_id=g.user['id'])
     if not error:
         error = slash_error(fields['price'], fields['original_price'])
     if error:

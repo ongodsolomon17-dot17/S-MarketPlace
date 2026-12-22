@@ -12,6 +12,8 @@
    ============================================================================ */
 
 const NEW_CATEGORY_VALUE = "__new__";   // the "my category isn't listed" choice in the dropdown
+let editorDynamic = false;               // true when this shop is priced by STECH delivery (distance + weight): no fee amount to type
+let editorProductFee = 0;               // the product's saved fee, kept when it is edited
 let editingProductId = null;            // the product being edited, or null while adding a new one
 let ownedProducts = {};
 let traderSubscription = null;
@@ -535,7 +537,7 @@ function openOwnedProductDetail(id) {
     <div class="detail-price">${priceHTML(product)}</div>
     <dl class="owned-facts">
       <div><dt>Stock</dt><dd>${product.stock}</dd></div>
-      <div><dt>Delivery</dt><dd>${Number(product.delivery_fee) > 0 ? formatPrice(product.delivery_fee) + " fee" : "Free"}</dd></div>
+      <div><dt>Delivery</dt><dd>${Number(product.delivery_fee) >= 1 ? formatPrice(product.delivery_fee) + " fee" : Number(product.delivery_fee) > 0 ? "Buyer pays (by distance)" : "Free"}</dd></div>
       <div><dt>Buyers see</dt><dd>${product.show_quantity ? "Exact quantity" : "“In stock”"}</dd></div>
       <div class="wide"><dt>Status</dt><dd>${escapeHTML(productStatusText(product))}</dd></div>
     </dl>
@@ -638,6 +640,13 @@ async function openProductEditor(product = null) {
   const byId = id => document.getElementById(id);
 
   byId("product-form").reset();
+  editorProductFee = product ? Number(product.delivery_fee) || 0 : 0;
+  try {                                    // is this shop on dynamic (STECH) delivery?
+    const mode = await apiRequest("/api/trader/delivery-mode");
+    editorDynamic = mode.mode === "dynamic" && mode.dynamic_available !== false;
+  } catch (_) { editorDynamic = false; }
+  applyDeliveryEditorMode();
+  if (!product && editorDynamic) byId("pe-delivery").value = "fee";   // a new product of a dynamic shop is paid delivery unless you pick Free
   syncDeliveryField();
   byId("pe-feedback").textContent = "";
   byId("product-editor-title").textContent = product ? "Edit product" : "Add a product";
@@ -656,7 +665,7 @@ async function openProductEditor(product = null) {
     byId("pe-stock").value = product.stock;
     byId("pe-show-quantity").value = String(product.show_quantity);
     byId("pe-delivery").value = Number(product.delivery_fee) > 0 ? "fee" : "free";
-    byId("pe-delivery-fee").value = Number(product.delivery_fee) > 0 ? product.delivery_fee : "";
+    byId("pe-delivery-fee").value = Number(product.delivery_fee) >= 1 ? product.delivery_fee : "";
     syncDeliveryField();
     byId("pe-weight").value = product.ship_weight_kg ?? "";
     byId("pe-units").value = product.units_per_package || 1;
@@ -712,7 +721,8 @@ async function saveProduct(event) {
     category,
     stock: Number(byId("pe-stock").value),
     show_quantity: byId("pe-show-quantity").value === "true",
-    delivery_fee: byId("pe-delivery").value === "fee" ? byId("pe-delivery-fee").value : 0,
+    // dynamic shop + "buyer pays": the price comes from distance and weight, so no amount is typed. A tiny marker (0.01) means "paid delivery"; a real fee already saved is kept.
+    delivery_fee: byId("pe-delivery").value !== "fee" ? 0 : (editorDynamic ? (editorProductFee >= 1 ? editorProductFee : 0.01) : byId("pe-delivery-fee").value),
     ship_weight_kg: byId("pe-weight").value.trim() || null,
     units_per_package: byId("pe-units").value.trim() || 1,
     ship_length_cm: byId("pe-length").value.trim() || null,
@@ -1209,7 +1219,17 @@ document.addEventListener("keydown", event => {
 function syncDeliveryField() {
   const select = document.getElementById("pe-delivery");
   const field = document.getElementById("pe-delivery-fee-field");
-  if (select && field) field.hidden = select.value !== "fee";
+  if (select && field) field.hidden = select.value !== "fee" || editorDynamic;     // dynamic shops never type a fee
+}
+
+function applyDeliveryEditorMode() {
+  const select = document.getElementById("pe-delivery");
+  const note = document.getElementById("pe-delivery-note");
+  if (!select) return;
+  select.querySelector('option[value="fee"]').textContent = editorDynamic ? "Buyer pays (priced by distance and weight)" : "Delivery fee";
+  if (note) note.textContent = editorDynamic
+    ? 'Your shop uses STECH delivery. Choose "Buyer pays" and the buyer is charged a price worked out from their location and your product\'s weight and size; there is no amount to type. "Free delivery" costs the buyer nothing and you cover their share.'
+    : 'You set the delivery fee for this item. "Free delivery" items cost the buyer nothing.';
 }
 document.addEventListener("change", event => { if (event.target.id === "pe-delivery") syncDeliveryField(); });
 

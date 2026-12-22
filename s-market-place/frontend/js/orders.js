@@ -246,7 +246,7 @@ function orderCardHTML(order) {
     return `<li>
       <div class="order-item-row"><span>${escapeHTML(item.name)} × ${item.quantity} <small>· ${escapeHTML(item.store_name)}</small></span>
         <span>${order.status === "Paid" ? `<span class="badge">${escapeHTML(FULFILMENT[item.fulfilment_status] || item.fulfilment_status)}</span> ` : ""}${formatPrice(item.unit_price * item.quantity)}</span></div>
-      ${Number(item.delivery_fee) > 0 ? `<small class="muted">+ ${formatPrice(item.delivery_fee)} delivery from ${escapeHTML(item.store_name)}</small>` : ""}
+      ${Number(item.delivery_fee) >= 1 ? `<small class="muted">+ ${formatPrice(item.delivery_fee)} delivery from ${escapeHTML(item.store_name)}</small>` : ""}
       ${escrowHTML(order, item)}
       ${order.status === "Paid" ? `<button type="button" class="outline-button order-chat-button" data-chat-order-item="${item.id}">💬 Message ${escapeHTML(item.store_name || "the trader")}</button>` : ""}
       ${Array.isArray(item.trader_messages) && item.trader_messages.length ? `<div class="trader-note"><strong>Message from ${escapeHTML(item.store_name)}</strong>${item.trader_messages.map(note => `<p>${escapeHTML(note.text)} <small>${escapeHTML(formatDate(note.created_at))}</small></p>`).join("")}<small class="muted">You cannot reply to this message.</small></div>` : ""}
