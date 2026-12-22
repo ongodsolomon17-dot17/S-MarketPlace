@@ -1,3 +1,7 @@
+## v9.31 - Icon buttons, settings search
+- Search, Categories and Refresh are now icon buttons (also the Search button inside the search layer). Built-in drawings are used until you add your own PNGs: frontend/icons/search-icon.png, categories-icon.png, refresh-icon.png. Each button has an accessible name and tooltip.
+- Settings: new "Search settings" box at the top. It looks through every setting heading, label and button, highlights the matches, opens the right screen and scrolls to the setting. Also finds Log out and Admin. Service worker v50.
+
 ## v9.30 - TikTok-style search, Mart/Services switch, Categories button, compact shops
 - Search: tapping the search bar (or Search) opens a full-screen search layer. Before typing: recent searches (this device only, clearable), jump-to chips, categories. After searching: tabs Products / Categories / Shops / Nearby. Products use the same cards and grid as the home feed. "near me" jumps to Nearby; Nearby can ask for your location (kept in the tab only). Picking a category closes the layer and filters the home feed. Press / to open it on desktop, Esc to close.
 - Header: Mart | Services switch. Services opens a Coming-soon page; opens and "Tell me when it's ready" taps are counted (totals per day only, no user data).

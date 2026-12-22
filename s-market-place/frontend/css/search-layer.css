@@ -82,3 +82,33 @@ body.sl-open { overflow: hidden; }
 body.trader-layout .sl-input input, .sl .sl-input input { border: 0 !important; box-shadow: none !important; background: transparent !important; border-radius: 0 !important; padding: 11px 0 !important; width: auto; outline: 0 !important; }
 .sl-input input::-webkit-search-cancel-button { display: none; }
 @media (max-width: 760px) { .site-header .brand > span:last-child { display: none; } }
+
+/* icon buttons (Search, Categories, Refresh). Drop your own PNG in /icons and it replaces the built-in drawing. */
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0 !important; border-radius: 14px; flex: none; }
+.icon-btn img { width: 24px; height: 24px; object-fit: contain; display: block; }
+.icon-btn .ic-fallback { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn.has-img .ic-fallback { display: none; }
+.icon-btn:not(.has-img) img { display: none; }
+.sl-go.icon-btn { border-radius: 50%; }
+
+/* settings search */
+.sh-search { position: relative; display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 0 14px; border: 1px solid var(--tl-line); border-radius: 999px; background: var(--tl-surface); }
+.sh-search:focus-within { border-color: var(--tl-blue-bright); }
+.sh-search input { flex: 1; min-width: 0; border: 0 !important; outline: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--tl-ink); font: inherit; padding: 12px 0 !important; border-radius: 0 !important; }
+.sh-search input::-webkit-search-cancel-button { display: none; }
+.sh-search button { flex: none; width: 24px; height: 24px; border: 0; border-radius: 50%; background: var(--tl-soft); color: var(--tl-ink); cursor: pointer; line-height: 1; }
+.sh-search svg { width: 18px; height: 18px; fill: none; stroke: var(--tl-muted); stroke-width: 2; stroke-linecap: round; }
+.sh-results { display: flex; flex-direction: column; border: 1px solid var(--tl-line); border-radius: 14px; background: var(--tl-surface); overflow: hidden; }
+.sh-results[hidden] { display: none; }
+.sh-hit { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--tl-line); background: none; color: var(--tl-ink); font: inherit; text-align: left; cursor: pointer; }
+.sh-hit:last-child { border-bottom: 0; }
+.sh-hit:hover { background: var(--tl-soft); }
+.sh-hit small { color: var(--tl-muted); }
+.sh-hit mark { background: color-mix(in srgb, var(--tl-gold) 45%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.sh-none { padding: 18px 14px; color: var(--tl-muted); }
+.sh-home.sh-searching > :not(.sh-search):not(.sh-results) { display: none !important; }
+.sh-flash { outline: 2px solid var(--tl-blue-bright); outline-offset: 4px; border-radius: 8px; transition: outline-color .4s; }
+label.sh-search { display: flex !important; flex-direction: row !important; align-items: center; margin: 0 0 14px !important; padding: 0 14px !important; min-height: 0; height: 46px; }
+label.sh-search svg { flex: none; width: 18px; height: 18px; }
+label.sh-search input { width: auto !important; flex: 1 1 auto; min-height: 0 !important; height: 100%; padding: 0 !important; }
+label.sh-search button { flex: none; }

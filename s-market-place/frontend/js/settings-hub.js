@@ -113,6 +113,7 @@
     secs.forEach(el => { delete el.dataset.shId; });
     n = 0;
     const cards = [], rowsList = [];
+    const groupOf = new Map();
     const rowOf = (key, title, ic, pills) => `<section class="more-row sh-rowgroup" aria-label="${esc(title)}"><div class="more-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">${ICONS[ic]}</svg></div><div class="more-row-copy"><h2>${esc(title)}</h2><p>${esc(note(key))}</p></div><div class="more-row-pills">${pills.join("")}</div></section>`;
     const pillOf = (el, id, group) => { const t = headingOf(el), v = statusOf(el), tag = recommended(el); const after = group === "account"; return `<button type="button" class="more-pill" data-sh-open="${id}"${group === "delivery" ? ' style="font-weight:700"' : ""}>${after ? "" : pillIcon(el)}<span>${esc(t)}</span>${v ? `<small class="sh-pill-val">${esc(v)}</small>` : ""}${tag ? `<em class="sh-pill-tag">${esc(tag)}</em>` : ""}${after ? pillIcon(el) : ""}${CHEV}</button>`; };
     GROUPS.forEach(group => {
@@ -121,6 +122,7 @@
         const el = secs.find(s => s.matches(sel));
         if (!el || placed.has(el)) return;
         placed.add(el);
+        groupOf.set(el, label(group));
         const id = idFor(el);
         if (headingOf(el)) pills.push(pillOf(el, id, group.key));
         if (group.key === "account") {
@@ -133,6 +135,7 @@
       if (rows.length) cards.push(`<section class="sh-card" aria-label="${esc(label(group))}"><h2 class="sh-card-head">${icon(group.icon)}<span>${esc(label(group))}</span></h2>${rows.join("")}</section>`);
     });
     const rest = secs.filter(el => !placed.has(el) && !el.classList.contains("profile-summary") && headingOf(el));
+    rest.forEach(el => groupOf.set(el, "More settings"));
     if (rest.length) rowsList.push(rowOf("more", "More settings", "more", rest.map(el => pillOf(el, idFor(el), "more"))));
     if (rest.length) cards.push(`<section class="sh-card" aria-label="More settings"><h2 class="sh-card-head">${icon("more")}<span>More settings</span></h2>${rest.map(el => rowHTML(el, idFor(el))).join("")}</section>`);
 
@@ -141,6 +144,8 @@
     hub.innerHTML = `
       <div class="sh-bar" hidden><button class="sh-back" type="button" data-sh-back aria-label="Back to settings">${icon("back")}</button><h2 class="sh-bar-title"></h2></div>
       <div class="sh-home">
+        <label class="sh-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="sh-search-input" type="search" autocomplete="off" placeholder="Search settings" aria-label="Search settings"><button type="button" id="sh-search-clear" aria-label="Clear" hidden>×</button></label>
+        <div class="sh-results" id="sh-results" hidden></div>
         <div class="sh-grid">${cards.join("")}</div>
         <div class="sh-rowlist">${rowsList.join("")}
           ${user.is_admin ? `<section class="more-row sh-rowgroup sh-rowadmin" aria-label="Admin"><div class="more-row-icon"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div><div class="more-row-copy"><h2>Admin</h2><p>Run the marketplace.</p></div><div class="more-row-pills"><button type="button" class="more-pill" data-page-link="admin"><span>Open admin</span>${CHEV}</button></div></section>` : ""}
@@ -153,7 +158,64 @@
       </div>`;
     root.querySelector(":scope > .sh-hub")?.remove();
     root.prepend(hub);
+    buildSearchIndex(secs, groupOf, user);
+    if (searchQuery) { const i = hub.querySelector("#sh-search-input"); i.value = searchQuery; runSettingsSearch(searchQuery); }
   }
+
+  /* ---------------------------------------------------------------- settings search
+     Looks through every section's own heading, labels and buttons, so each setting can be found by the words on screen. */
+  let searchQuery = "", searchIndex = [];
+  const norm = t => String(t || "").replace(/\s+/g, " ").trim();
+  function buildSearchIndex(secs, groupOf, user) {
+    searchIndex = [];
+    secs.forEach(el => {
+      const id = el.dataset.shId, title = headingOf(el);
+      if (!id || !title) return;
+      const items = [];
+      el.querySelectorAll("h3, h4, legend, label, button, summary, .help, .muted").forEach(node => {
+        const text = norm(node.cloneNode(true).textContent).slice(0, 90);
+        if (text.length > 2 && text.toLowerCase() !== title.toLowerCase() && !items.some(i => i.text === text)) items.push({ text, node });
+      });
+      searchIndex.push({ id, el, title, group: groupOf.get(el) || "Settings", items: items.slice(0, 60) });
+    });
+    if (user && user.is_admin) searchIndex.push({ page: "admin", title: "Admin", group: "Settings", items: [], words: "admin panel staff" });
+    searchIndex.push({ logout: true, title: "Log out", group: "Settings", items: [], words: "log out logout sign out" });
+  }
+  const hi = (text, tokens) => {
+    const raw = String(text), flags = new Array(raw.length).fill(false), low = raw.toLowerCase();
+    tokens.forEach(t => { let at = low.indexOf(t); while (at !== -1) { for (let k = at; k < at + t.length; k++) flags[k] = true; at = low.indexOf(t, at + t.length); } });
+    let out = "", on = false;
+    for (let k = 0; k < raw.length; k++) { if (flags[k] !== on) { out += on ? "</mark>" : "<mark>"; on = flags[k]; } out += esc(raw[k]); }
+    return out + (on ? "</mark>" : "");
+  };
+  function runSettingsSearch(q) {
+    searchQuery = q.trim();
+    const home = root.querySelector(".sh-home"), box = root.querySelector("#sh-results");
+    if (!home || !box) return;
+    root.querySelector("#sh-search-clear").hidden = !q;
+    const tokens = searchQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    home.classList.toggle("sh-searching", tokens.length > 0);
+    box.hidden = !tokens.length;
+    if (!tokens.length) return;
+    const hits = [];
+    searchIndex.forEach((entry, i) => {
+      const t = entry.title.toLowerCase(), words = (entry.words || "").toLowerCase();
+      const matchedItems = entry.items.filter(it => tokens.every(w => it.text.toLowerCase().includes(w)));
+      const inTitle = tokens.every(w => t.includes(w) || words.includes(w) || entry.group.toLowerCase().includes(w));
+      if (!inTitle && !matchedItems.length) return;
+      hits.push({ entry, i, matchedItems: matchedItems.slice(0, 3), score: inTitle ? 2 : 1 });
+    });
+    hits.sort((a, b) => b.score - a.score);
+    box.innerHTML = hits.length ? hits.slice(0, 20).map(h => {
+      const e = h.entry, first = h.matchedItems[0];
+      const attrs = e.id ? `data-sh-open="${e.id}"${first ? ` data-sh-node="${e.items.indexOf(first)}"` : ""}` : e.logout ? "data-logout" : `data-page-link="${e.page}"`;
+      return `<button type="button" class="sh-hit" ${attrs}><strong>${hi(e.title, tokens)}</strong><small>${esc(e.group)}${h.matchedItems.length ? " · " + h.matchedItems.map(m => hi(m.text, tokens)).join(" · ") : ""}</small></button>`;
+    }).join("") : `<p class="sh-none">No setting matches “${esc(searchQuery)}”.</p>`;
+  }
+  root.addEventListener("input", event => { if (event.target.id === "sh-search-input") runSettingsSearch(event.target.value); });
+  root.addEventListener("click", event => {
+    if (event.target.closest("#sh-search-clear")) { const i = root.querySelector("#sh-search-input"); i.value = ""; runSettingsSearch(""); i.focus(); }
+  });
 
   function showScreen(el) {
     openEl = el;
@@ -201,7 +263,18 @@
   new MutationObserver(() => requestAnimationFrame(refresh)).observe(root, { childList: true });
   root.addEventListener("click", event => {
     const open = event.target.closest("[data-sh-open]");
-    if (open) { const el = sections().find(s => s.dataset.shId === open.dataset.shOpen); if (el) showScreen(el); return; }
+    if (open) {
+      const el = sections().find(s => s.dataset.shId === open.dataset.shOpen);
+      if (el) {
+        const entry = searchIndex.find(x => x.id === open.dataset.shOpen), nodeAt = open.dataset.shNode;
+        showScreen(el);
+        if (entry && nodeAt !== undefined && entry.items[+nodeAt]) {
+          const node = entry.items[+nodeAt].node;
+          setTimeout(() => { if (node.isConnected && node.offsetParent) { node.scrollIntoView({ block: "center", behavior: "smooth" }); node.classList.add("sh-flash"); setTimeout(() => node.classList.remove("sh-flash"), 1800); } }, 80);
+        }
+      }
+      return;
+    }
     if (event.target.closest("[data-sh-back]")) showHome();
   });
   /* choosing a theme changes the Display status text */
