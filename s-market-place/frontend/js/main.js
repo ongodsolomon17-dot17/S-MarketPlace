@@ -72,7 +72,7 @@ document.addEventListener("click", async event => {
   /* ---- home screen: chips, search, refresh, load more ---- */
   const chip = closest(".chip");
   if (chip) { selectCategory(chip.dataset.category); return; }
-  if (target.id === "search-button") { runSearch(); return; }
+  if (target.id === "search-button") { if (typeof openSearchLayer === "function") openSearchLayer(); else runSearch(); return; }
   if (target.id === "refresh-feed-button") { refreshFeed(); return; }
   if (target.id === "load-more-button") { target.disabled = true; await loadHome(true); target.disabled = false; return; }
   if (closest("[data-scroll-to]")) { document.getElementById(closest("[data-scroll-to]").dataset.scrollTo)?.scrollIntoView({ behavior: "smooth" }); return; }
@@ -255,7 +255,7 @@ document.addEventListener("keydown", event => {
 
 /* Search box: Enter searches. */
 document.getElementById("market-search").addEventListener("keydown", event => {
-  if (event.key === "Enter") { event.preventDefault(); runSearch(); }
+  if (event.key === "Enter") { event.preventDefault(); if (typeof openSearchLayer === "function") openSearchLayer(); else runSearch(); }
 });
 
 /* Forms. */

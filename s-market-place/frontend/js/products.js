@@ -292,35 +292,18 @@ function refreshFeed() {
    ---------------------------------------------------------------------------- */
 /** The finder stays closed until tapped; then it lists shops and can be searched by name or @username. */
 let traderFinderOpen = false;
+let traderFinderLimit = 8;
 async function loadTraders() {
   if (!traderFinderOpen) return;
   const query = (document.getElementById("trader-find-input")?.value || "").trim();
   const target = document.getElementById("trader-results");
   try {
     const traders = await apiRequest(`/api/traders?q=${encodeURIComponent(query)}`);
-    target.innerHTML = traders.length ? traders.map(trader => {
-      const name = trader.store_name || `${trader.first_name} ${trader.last_name}`;
-      const username = escapeHTML(trader.username);
-      const items = Number(trader.product_count) || 0;
-      return `
-      <article class="trader-card" data-open-store="${username}">
-        <div class="trader-card-top">
-          <div class="trader-avatar" aria-hidden="true">${trader.profile_image
-            ? `<img src="${escapeHTML(trader.profile_image)}" alt="" class="avatar-image">`
-            : escapeHTML((trader.store_name || trader.first_name || "T").slice(0, 1).toUpperCase())}</div>
-          <div class="trader-card-copy">
-            <h4>${escapeHTML(name)}${verifiedBadgeHTML(trader.is_verified, true)}</h4>
-            <p class="trader-handle">@${username}</p>
-          </div>
-        </div>
-        <p class="trader-bio">${escapeHTML(trader.store_description || "Browse this trader's products.")}</p>
-        <div class="trader-card-foot">
-          <span class="trader-stat"><strong>${items}</strong> ${items === 1 ? "item" : "items"}</span>
-          ${trader.rating ? `<span class="trader-stat">★ <strong>${Number(trader.rating).toFixed(1)}</strong></span>` : ""}
-          <button type="button" class="outline-button" data-open-store="${username}">Visit shop</button>
-        </div>
-      </article>`;
-    }).join("") : '<p class="muted">No trader shops matched that search yet.</p>';
+    // Small one-line rows (like a contacts list) so a big marketplace stays easy to scan; 8 at a time.
+    const shown = traders.slice(0, traderFinderLimit);
+    target.innerHTML = traders.length
+      ? `<div class="shop-list">${shown.map(shopRowHTML).join("")}</div>${traders.length > shown.length ? `<button type="button" class="outline-button shop-list-more" data-more-traders>Show more (${traders.length - shown.length})</button>` : ""}`
+      : '<p class="muted">No trader shops matched that search yet.</p>';
   } catch (error) {
     target.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;
   }
@@ -338,7 +321,8 @@ async function loadTraders() {
     toggle.setAttribute("aria-expanded", String(traderFinderOpen));
     if (traderFinderOpen) { loadTraders(); focusIfDesktop(input); }
   });
-  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(loadTraders, 250); });
+  input.addEventListener("input", () => { clearTimeout(timer); traderFinderLimit = 8; timer = setTimeout(loadTraders, 250); });
+  document.addEventListener("click", event => { if (event.target.closest?.("[data-more-traders]")) { traderFinderLimit += 8; loadTraders(); } });
 })();
 
 /* ----------------------------------------------------------------------------

@@ -1,3 +1,10 @@
+## v9.30 - TikTok-style search, Mart/Services switch, Categories button, compact shops
+- Search: tapping the search bar (or Search) opens a full-screen search layer. Before typing: recent searches (this device only, clearable), jump-to chips, categories. After searching: tabs Products / Categories / Shops / Nearby. Products use the same cards and grid as the home feed. "near me" jumps to Nearby; Nearby can ask for your location (kept in the tab only). Picking a category closes the layer and filters the home feed. Press / to open it on desktop, Esc to close.
+- Header: Mart | Services switch. Services opens a Coming-soon page; opens and "Tell me when it's ready" taps are counted (totals per day only, no user data).
+- Home: a Categories button sits first in the Random/New/Refresh row and opens the layer on Categories.
+- Find a trader's shop: small one-line rows (avatar, name, @handle, items, rating), 8 at a time with "Show more", scrollable.
+- Admin: new "Interest" tab with a 30-day chart for Services and Wishlist. DB (additive): table interest_clicks. New: backend/routes/interest.py, js/search-layer.js, css/search-layer.css. Service worker v49.
+
 ## v9.29 - Marketplace "Sell with us" banner sticks to the bottom
 - The banner now always sits at the bottom of the marketplace page, even with few products (CSS only, end of css/trader-responsive.css). Service worker v48.
 

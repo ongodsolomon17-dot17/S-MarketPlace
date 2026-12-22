@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="css/chat.css">
   <link rel="stylesheet" href="css/features.css">
   <link rel="stylesheet" href="css/staff.css">
+  <link rel="stylesheet" href="css/search-layer.css">
 
 
   <link rel="manifest" href="manifest.webmanifest">
@@ -60,6 +61,7 @@
   <script src="js/security.js" defer></script>
   <script src="js/locations.js" defer></script>
   <script src="js/extras.js" defer></script>
+  <script src="js/search-layer.js" defer></script>
   <script src="js/countries.js" defer></script>
   <script src="js/account-security.js" defer></script>
   <script src="js/staff-core.js" defer></script>
@@ -86,6 +88,10 @@
       <span class="brand-mark"><img src="images/Stechlogo.png" alt="S" height="40" width="40" style="border-radius: 22%;"></span>
       <span><strong style="color: var(--gold);">STECH MART</strong><small>MULTI TRADER MARKETPLACE</small></span>
     </a>
+    <div class="mode-switch" role="group" aria-label="Marketplace type">
+      <button type="button" class="mode-btn is-on" data-mode="mart" aria-pressed="true">Mart</button>
+      <button type="button" class="mode-btn" data-mode="services" aria-pressed="false">Services <em>Soon</em></button>
+    </div>
     <div class="header-actions">
         <button class="icon-button chat-header-button" id="header-chat-button" type="button" data-open-chat aria-label="Messages" hidden><span aria-hidden="true"><img src="icons/chat-icon (2).png" alt="🗨️" height="35" width="35"></span><span class="cart-count" id="chat-count" hidden>0</span></button>
       <button class="icon-button" type="button" data-page-link="cart" aria-label="Open cart">
@@ -116,7 +122,7 @@
         <div class="search-panel">
           <label for="market-search">Search products, categories or traders</label>
           <div class="search-row">
-            <input id="market-search" type="search" placeholder="Try “red dress”, “cosmetic shops near me” or #skincare">
+            <input id="market-search" type="search" readonly data-open-search placeholder="Try “red dress”, “cosmetic shops near me” or #skincare">
             <button class="primary-button" id="search-button" type="button">Search</button>
           </div>
         </div>
@@ -129,6 +135,7 @@
         <div class="section-heading product-heading">
           <div><p class="eyebrow" id="feed-eyebrow">PICKED FOR YOU</p><h2 id="feed-title">For you</h2></div>
           <div class="home-tools">
+            <button class="outline-button" id="open-categories" type="button" data-open-search="categories">▦ Categories</button>
             <div class="sort-wrap home-sort">
               <button type="button" class="outline-button" id="home-sort-button" aria-haspopup="true" aria-expanded="false" title="Sort products">⇅ <span id="home-sort-label">Random</span></button>
               <div class="sort-menu" id="home-sort-menu" role="menu" hidden>
@@ -170,6 +177,18 @@
     <!-- ============================== PRODUCT DETAIL ==============================
          Opens when a shopper taps a product's picture, name or description.
          The full product is shown as one block, with other items listed underneath. -->
+    <!-- ============================== SERVICES (coming soon) ============================== -->
+    <section class="page-panel" id="page-services" data-page="services" hidden>
+      <div class="soon-card">
+        <span class="soon-badge">COMING SOON</span>
+        <h1>Services</h1>
+        <p>Hotels, schools, skilled workers and more: browse, book and pay inside STECH MART. We are building it now.</p>
+        <div class="soon-grid"><div><span>🏨</span>Hotels &amp; stays</div><div><span>🎓</span>Schools &amp; lessons</div><div><span>🛠</span>Skilled work</div><div><span>💇</span>Beauty &amp; wellness</div><div><span>🩺</span>Health &amp; clinics</div><div><span>🚚</span>Errands &amp; logistics</div></div>
+        <button class="primary-button" id="services-notify" type="button">🔔 Tell me when it’s ready</button>
+        <p class="muted small-note">We only count how many people are interested. Nothing personal is saved.</p>
+      </div>
+    </section>
+
     <section class="page-panel" id="page-product" data-page="product" hidden>
       <div class="detail-back"><button class="outline-button" type="button" data-back>← Back</button></div>
       <article id="product-detail" class="product-detail"></article>
@@ -610,6 +629,18 @@
   </main>
 
   <!-- ============================== BOTTOM MENU ============================== -->
+
+  <!-- ============================== SEARCH LAYER (full-screen, opens from the search bar or Categories) ============================== -->
+  <div class="sl" id="search-layer" role="dialog" aria-modal="true" aria-label="Search" hidden>
+    <div class="sl-top">
+      <button class="sl-back" id="sl-back" type="button" aria-label="Close search">‹</button>
+      <label class="sl-input"><span aria-hidden="true">⌕</span><input id="sl-input" type="search" autocomplete="off" enterkeyhint="search" placeholder="Search products, shops, #tags…"><button id="sl-clear" type="button" aria-label="Clear" hidden>×</button></label>
+      <button class="primary-button sl-go" id="sl-go" type="button">Search</button>
+    </div>
+    <div class="sl-tabs" id="sl-tabs" role="tablist" hidden></div>
+    <div class="sl-body" id="sl-body"></div>
+  </div>
+
   <nav class="bottom-nav" aria-label="Main navigation">
     <button type="button" class="nav-item is-current" data-page-link="home"><span class="nav-symbol"><img src="/icons/home-icon-circle.png" alt="🏠" height="30" width="30"></span><span>Marketplace</span></button>
     <button type="button" class="nav-item" data-page-link="deals"><span class="nav-symbol"><img src="/icons/fast-finger-icon.png" alt="" height="30" width="30"></span><span>Fast Finger</span></button>

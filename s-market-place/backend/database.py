@@ -270,6 +270,10 @@ SCHEMA = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
     "CREATE INDEX IF NOT EXISTS idx_sms_sends_user ON sms_sends(user_id, created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_sms_sends_phone ON sms_sends(phone, created_at DESC)",
+    """CREATE TABLE IF NOT EXISTS interest_clicks (
+        day DATE NOT NULL, kind VARCHAR(20) NOT NULL,
+        views INTEGER NOT NULL DEFAULT 0, notifies INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, kind))""",
     """CREATE TABLE IF NOT EXISTS security_log (
         id BIGSERIAL PRIMARY KEY,
         user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,

@@ -99,6 +99,8 @@ function showPage(name, options = {}) {
   if (name === "notifications") loadNotificationsPage();
   if (name === "liked") loadLikedPage();
   if (name === "following") loadFollowingPage();
+  if (name === "services" && typeof onServicesOpen === "function") onServicesOpen();
+  if (typeof syncModeSwitch === "function") syncModeSwitch(name);
 
   if (options.restoreScroll !== undefined) window.scrollTo(0, options.restoreScroll);
   else window.scrollTo({ top: 0, behavior: "smooth" });

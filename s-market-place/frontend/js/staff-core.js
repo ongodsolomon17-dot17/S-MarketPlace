@@ -77,7 +77,7 @@
   /* ---------------------------------------------------------------- roles decide the tabs */
   const TAB_DEFS = [["overview", "Overview", null], ["activity", "Activity", "overview.view"], ["reports", "Reports", "report.view"], ["appeals", "Appeals", "appeal.review"],
     ["traders", "Traders", "trader.view"], ["notices", "Notices", "notice.send"], ["disputes", "Disputes", "dispute.manage"], ["payouts", "Payouts", "payout.manage"],
-    ["delivery", "Delivery", "delivery.manage"], ["subs", "Subscriptions", "plan.manage"], ["chat", "Chat & support", "chat.moderate"], ["audit", "Audit log", "overview.view"],
+    ["delivery", "Delivery", "delivery.manage"], ["subs", "Subscriptions", "plan.manage"], ["chat", "Chat & support", "chat.moderate"], ["audit", "Audit log", "overview.view"], ["interest", "Interest", "overview.view"],
     ["staff", "Staff", "staff.manage"], ["countries", "Countries", "staff.manage"], ["payments", "Payments & rates", "staff.manage"], ["payhealth", "Payments health", "payout.manage"], ["corridors", "Cross-border", "corridor.view"], ["cbrates", "Delivery prices", "corridor.view"], ["security", "Security", "@owner"], ["mysec", "My security", null]];
   const originalRenderAdmin = window.renderAdmin;
   window.renderAdmin = async function () {
