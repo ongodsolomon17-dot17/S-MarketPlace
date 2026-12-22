@@ -50,7 +50,7 @@ function uiDialog(html, collect = () => true) {
     uiModalDone = resolve;
     uiModalCollect = collect;
     const root = ensureUiModal();
-    root.querySelector(".ui-modal-card").innerHTML = html;
+    root.querySelector(".ui-modal-card").innerHTML = '<button type="button" class="ui-x" data-ui-cancel aria-label="Close">×</button>' + html;   // every pop-up gets a round × (same as Cancel)
     root.hidden = false;
     document.body.classList.add("modal-open");
     // Phones and tablets: never pop the keyboard open by itself. Focus a button (or the card) instead; the shopper taps the field they want.

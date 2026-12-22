@@ -1,3 +1,8 @@
+## v9.26 - Pop-up layering + close buttons, theme icons
+- "Set exact delivery location" (and every other pop-up made by the app) fell BEHIND the checkout window because its layer was lower; pop-ups now sit above all windows. Payment-success and incoming-call screens were raised too.
+- Every pop-up now has a round x (same as Cancel); the Rate-a-trader window got its missing x. Escape still closes only the top pop-up.
+- Theme pill now uses your lightTheme.png / darkTheme.png icons (dark icon is lightened on the dark theme). Service worker v45.
+
 ## v9.25 - Settings fixes, theme switch, contrast, delivery message
 - Admin: the new Settings layout now has an Admin row for admins on desktop too (it was only in the phone/tablet footer).
 - Theme: new pill switch (sun / moon, tooltips, keyboard friendly) using the app's own colours. Fixed the bug where the Theme section dropped below the Log out button after choosing a theme (the page re-drew and the open screen was forgotten; also a click inside Settings wrongly reset it).
