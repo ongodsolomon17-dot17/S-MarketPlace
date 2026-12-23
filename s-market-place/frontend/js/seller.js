@@ -108,7 +108,7 @@ function syncSubscriptionCrown() {
   const withinReminderWindow = daysLeft !== null && daysLeft <= 5;
   const expired = status === "expired" || status === "cancelled";
   button.hidden = !trader || !(withinReminderWindow || expired);
-  if (button.hidden) closeTraderSubscriptionModal();
+  if (button.hidden && !trader) closeTraderSubscriptionModal();   // opened from Settings: stay open for traders
 }
 
 function maybeShowDailySubscriptionReminder() {
@@ -208,7 +208,7 @@ async function loadTraderSubscription() {
     if (freePeriod) {                                  // the member's country has not opened paid subscriptions: Pro features are free
       const pill = document.getElementById("trader-subscription-status");
       pill.textContent = "Free for now"; pill.classList.remove("is-expired"); pill.classList.add("is-active");
-      target.innerHTML = `<p><strong>Pro features are free for you for now.</strong></p><p class="muted">${paidStartsAt ? `Paid plans start on ${escapeHTML(formatDate(paidStartsAt))}. We will remind you before then.` : "When paid plans open in your country we will tell you well in advance."}</p>`;
+      target.innerHTML = `<div class="sub-meter"><div class="sub-gift" aria-hidden="true">🎁</div><div><p class="sub-meter-title">Pro features are free for you for now</p><p class="sub-meter-sub">${paidStartsAt ? `Paid plans start on ${escapeHTML(formatDate(paidStartsAt))}. We will remind you before then.` : "When paid plans open in your country we will tell you well in advance."}</p></div></div><ul class="sub-perks">${PRO_PERKS.map(p => `<li>${p}</li>`).join("")}</ul>`;
       return;
     }
 
@@ -238,40 +238,7 @@ async function loadTraderSubscription() {
     const canChoosePlan = !periodStillActive;
     const selectedPlan = subscription.plan === "yearly" ? "yearly" : "monthly";
 
-    target.innerHTML = `
-      <p><strong>Status:</strong> ${status}</p>
-      ${endDate ? `<p><strong>${endLabel}:</strong> ${escapeHTML(formatDate(endDate))}</p>` : ""}
-      ${subscription.status === "active"
-        ? `<p><strong>Auto-renew:</strong> ${subscription.auto_renew ? "On" : "Off"}</p>`
-        : ""}
-      ${subscription.status === "expired"
-        ? '<p class="muted">Existing products can still be viewed and edited, and available payouts can still be requested. Adding products and posting Fast Finger deals require an active subscription.</p>'
-        : ""}
-      <div class="earn-grid">
-        <div class="earn-box"><span>Monthly</span><strong>${plans.monthly ? formatPrice(plans.monthly, planCurrency) : "Unavailable"}</strong></div>
-        <div class="earn-box"><span>Yearly</span><strong>${plans.yearly ? formatPrice(plans.yearly, planCurrency) : "Unavailable"}</strong></div>
-      </div>
-
-      ${!paymentAvailable
-        ? '<p class="subscription-setup-note" role="status">Online subscription payments are being set up. Your marketplace owner needs to connect Paystack before you can subscribe.</p>'
-        : subscription.auto_renew && periodStillActive
-        ? `<p class="muted">Your subscription will renew automatically. You can turn this off and keep access until the paid period ends.</p>
-           <button class="outline-button" type="button" data-subscription-renewal-off>Turn off auto-renew</button>`
-        : canChoosePlan
-          ? `<p class="muted">${subscription.status === "trial"
-              ? "Choosing a plan starts paid access immediately."
-              : "Choose a plan to restore Pro access."}</p>
-             <fieldset class="subscription-choice">
-               <legend>Choose a plan</legend>
-               <label><input type="radio" name="trader-subscription-plan" value="monthly" ${selectedPlan === "monthly" ? "checked" : ""}> Monthly</label>
-               <label><input type="radio" name="trader-subscription-plan" value="yearly" ${selectedPlan === "yearly" ? "checked" : ""}> Yearly</label>
-             </fieldset>
-             <label class="subscription-choice">
-               <input type="checkbox" id="trader-subscription-auto-renew" ${canAutoRenew === false ? "disabled" : ""}>
-               ${canAutoRenew === false ? "Auto-renew is not available in your country yet (pay for one period at a time)" : "Turn on auto-renew"}
-             </label>
-             <button class="primary-button" type="button" data-subscription-checkout>Continue to payment</button>`
-          : '<p class="muted">Your paid period is still active. You can renew after it ends.</p>'}`;
+    target.innerHTML = subscriptionCardHTML({ subscription, plans, planCurrency, paymentAvailable, canAutoRenew, status, endDate, endLabel, periodStillActive, canChoosePlan, selectedPlan });
     maybeShowDailySubscriptionReminder();
   } catch (error) {
     traderSubscriptionLoaded = false;
@@ -281,6 +248,45 @@ async function loadTraderSubscription() {
     syncSubscriptionCrown();
     target.textContent = error.message;
   }
+}
+
+const PRO_PERKS = ["Add and edit products", "Post Fast Finger deals", "Payouts always available"];
+
+/** The subscription card body: time-left ring, perks, plan cards, auto-renew switch and the payment button. */
+function subscriptionCardHTML(c) {
+  const { subscription, plans, planCurrency, paymentAvailable, canAutoRenew, status, endDate, endLabel, periodStillActive, canChoosePlan, selectedPlan } = c;
+  const day = 86400000, now = Date.now();
+  const end = endDate ? Date.parse(endDate) : null;
+  const start = Date.parse(subscription.status === "trial" ? subscription.trial_starts_at : subscription.current_period_starts_at) || null;
+  const left = end ? Math.max(0, Math.ceil((end - now) / day)) : 0;
+  const pct = end && start && end > start ? Math.max(0, Math.min(100, Math.round((end - now) / (end - start) * 100))) : (left ? 100 : 0);
+  const headline = { trial: "Your free trial is running", active: "Pro is active", expired: "Your access has ended", cancelled: "Your subscription was cancelled" }[subscription.status] || "Subscription";
+  const sub = endDate ? `${endLabel} ${escapeHTML(formatDate(endDate))}${subscription.status === "active" ? ` · Auto-renew ${subscription.auto_renew ? "on" : "off"}` : ""}` : "";
+  const ring = `<div class="sub-meter"><div class="sub-ring" style="--p:${pct}"><div><span><b>${left}</b><small>${left === 1 ? "day left" : "days left"}</small></span></div></div><div><p class="sub-meter-title">${headline}</p><p class="sub-meter-sub">${sub}${subscription.status === "trial" && canChoosePlan ? ". Choosing a plan starts paid access immediately." : ""}</p></div></div>`;
+  const perks = n => `<ul class="sub-perks">${PRO_PERKS.slice(0, n).map(p => `<li>${p}</li>`).join("")}</ul>`;
+  const dead = subscription.status === "expired" || subscription.status === "cancelled";
+  const note = subscription.status === "expired"
+    ? '<p class="sub-note">Existing products can still be viewed and edited, and available payouts can still be requested. Adding products and posting Fast Finger deals require an active subscription.</p>' : "";
+  const m = plans.monthly, y = plans.yearly;
+  const saving = m && y && y < m * 12 ? Math.round((1 - y / (m * 12)) * 100) : 0;
+  const planCard = (key, label, price, per, extra, badge) => price ? `<label class="sub-plan">${badge}<input type="radio" name="trader-subscription-plan" value="${key}" ${selectedPlan === key ? "checked" : ""}><span class="sub-plan-card"><span class="sub-tick"></span><span class="sub-plan-name">${label}</span><span class="sub-plan-price">${formatPrice(price, planCurrency)} <small>/ ${per}</small></span><span class="sub-plan-extra">${extra}</span></span></label>` : "";
+  const planCards = `<div class="sub-plans">${planCard("monthly", "Monthly", m, "month", "Pay month by month", "")}${planCard("yearly", "Yearly", y, "year", y ? `${formatPrice(Math.round(y / 12), planCurrency)} a month` : "", saving > 0 ? `<span class="sub-save">SAVE ${saving}%</span>` : "")}</div>`;
+  let action;
+  if (!paymentAvailable) {
+    action = `<div class="sub-plans sub-plans-static">${[["Monthly", m], ["Yearly", y]].map(([l, p]) => `<div class="sub-plan"><span class="sub-plan-card"><span class="sub-plan-name">${l}</span><span class="sub-plan-price">${p ? formatPrice(p, planCurrency) : "Unavailable"}</span></span></div>`).join("")}</div>
+      <p class="subscription-setup-note" role="status">Online subscription payments are being set up. Your marketplace owner needs to connect Paystack before you can subscribe.</p>`;
+  } else if (subscription.auto_renew && periodStillActive) {
+    action = `<p class="sub-muted">Your subscription will renew automatically. You can turn this off and keep access until the paid period ends.</p>
+      <button class="sub-ghost" type="button" data-subscription-renewal-off>Turn off auto-renew</button>`;
+  } else if (canChoosePlan) {
+    action = `<h3 class="sub-h">Choose a plan</h3>${planCards}
+      <div class="sub-switch"><span><b>Auto-renew</b><small>${canAutoRenew === false ? "Not available in your country yet (pay for one period at a time)" : "Never miss a renewal. Turn off any time."}</small></span>
+        <label class="sub-toggle"><input type="checkbox" id="trader-subscription-auto-renew" ${canAutoRenew === false ? "disabled" : ""} aria-label="Turn on auto-renew"><i></i></label></div>
+      <button class="sub-cta" type="button" data-subscription-checkout>Continue to payment →</button>`;
+  } else {
+    action = '<p class="sub-muted">Your paid period is still active. You can renew after it ends.</p>';
+  }
+  return `${ring}${note}${dead ? '<h3 class="sub-h">What you get back</h3>' : ""}${perks(dead ? 3 : 3)}${action}`;
 }
 
 function traderHasProAccess() {

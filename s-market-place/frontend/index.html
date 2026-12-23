@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="css/features.css">
   <link rel="stylesheet" href="css/staff.css">
   <link rel="stylesheet" href="css/search-layer.css">
+  <link rel="stylesheet" href="css/subscription.css">
 
 
   <link rel="manifest" href="manifest.webmanifest">
@@ -759,13 +760,14 @@
     <div class="auth-backdrop" data-close-subscription-modal></div>
     <section class="auth-card subscription-modal" role="dialog" aria-modal="true" aria-labelledby="trader-subscription-title">
       <button class="auth-close" type="button" data-close-subscription-modal aria-label="Close subscription reminder">×</button>
-      <div class="subscription-modal-heading">
+      <div class="subscription-modal-heading sub-hero">
         <span class="subscription-modal-crown" aria-hidden="true"><img src="/icons/subscription-crown.png" alt=""></span>
-        <div><p class="eyebrow">TRADER PRO</p><h2 id="trader-subscription-title">Your subscription</h2></div>
+        <p class="sub-eyebrow">TRADER PRO</p>
+        <h2 id="trader-subscription-title">Your subscription</h2>
         <span class="subscription-status-pill" id="trader-subscription-status">Checking…</span>
       </div>
-      <div id="trader-subscription-content"><p class="muted">Loading your subscription…</p></div>
-      <div class="subscription-modal-footer"><p class="muted">You can review this again from the crown icon.</p><button class="outline-button" type="button" data-close-subscription-modal>Cancel</button></div>
+      <div class="sub-body" id="trader-subscription-content"><p class="muted">Loading your subscription…</p></div>
+      <div class="subscription-modal-footer"><p class="muted">You can review this again from Settings → Account, or the crown icon.</p><button class="outline-button" type="button" data-close-subscription-modal>Close</button></div>
     </section>
   </div>
   <div class="auth-overlay" id="product-overlay" hidden>

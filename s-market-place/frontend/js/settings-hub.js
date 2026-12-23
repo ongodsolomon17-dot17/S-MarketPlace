@@ -131,6 +131,11 @@
           rows.push(`<button class="sh-row sh-row-big" type="button" data-sh-open="${id}">${avatar}<span class="sh-row-text">${esc(headingOf(el))}<small>${user.role === "trader" ? "Trader" : "Buyer"} account · ${esc(user.email || "")} · Account @ ${esc(user.id)}</small></span><span class="sh-chev" aria-hidden="true"></span></button>`);
         } else rows.push(rowHTML(el, id));
       });
+      if (group.key === "account" && user.role === "trader") {
+        const subRow = `<button class="sh-row" type="button" data-open-subscription><span class="sh-row-text">Subscription</span><span class="sh-chev" aria-hidden="true"></span></button>`;
+        rows.push(subRow);
+        pills.push(`<button type="button" class="more-pill" data-open-subscription><span>Subscription</span><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round"><path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/></svg>${CHEV}</button>`);
+      }
       if (pills.length) rowsList.push(rowOf(group.key, label(group), group.icon, pills));
       if (rows.length) cards.push(`<section class="sh-card" aria-label="${esc(label(group))}"><h2 class="sh-card-head">${icon(group.icon)}<span>${esc(label(group))}</span></h2>${rows.join("")}</section>`);
     });
@@ -178,6 +183,7 @@
       });
       searchIndex.push({ id, el, title, group: groupOf.get(el) || "Settings", items: items.slice(0, 60) });
     });
+    if (user && user.role === "trader") searchIndex.push({ subscription: true, title: "Subscription", group: "Account", items: [], words: "subscription plan pro trial billing renew monthly yearly crown" });
     if (user && user.is_admin) searchIndex.push({ page: "admin", title: "Admin", group: "Settings", items: [], words: "admin panel staff" });
     searchIndex.push({ logout: true, title: "Log out", group: "Settings", items: [], words: "log out logout sign out" });
   }
@@ -208,7 +214,7 @@
     hits.sort((a, b) => b.score - a.score);
     box.innerHTML = hits.length ? hits.slice(0, 20).map(h => {
       const e = h.entry, first = h.matchedItems[0];
-      const attrs = e.id ? `data-sh-open="${e.id}"${first ? ` data-sh-node="${e.items.indexOf(first)}"` : ""}` : e.logout ? "data-logout" : `data-page-link="${e.page}"`;
+      const attrs = e.subscription ? "data-open-subscription" : e.id ? `data-sh-open="${e.id}"${first ? ` data-sh-node="${e.items.indexOf(first)}"` : ""}` : e.logout ? "data-logout" : `data-page-link="${e.page}"`;
       return `<button type="button" class="sh-hit" ${attrs}><strong>${hi(e.title, tokens)}</strong><small>${esc(e.group)}${h.matchedItems.length ? " · " + h.matchedItems.map(m => hi(m.text, tokens)).join(" · ") : ""}</small></button>`;
     }).join("") : `<p class="sh-none">No setting matches “${esc(searchQuery)}”.</p>`;
   }

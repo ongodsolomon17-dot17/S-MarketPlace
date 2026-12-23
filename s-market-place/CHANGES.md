@@ -1,3 +1,7 @@
+## v9.32 - Modern subscription card
+- The subscription card is rebuilt: gradient header with status pill, a days-left ring, perks list, selectable Monthly/Yearly plan cards (Save X% computed from your prices), auto-renew switch and one Continue-to-payment button. All five states (trial, active, expired, free for now, payments not set up) are restyled; every button, id and handler is unchanged.
+- Settings -> Account now has a Subscription entry (traders) that opens the card; Settings search finds it. Opening it from Settings no longer gets closed by the crown logic. css/subscription.css. Service worker v51.
+
 ## v9.31 - Icon buttons, settings search
 - Search, Categories and Refresh are now icon buttons (also the Search button inside the search layer). Built-in drawings are used until you add your own PNGs: frontend/icons/search-icon.png, categories-icon.png, refresh-icon.png. Each button has an accessible name and tooltip.
 - Settings: new "Search settings" box at the top. It looks through every setting heading, label and button, highlights the matches, opens the right screen and scrolls to the setting. Also finds Log out and Admin. Service worker v50.
