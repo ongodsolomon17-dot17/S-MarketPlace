@@ -14,13 +14,14 @@ const PAGE_SIZE = 24;   // products loaded per page ("Load more" fetches the nex
    Tapping the picture, name or description opens the full product block.
    ---------------------------------------------------------------------------- */
 function productCardHTML(product) {
-  const available = Boolean(product.available);
+  const vacation = Boolean(product.on_vacation);
+  const available = Boolean(product.available) && !vacation;
   const image = imageURL(product.image);
   const shopLink = `<button class="inline-store-link" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">${escapeHTML(product.store_name || "Trader shop")}</button>`;
   return `
     <article class="product-card">
       <div class="product-image-wrap" data-open-product="${product.id}" role="button" tabindex="0" aria-label="View ${escapeHTML(product.name)}">
-        <span class="availability ${available ? "" : "sold-out"}">${stockLabel(product)}</span>
+        <span class="availability ${available ? "" : "sold-out"}">${vacation ? "On vacation" : stockLabel(product)}</span>
         ${ribbonHTML(product)}
         ${image
           ? `<img class="product-image" src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" loading="lazy" data-hide-broken>`
@@ -34,9 +35,9 @@ function productCardHTML(product) {
         <div class="product-bottom">
           ${priceHTML(product)}
           <small class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? (product.delivery_kind === "per_km" ? "🚚 " + formatPrice(product.delivery_per_km) + " per km (your location)" : product.dynamic_delivery ? "🚚 Paid delivery" : (Number(product.delivery_fee) < 1 ? "🚚 Paid delivery" : "🚚 " + formatPrice(product.delivery_fee))) : "🚚 Free delivery"}</small>
-          <button class="small-add" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : "Sold out"}</button>
+          <button class="small-add" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : vacation ? "On vacation" : "Sold out"}</button>
         </div>
-        <div class="product-social">${likeButtonHTML(product)}${shareButtonHTML(product)}</div>
+        <div class="product-social">${likeButtonHTML(product)}${saveButtonHTML(product)}${shareButtonHTML(product)}</div>
       </div>
     </article>`;
 }
@@ -333,7 +334,8 @@ async function loadTraders() {
 let returnTo = { page: "home", scroll: 0 };   // where the Back button goes
 
 function productDetailHTML(product) {
-  const available = Boolean(product.available);
+  const vacation = Boolean(product.on_vacation);
+  const available = Boolean(product.available) && !vacation;
   return `
     <div class="detail-media">${galleryHTML(product)}</div>
     <div class="detail-info">
@@ -341,17 +343,17 @@ function productDetailHTML(product) {
       <h1 class="detail-title">${escapeHTML(product.name)}</h1>
       <div class="detail-price">${priceHTML(product)}</div>
       <p class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? (product.delivery_kind === "per_km" ? "🚚 " + formatPrice(product.delivery_per_km) + " per km (your location)" : product.dynamic_delivery ? "🚚 Paid delivery · price shown at checkout from your location" : (Number(product.delivery_fee) < 1 ? "🚚 Paid delivery" : "🚚 Delivery " + formatPrice(product.delivery_fee))) : "🚚 Free delivery"}</p>
-      <span class="availability inline ${available ? "" : "sold-out"}">${stockLabel(product)}</span>
+      ${vacation ? '<p class="vacation-note">🌴 This shop is on vacation and not taking new orders right now.</p>' : ""}<span class="availability inline ${available ? "" : "sold-out"}">${vacation ? "On vacation" : stockLabel(product)}</span>
       ${foldableDescription(product.description || "The trader has not added a description yet.")}
       ${hashtagChipsHTML(product.hashtags)}
       <div class="hero-actions">
-        <button class="primary-button" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : "Sold out"}</button>
+        <button class="primary-button" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : vacation ? "On vacation" : "Sold out"}</button>
         <button class="outline-button" type="button" data-open-store="${escapeHTML(product.trader_username || "")}">Visit shop →</button>
         <button class="outline-button" type="button" data-share-product="${Number(product.id)}">💬 Share in chat</button>
-        ${available ? "" : `<button class="outline-button" type="button" data-notify-me="${Number(product.id)}">🔔 Tell me when it is back</button>`}
+        ${available || vacation ? "" : `<button class="outline-button" type="button" data-notify-me="${Number(product.id)}">🔔 Tell me when it is back</button>`}
       </div>
       <p class="report-link"><button class="text-button" type="button" data-report-product="${Number(product.id)}">⚑ Report this product</button></p>
-      <div class="product-social is-detail">${likeButtonHTML(product)}${shareButtonHTML(product)}</div>
+      <div class="product-social is-detail">${likeButtonHTML(product)}${saveButtonHTML(product)}${shareButtonHTML(product)}</div>
     </div>`;
 }
 

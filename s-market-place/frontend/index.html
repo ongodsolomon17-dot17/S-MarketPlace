@@ -190,6 +190,19 @@
       </div>
     </section>
 
+    <!-- ============================== WISHLIST (coming soon) ============================== -->
+    <section class="page-panel" id="page-wishlist" data-page="wishlist" hidden>
+      <div class="soon-card">
+        <span class="soon-badge">COMING SOON</span>
+        <h1>Wishlist</h1>
+        <p>Save items for later, get price-drop alerts and share lists with friends. We are building it now. Your Liked products stay exactly where they are.</p>
+        <div class="soon-grid"><div><span>🔔</span>Price-drop alerts</div><div><span>📂</span>Named lists</div><div><span>🔗</span>Share a list</div></div>
+        <button class="primary-button" id="wishlist-notify" type="button">🔔 Tell me when it’s ready</button>
+        <button class="outline-button" type="button" data-page-link="liked">Open my Liked products</button>
+        <p class="muted small-note">We only count how many people are interested. Nothing personal is saved.</p>
+      </div>
+    </section>
+
     <section class="page-panel" id="page-product" data-page="product" hidden>
       <div class="detail-back"><button class="outline-button" type="button" data-back>← Back</button></div>
       <article id="product-detail" class="product-detail"></article>
@@ -323,6 +336,7 @@
           <section class="more-row"><div class="more-row-icon"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 12h4v9H4zm6-8h4v17h-4zm6 5h4v12h-4z"/></svg></div><div class="more-row-copy"><h2>Overview</h2><p>Get insights and visibility into your shop performance.</p></div><div class="more-row-pills"><button type="button" class="more-pill" data-more-pane="summary"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 3h8l5 5v13H6zM13 4.5V9h4.5M9 13h7v1.5H9zm0 3.5h7V18H9z"/></svg><span>Summary</span><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button><button type="button" class="more-pill" data-more-pane="stats"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Statistics</span><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button><button type="button" class="more-pill" data-more-pane="visibility"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 5C6.5 5 2.7 9.2 1.5 12c1.2 2.8 5 7 10.5 7s9.3-4.2 10.5-7C21.3 9.2 17.5 5 12 5zm0 11a4 4 0 110-8 4 4 0 010 8zm0-2a2 2 0 100-4 2 2 0 000 4z"/></svg><span>Search visibility</span><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button></div></section>
           <section class="more-row"><div class="more-row-icon"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9l1.5-5h15L21 9a3 3 0 01-5 2 3 3 0 01-4 0 3 3 0 01-4 0 3 3 0 01-5-2zm1 5.5V21h16v-6.5a4 4 0 01-1 .2V19h-5v-4h-4v4H5v-4.3a4 4 0 01-1-.2z"/></svg></div><div class="more-row-copy"><h2>Shop</h2><p>Manage your shop products and orders.</p></div><div class="more-row-pills"><button type="button" class="more-pill" data-page-link="trader-products"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l9 4.5v11L12 22l-9-4.5v-11zm0 2.2L6.2 7 12 9.8 17.8 7zM5 8.7v7.6l6 3V11.7zm14 0l-6 3v7.6l6-3z"/></svg><span>Products</span><em class="category-count" data-tile-count="products" hidden></em><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button><button type="button" class="more-pill" data-page-link="trader-orders"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 2h6v2h3a1 1 0 011 1v16a1 1 0 01-1 1H6a1 1 0 01-1-1V5a1 1 0 011-1h3zm1.5 2v2h3V4zM8 11h8v1.6H8zm0 3.5h8V16H8zM8 8h8v1.5H8z"/></svg><span>Orders to fulfil</span><em class="category-count" data-tile-count="to_fulfil" hidden></em><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button><button type="button" class="more-pill" data-page-link="trader-fulfilled"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 100 20 10 10 0 000-20zm-1.5 14.5L6 12l1.5-1.5 3 3 6-6L18 9z"/></svg><span>Fulfilled orders</span><em class="category-count" data-tile-count="fulfilled" hidden></em><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button></div></section>
           <section class="more-row"><div class="more-row-icon"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 002.4-2H9.6A2.5 2.5 0 0012 22zm7-5v-6a7 7 0 00-5-6.7V4a2 2 0 10-4 0v.3A7 7 0 005 11v6l-2 2v1h18v-1z"/></svg></div><div class="more-row-copy"><h2>Account</h2><p>Manage notifications and account activity.</p></div><div class="more-row-pills"><button type="button" class="more-pill" data-page-link="trader-notifications"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 002.4-2H9.6A2.5 2.5 0 0012 22zm7-5v-6a7 7 0 00-5-6.7V4a2 2 0 10-4 0v.3A7 7 0 005 11v6l-2 2v1h18v-1z"/></svg><span>Notifications</span><em class="category-count" data-tile-count="unread" hidden></em><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button><button type="button" class="more-pill" data-page-link="activity"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 109-9 9 9 0 00-6.5 3L3 9M3 4v5h5M12 7v5l3 2"/></svg><span>Activity</span><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button><button type="button" class="more-pill" data-page-link="orders"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 7V6a6 6 0 1112 0v1h3l-1 15H4L3 7zm2 0h8V6a4 4 0 10-8 0z"/></svg><span>My purchases</span><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button><button type="button" class="more-pill" data-more-pane="chat"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.6 2 11c0 2.2 1.1 4.2 3 5.6V21l4.2-2.3c.9.2 1.8.3 2.8.3 5.5 0 10-3.600 10-8s-4.500-8-10-8z"/></svg><span>Buyer chat</span><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button></div></section>
+          <section class="more-row"><div class="more-row-icon"><svg class="" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3C6.5 3 2 6.6 2 11c0 2.2 1.1 4.2 3 5.6V21l4.2-2.3c.9.2 1.8.3 2.8.3 5.5 0 10-3.600 10-8s-4.500-8-10-8z"/></svg></div><div class="more-row-copy"><h2>Messaging</h2><p>Be away without losing sales, and reply faster.</p></div><div class="more-row-pills"><button type="button" class="more-pill" data-page-link="trader-away"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20 14.5A8.500 8.500 0 019.500 4a8.500 8.500 0 1010.500 10.500z"/></svg><span>Away &amp; vacation</span><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button><button type="button" class="more-pill" data-page-link="trader-quick"><svg class="pill-ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg><span>Quick replies</span><svg class="pill-chev" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg></button></div></section>
         </div>
         <div class="more-content">
           <div class="more-pane" data-pane="summary">
@@ -397,10 +411,52 @@
         <p class="chat-feedback" id="chat-feedback" role="status" aria-live="polite"></p>
         <button type="button" class="primary-button" id="chat-save-button">Save chat setting</button>
       </section>
+
           </div>
         </div>
       </div>
       <button type="button" class="more-shop-link" data-open-my-store><span aria-hidden="true">◉</span>See my shop as buyers see it</button>
+    </section>
+
+    <section class="page-panel trader-management-page" id="page-trader-away" data-page="trader-away" hidden>
+      <button class="management-back-button page-back-button" type="button" data-page-link="trader-management" aria-label="Back to trade management">←</button>
+      <section class="page-intro"><p class="eyebrow">MORE · MESSAGING</p><h1>Away &amp; vacation</h1><p>Pause new orders or tell buyers when you will reply.</p></section>
+      <!-- Shop availability: vacation mode and the away message -->
+      <section class="panel-list management-panel" id="shop-status-panel" aria-labelledby="shop-status-title">
+        <div class="panel-title-row"><h2 id="shop-status-title">Away &amp; vacation</h2></div>
+        <p class="panel-supporting-copy">Going quiet for a while? Pause new orders, or just let buyers know when you will reply.</p>
+        <label class="switch-row"><input type="checkbox" id="vac-on"><span><strong>Vacation mode</strong><small>Your products stay visible but nobody can order until you switch it off or the return date passes.</small></span></label>
+        <div class="vac-fields" id="vac-fields" hidden>
+          <label for="vac-until">Back on (optional)</label>
+          <input id="vac-until" type="date">
+          <label for="vac-msg">Message on your shop (optional)</label>
+          <input id="vac-msg" type="text" maxlength="200" placeholder="Back in January, thank you for your patience">
+        </div>
+        <label class="switch-row"><input type="checkbox" id="away-on"><span><strong>Auto-reply when I am away</strong><small>Buyers who message you get this reply once every 12 hours.</small></span></label>
+        <div class="vac-fields" id="away-fields" hidden>
+          <label for="away-msg">Your auto-reply</label>
+          <textarea id="away-msg" rows="3" maxlength="300" placeholder="Thanks for your message! I will reply as soon as I am back online."></textarea>
+        </div>
+        <p class="chat-feedback" id="shop-status-feedback" role="status" aria-live="polite"></p>
+        <button type="button" class="primary-button" id="shop-status-save">Save</button>
+      </section>
+
+    </section>
+
+    <section class="page-panel trader-management-page" id="page-trader-quick" data-page="trader-quick" hidden>
+      <button class="management-back-button page-back-button" type="button" data-page-link="trader-management" aria-label="Back to trade management">←</button>
+      <section class="page-intro"><p class="eyebrow">MORE · MESSAGING</p><h1>Quick replies</h1><p>Answers you send often, one tap away in any chat.</p></section>
+      <!-- Quick replies: short texts a trader can drop into a chat in one tap -->
+      <section class="panel-list management-panel" id="quick-replies-panel" aria-labelledby="quick-replies-title">
+        <div class="panel-title-row"><h2 id="quick-replies-title">Quick replies</h2></div>
+        <p class="panel-supporting-copy">Save answers you send often. In any chat, tap ⚡ and pick one. You can edit it before sending.</p>
+        <div id="quick-replies-list" class="quick-list"><p class="muted">Loading…</p></div>
+        <div class="quick-add">
+          <input id="qr-title" type="text" maxlength="40" placeholder="Name, e.g. Delivery time">
+          <textarea id="qr-body" rows="2" maxlength="500" placeholder="The text to send, e.g. Delivery takes 2 to 3 working days."></textarea>
+          <button type="button" class="outline-button" id="qr-add">Add quick reply</button>
+        </div>
+      </section>
     </section>
 
     <section class="page-panel trader-management-page" id="page-trader-notifications" data-page="trader-notifications" hidden>
@@ -502,6 +558,11 @@
       <button class="management-back-button page-back-button" type="button" data-page-link="account" aria-label="Back">←</button>
       <section class="page-intro"><p class="eyebrow">SAVED FOR LATER</p><h1>Liked products</h1></section>
       <div id="liked-content" class="product-grid"></div>
+    </section>
+    <section class="page-panel" id="page-saved" data-page="saved" hidden>
+      <button class="management-back-button page-back-button" type="button" data-page-link="account" aria-label="Back">←</button>
+      <section class="page-intro"><p class="eyebrow">PRIVATE</p><h1>Saved</h1><p>Products you kept for later. Only you can see this list.</p></section>
+      <div id="saved-content" class="product-grid"></div>
     </section>
     <section class="page-panel" id="page-following" data-page="following" hidden>
       <button class="management-back-button page-back-button" type="button" data-page-link="account" aria-label="Back">←</button>

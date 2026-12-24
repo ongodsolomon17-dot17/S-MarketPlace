@@ -181,6 +181,7 @@ document.addEventListener("click", event => {
     return;
   }
   if ((el = t.closest("[data-mode]"))) { setMode(el.dataset.mode); return; }
+  if (t.closest("#wishlist-notify")) { logInterest("wishlist", "notify"); showToast("Thanks! We'll let you know when Wishlist is ready."); t.closest("#wishlist-notify").disabled = true; return; }
   if (t.closest("#services-notify")) { logInterest("services", "notify"); showToast("Thanks! We'll let you know when Services is ready."); t.closest("#services-notify").disabled = true; }
 });
 document.getElementById("sl-input").addEventListener("input", () => { SL.mode = "start"; slRender(); });
@@ -203,6 +204,7 @@ function logInterest(kind, action) {
   // Counts only. No account, no location, no search words are sent.
   apiRequest(`/api/interest/${kind}`, { method: "POST", body: JSON.stringify({ action }) }).catch(() => {});
 }
+function onWishlistOpen() { logInterest("wishlist", "view"); const b = document.getElementById("wishlist-notify"); if (b) b.disabled = false; }
 function onServicesOpen() { logInterest("services", "view"); const b = document.getElementById("services-notify"); if (b) b.disabled = false; }
 
 /* ---------------------------------------------------------------- admin: interest chart */

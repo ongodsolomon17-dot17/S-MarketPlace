@@ -112,3 +112,17 @@ label.sh-search { display: flex !important; flex-direction: row !important; alig
 label.sh-search svg { flex: none; width: 18px; height: 18px; }
 label.sh-search input { width: auto !important; flex: 1 1 auto; min-height: 0 !important; height: 100%; padding: 0 !important; }
 label.sh-search button { flex: none; }
+
+/* vacation, away message, quick replies */
+.vacation-banner { display: flex; flex-direction: column; gap: 2px; margin: 12px 0; padding: 12px 14px; border-radius: 14px; background: rgba(232,184,74,.14); border: 1px solid rgba(232,184,74,.5); color: var(--tl-ink); }
+.vacation-note { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: rgba(232,184,74,.14); border: 1px solid rgba(232,184,74,.5); font-weight: 700; }
+.switch-row { display: flex; gap: 12px; align-items: flex-start; margin: 14px 0 6px; cursor: pointer; }
+.switch-row input { flex: none; width: 20px; height: 20px; margin-top: 3px; }
+.switch-row small { display: block; color: var(--tl-muted); }
+.vac-fields { display: grid; gap: 6px; margin: 0 0 8px 32px; }
+.vac-fields[hidden] { display: none; }
+.quick-list { display: grid; gap: 8px; margin: 10px 0; }
+.quick-item { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--tl-line); border-radius: 12px; background: var(--tl-soft); }
+.quick-item p { margin: 2px 0 0; color: var(--tl-muted); font-size: .85rem; overflow-wrap: anywhere; }
+.quick-add { display: grid; gap: 8px; margin-top: 10px; }
+#chat-quick-btn { font-size: 18px; }

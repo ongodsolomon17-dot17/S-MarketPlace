@@ -69,6 +69,33 @@ async function loadLikedPage() {
   }
 }
 
+async function loadSavedPage() {
+  const target = document.getElementById("saved-content");
+  if (!currentUser) { target.innerHTML = guestPromptHTML(); return; }
+  target.innerHTML = skeletonHTML(3);
+  try {
+    const { products, has_more } = await apiRequest("/api/saved/products");
+    savedLoaded = products.length;
+    target.innerHTML = products.length ? products.map(productCardHTML).join("") + (has_more ? '<button type="button" class="outline-button load-more" data-saved-more>Load more</button>' : "")
+      : '<div class="empty-state"><h2>Nothing saved yet.</h2><p>Tap Save on a product to keep it here. Only you can see this list.</p><button class="primary-button" type="button" data-page-link="home">Browse products</button></div>';
+  } catch (error) {
+    target.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;
+  }
+}
+
+let savedLoaded = 0;
+document.addEventListener("click", async event => {
+  const more = event.target.closest?.("[data-saved-more]");
+  if (!more) return;
+  more.disabled = true;
+  try {
+    const { products, has_more } = await apiRequest(`/api/saved/products?offset=${savedLoaded}`);
+    savedLoaded += products.length;
+    more.insertAdjacentHTML("beforebegin", products.map(productCardHTML).join(""));
+    if (has_more) more.disabled = false; else more.remove();
+  } catch (error) { showToast(error.message); more.disabled = false; }
+});
+
 async function loadFollowingPage() {
   const target = document.getElementById("following-content");
   if (!currentUser) { target.innerHTML = guestPromptHTML(); return; }
@@ -111,7 +138,9 @@ function buyerAccountHTML(user) {
       ${accountTileHTML("orders", "📦", "My orders", "Track and confirm")}
       ${accountTileHTML("notifications", "🔔", "Notifications", "Your latest updates", "unread")}
       <button type="button" class="account-tile" data-account-chat><span class="account-tile-icon" aria-hidden="true">💬</span><strong>Messages</strong><small>Chat with shops</small></button>
-      ${accountTileHTML("liked", "♥", "Liked products", "Saved for later")}
+      ${accountTileHTML("liked", "♥", "Liked products", "Products you hearted")}
+      ${accountTileHTML("saved", "🔖", "Saved", "Keep for later, privately")}
+      ${accountTileHTML("wishlist", "🎁", "Wishlist", "Coming soon")}
       ${accountTileHTML("following", "🏪", "Followed shops", "Shops you love")}
       ${accountTileHTML("cart", "🛒", "My cart", "Ready to check out")}
       ${accountTileHTML("activity", "◷", "Activity center", "What you've done")}

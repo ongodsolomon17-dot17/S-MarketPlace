@@ -415,7 +415,29 @@ def send_message(conversation_id):
             name = user.get('store_name') if user['role'] == 'trader' and user.get('store_name') else user['first_name']
             escrow_service.notify(con, _other_id(conv, user['id']), f'New message from {name}', text[:80] or 'Sent you a file.', 'messages')
         message = cs.fetch_messages(con, conversation_id, user['id'], ids=[mid])[0]
+        _maybe_auto_reply(con, conv, user)
     return jsonify(message=message)
+
+
+def _maybe_auto_reply(con, conv, sender):
+    """A buyer wrote to a trader who is away or on vacation: send the trader's own away message (at most once every 12 hours per chat)."""
+    if conv['kind'] != 'direct' or sender['id'] == conv['trader_id']:
+        return
+    t = con.execute('SELECT id, away_on, away_message, vacation_on, vacation_until, vacation_message FROM users WHERE id=%s', (conv['trader_id'],)).fetchone()
+    if not t:
+        return
+    from routes.trader_tools import vacation_active
+    on_vacation = vacation_active(t)
+    note = (t['vacation_message'] if on_vacation and t['vacation_message'] else '') or (t['away_message'] if t['away_on'] else '')
+    if not (on_vacation or t['away_on']):
+        return
+    if not note:
+        note = 'This shop is on vacation, so new orders are paused. I will reply when I am back.'
+    recent = con.execute("""SELECT 1 FROM chat_messages WHERE conversation_id=%s AND sender_id=%s AND meta->>'auto' = 'true'
+                           AND created_at > NOW() - INTERVAL '12 hours' LIMIT 1""", (conv['id'], conv['trader_id'])).fetchone()
+    if recent:
+        return
+    cs.post_message(con, conv['id'], conv['trader_id'], 'text', ('🌙 Auto-reply: ' + note)[:cs.MESSAGE_MAX], meta={'auto': True})
 
 
 @bp.post('/api/chat/conversations/<int:conversation_id>/share-product')

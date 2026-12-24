@@ -125,6 +125,7 @@ function storeProfileHTML(shop) {
         <div><strong>${shop.sold}</strong><span>Sold</span></div>
         <div><strong>${Number(shop.likes) || 0}</strong><span>Likes</span></div>
       </div>
+      ${shop.vacation && shop.vacation.on ? `<div class="vacation-banner" role="status"><strong>🌴 On vacation</strong><span>${escapeHTML(shop.vacation.message || "This shop is not taking new orders right now.")}${shop.vacation.until ? ` Back on ${escapeHTML(new Date(shop.vacation.until).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}.` : ""}</span></div>` : ""}
       <div class="store-actions">${actions}</div>
       ${shop.rating_count ? `<button type="button" class="store-reviews-button" data-open-reviews="${escapeHTML(shop.username)}" aria-haspopup="dialog">★ Reviews (${escapeHTML(shop.rating_count)})</button>` : ""}
     </div>`;

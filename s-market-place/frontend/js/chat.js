@@ -280,6 +280,7 @@
         ${c.blocked ? `<div class="chat-blocked">You blocked this person. <button type="button" class="link-button" data-unblock="${c.other.id}">Unblock</button></div>` : c.status === "closed" && c.kind === "support" ? '<div class="chat-blocked">This conversation was closed. Send a message to reopen it.</div>' : ""}
         <form class="chat-composer" id="chat-composer" autocomplete="off">
           <label class="cm-icon-btn cm-attach" title="Send a picture" aria-label="Send a picture"><span aria-hidden="true"><img src="icons/camera.png" height="20" width="20" alt="📷"></span><input type="file" id="chat-file" accept="image/jpeg,image/png,image/webp" hidden></label>
+          ${typeof currentUser !== "undefined" && currentUser && currentUser.role === "trader" && c.kind === "direct" && !c.blocked ? '<button type="button" class="cm-icon-btn" id="chat-quick-btn" aria-label="Quick replies" title="Quick replies" aria-haspopup="true">⚡</button>' : ""}
           <textarea id="chat-input" rows="1" maxlength="2000" placeholder="Type a message" aria-label="Message" ${c.blocked ? "disabled" : ""}></textarea>
           <button type="button" class="cm-icon-btn" id="chat-mic" aria-label="Record a voice message" title="Voice message"><img src="icons/microphone.png" height="20" width="20" alt="🎤"></button>
           <button type="submit" class="cm-send" id="chat-send" aria-label="Send" hidden>➤</button>
@@ -407,6 +408,25 @@
   }
 
   /* ---------------------------------------------------------------- sending */
+  /* Quick replies (traders): tap one and its text is placed in the message box, ready to edit and send. */
+  let quickCache = null;
+  async function toggleQuickReplies() {
+    const box = $("chat-suggest");
+    if (!box) return;
+    if (!box.hidden && box.dataset.mode === "quick") { box.hidden = true; box.dataset.mode = ""; return; }
+    box.dataset.mode = "quick"; box.hidden = false; box.innerHTML = '<span class="muted">Loading…</span>';
+    try { if (!quickCache) quickCache = (await api("/api/trader/quick-replies")).replies; } catch (_) { box.innerHTML = '<span class="muted">Quick replies could not load.</span>'; return; }
+    box.innerHTML = quickCache.length
+      ? quickCache.map(r => `<button type="button" class="cm-chip" data-quick-reply="${r.id}" title="${escapeHTML(r.body)}">${escapeHTML(r.title)}</button>`).join("")
+      : '<span class="muted">No quick replies yet. Add them in Trade management → More → Quick replies.</span>';
+  }
+  function useQuickReply(id) {
+    const r = (quickCache || []).find(x => String(x.id) === String(id)); const input = $("chat-input");
+    if (!r || !input) return;
+    input.value = (input.value ? input.value + " " : "") + r.body; autosize(); focusIfDesktop(input);
+    const box = $("chat-suggest"); box.hidden = true; box.dataset.mode = "";
+  }
+  window.resetQuickRepliesCache = () => { quickCache = null; };
   function autosize() { const t = $("chat-input"); if (!t) return; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px"; $("chat-send").hidden = !t.value.trim(); $("chat-mic").hidden = !!t.value.trim(); }
 
   async function sendText() {
@@ -805,6 +825,8 @@
     if ((el = t.closest("[data-chat-filter]"))) { S.filter = el.dataset.chatFilter; S.conversations = []; S.listHasMore = false; document.querySelectorAll("[data-chat-filter]").forEach((b) => b.setAttribute("aria-selected", String(b === el))); loadConversations().then(renderList); return; }
     if ((el = t.closest("[data-open-conversation]"))) { openConversation(Number(el.dataset.openConversation), { highlight: el.dataset.highlight ? Number(el.dataset.highlight) : null }); return; }
     if (t.closest("#chat-back")) { closeThread(); return; }
+    if (t.closest("#chat-quick-btn")) { toggleQuickReplies(); return; }
+    if ((el = t.closest("[data-quick-reply]"))) { useQuickReply(el.dataset.quickReply); return; }
     if (t.closest("#chat-settings-btn")) { openSettings(); return; }
     if (t.closest("#chat-assistant-btn")) { openAssistant(); return; }
     if ((el = t.closest("[data-call]"))) { if (window.ChatCalls) window.ChatCalls.start(el.dataset.call); return; }

@@ -8,19 +8,52 @@
    ---------------------------------------------------------------------------- */
 let likedIds = new Set();
 let likesOwner = null;
+let savedIds = new Set();          // private "Saved for later" list
 
 /** Called whenever the signed-in person changes: fetch which hearts to fill. */
 async function refreshMyLikes() {
   const owner = currentUser ? currentUser.id : null;
   if (owner === likesOwner) return;
   likesOwner = owner;
-  likedIds = new Set();
-  paintLikes();
+  likedIds = new Set(); savedIds = new Set();
+  paintLikes(); paintSaved();
   if (!owner) return;
   try {
     const { product_ids } = await apiRequest("/api/likes/mine");
     if (likesOwner === owner) { likedIds = new Set(product_ids); paintLikes(); }
   } catch (_) { likesOwner = null; }          // try again next time
+  try {
+    const { product_ids } = await apiRequest("/api/saved/mine");
+    if (likesOwner === owner) { savedIds = new Set(product_ids); paintSaved(); }
+  } catch (_) { /* hearts still work; bookmarks fill in next time */ }
+}
+
+function paintSaved() {
+  document.querySelectorAll("[data-save]").forEach(button => {
+    const on = savedIds.has(Number(button.dataset.save));
+    button.classList.toggle("is-on", on);
+    button.setAttribute("aria-pressed", String(on));
+    const icon = button.querySelector("[data-save-icon]"); if (icon) icon.textContent = on ? "🔖" : "🏷";
+    const label = button.querySelector("[data-save-label]"); if (label) label.textContent = on ? "Saved" : "Save";
+  });
+}
+
+function saveButtonHTML(product) {
+  const on = savedIds.has(Number(product.id));
+  return `<button type="button" class="social-button save-button${on ? " is-on" : ""}" data-save="${Number(product.id)}" aria-pressed="${on}" aria-label="Save ${escapeHTML(product.name)} for later">
+    <span data-save-icon aria-hidden="true">${on ? "🔖" : "🏷"}</span> <span data-save-label>${on ? "Saved" : "Save"}</span></button>`;
+}
+
+async function toggleSave(button) {
+  if (!currentUser) { showToast("Log in to save products for later."); openAuth("login"); return; }
+  const id = Number(button.dataset.save);
+  button.disabled = true;
+  try {
+    const result = await apiRequest(`/api/products/${id}/save`, { method: savedIds.has(id) ? "DELETE" : "POST", body: JSON.stringify({}) });
+    if (result.saved) { savedIds.add(id); showToast("Saved. Find it in Account → Saved."); } else savedIds.delete(id);
+    paintSaved();
+  } catch (error) { showToast(error.message); }
+  button.disabled = false;
 }
 
 function paintLikes() {
@@ -205,6 +238,8 @@ document.addEventListener("click", event => {
   if (!t.closest) return;
   const like = t.closest("[data-like]");
   if (like) { toggleLike(like); return; }
+  const save = t.closest("[data-save]");
+  if (save) { toggleSave(save); return; }
   const share = t.closest("[data-share-link]");
   if (share) { shareProductLink(share.dataset.shareLink, share.dataset.shareName); return; }
   const inChat = t.closest("[data-share-product]");

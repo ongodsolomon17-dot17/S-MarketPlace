@@ -26,10 +26,12 @@ import config
 from database import db, ensure_schema
 from routes import accounts, admin, chat, chat_admin, community, deals, delivery, orders, seller, shop, social, trader_tools, wallet, security, growth, locations, shipping_admin, shipments, discovery, account_security, external_auth, staff_admin, cross_border, phone_verify, interest
 import maintenance
+from monitoring import init_monitoring
 from cloudflare import CloudflareRealIP
 
 def create_app():
     """Build and configure the Flask application."""
+    init_monitoring()                                                 # Sentry, only if SENTRY_DSN is set on Render
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024               # reject uploads over 5 MB
     app.wsgi_app = CloudflareRealIP(app.wsgi_app)                     # (does nothing unless TRUST_CLOUDFLARE=1) real visitor IP behind Cloudflare
@@ -102,6 +104,11 @@ def register_error_handlers(app):
         if isinstance(error, HTTPException):                          # 404, 405 and friends
             return jsonify(error=error.description), error.code
         app.logger.exception('Unhandled error')
+        try:
+            import sentry_sdk
+            sentry_sdk.capture_exception(error)                       # no-op unless Sentry is on
+        except ImportError:
+            pass
         return jsonify(error='Something went wrong on our side. Please try again.'), 500
 
 

@@ -322,3 +322,108 @@ def message_buyer(item_id):
         shop = g.user.get('store_name') or g.user['username']
         escrow_service.notify(con, item['buyer_id'], f'Message from {shop}', f"About {item['product_name']}: open My orders to read it.", 'orders')
     return jsonify(message='Message sent. The buyer will see it on their order.')
+
+
+# ============================================================================= Shop availability (vacation + away message) and quick replies
+_URL_RE = re.compile(r'(https?:|www\.|\.com\b|\.ng\b|t\.me/|wa\.me/)', re.I)
+LAGOS = timezone(timedelta(hours=1))
+
+
+def _clean_note(value, limit):
+    text = re.sub(r'\s+', ' ', re.sub(r'[\x00-\x1f\x7f]', ' ', str(value or ''))).strip()
+    return text[:limit]
+
+
+def vacation_active(row):
+    """True while the shop is on vacation: switched on, and the return date (if any) has not passed."""
+    if not row or not row.get('vacation_on'):
+        return False
+    until = row.get('vacation_until')
+    return until is None or until > datetime.now(timezone.utc)
+
+
+def public_vacation(row):
+    """What shoppers may see about a shop that is on vacation (never anything private)."""
+    if not vacation_active(row):
+        return {'on': False}
+    return {'on': True, 'until': iso(row.get('vacation_until')), 'message': row.get('vacation_message') or ''}
+
+
+@bp.get('/api/trader/shop-status')
+@require_role('trader')
+def get_shop_status():
+    with db() as con:
+        r = con.execute('SELECT vacation_on, vacation_until, vacation_message, away_on, away_message FROM users WHERE id=%s', (g.user['id'],)).fetchone()
+    until = r['vacation_until'].astimezone(LAGOS).date().isoformat() if r['vacation_until'] else ''
+    return jsonify(vacation_on=bool(r['vacation_on']), vacation_active=vacation_active(r), vacation_until=until,
+                   vacation_message=r['vacation_message'], away_on=bool(r['away_on']), away_message=r['away_message'])
+
+
+@bp.put('/api/trader/shop-status')
+@require_role('trader')
+def save_shop_status():
+    if too_many_requests('shop-status', 40, 3600):
+        return jsonify(error=TOO_MANY_MESSAGE), 429
+    data = _json_body()
+    vacation_on, away_on = bool(data.get('vacation_on')), bool(data.get('away_on'))
+    vmsg, amsg = _clean_note(data.get('vacation_message'), 200), _clean_note(data.get('away_message'), 300)
+    if _URL_RE.search(vmsg) or _URL_RE.search(amsg):
+        return jsonify(error='Links are not allowed in these messages. Write plain text.'), 400
+    if away_on and not amsg:
+        return jsonify(error='Write the message buyers should receive while you are away.'), 400
+    until = None
+    raw = str(data.get('vacation_until') or '').strip()
+    if raw:
+        try:
+            day = date.fromisoformat(raw)
+        except ValueError:
+            return jsonify(error='Choose a valid return date.'), 400
+        until = datetime(day.year, day.month, day.day, 23, 59, 59, tzinfo=LAGOS)
+        today = datetime.now(LAGOS).date()
+        if vacation_on and day < today:
+            return jsonify(error='The return date cannot be in the past.'), 400
+        if day > today + timedelta(days=180):
+            return jsonify(error='Choose a return date within the next 6 months, or leave it empty.'), 400
+    with db() as con:
+        con.execute('UPDATE users SET vacation_on=%s, vacation_until=%s, vacation_message=%s, away_on=%s, away_message=%s WHERE id=%s',
+                    (vacation_on, until, vmsg, away_on, amsg, g.user['id']))
+    return jsonify(message='Shop on vacation. New orders are paused.' if vacation_on else 'Saved.')
+
+
+QUICK_REPLY_LIMIT = 12
+
+
+@bp.get('/api/trader/quick-replies')
+@require_role('trader')
+def list_quick_replies():
+    with db() as con:
+        rows = con.execute('SELECT id, title, body FROM trader_quick_replies WHERE trader_id=%s ORDER BY id', (g.user['id'],)).fetchall()
+    return jsonify(replies=[dict(r) for r in rows], limit=QUICK_REPLY_LIMIT)
+
+
+@bp.post('/api/trader/quick-replies')
+@require_role('trader')
+def add_quick_reply():
+    if too_many_requests('quick-replies', 60, 3600):
+        return jsonify(error=TOO_MANY_MESSAGE), 429
+    data = _json_body()
+    title, body = _clean_note(data.get('title'), 40), _clean_note(data.get('body'), 500)
+    if not title or not body:
+        return jsonify(error='Give the reply a short name and the text to send.'), 400
+    if _URL_RE.search(body):
+        return jsonify(error='Links are not allowed in quick replies. Write plain text.'), 400
+    with db() as con:
+        con.execute('SELECT id FROM users WHERE id=%s FOR UPDATE', (g.user['id'],))
+        count = con.execute('SELECT COUNT(*) AS n FROM trader_quick_replies WHERE trader_id=%s', (g.user['id'],)).fetchone()['n']
+        if count >= QUICK_REPLY_LIMIT:
+            return jsonify(error=f'You can keep up to {QUICK_REPLY_LIMIT} quick replies. Delete one first.'), 400
+        row = con.execute('INSERT INTO trader_quick_replies(trader_id, title, body) VALUES(%s,%s,%s) RETURNING id, title, body', (g.user['id'], title, body)).fetchone()
+    return jsonify(reply=dict(row)), 201
+
+
+@bp.delete('/api/trader/quick-replies/<int:reply_id>')
+@require_role('trader')
+def delete_quick_reply(reply_id):
+    with db() as con:
+        gone = con.execute('DELETE FROM trader_quick_replies WHERE id=%s AND trader_id=%s RETURNING id', (reply_id, g.user['id'])).fetchone()
+    return (jsonify(message='Deleted.'), 200) if gone else (jsonify(error='Reply not found.'), 404)

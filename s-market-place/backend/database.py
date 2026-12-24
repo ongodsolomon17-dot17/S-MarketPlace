@@ -270,6 +270,17 @@ SCHEMA = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
     "CREATE INDEX IF NOT EXISTS idx_sms_sends_user ON sms_sends(user_id, created_at DESC)",
     "CREATE INDEX IF NOT EXISTS idx_sms_sends_phone ON sms_sends(phone, created_at DESC)",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS vacation_on BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS vacation_until TIMESTAMPTZ",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS vacation_message VARCHAR(200) NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS away_on BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS away_message VARCHAR(300) NOT NULL DEFAULT ''",
+    """CREATE TABLE IF NOT EXISTS trader_quick_replies (
+        id BIGSERIAL PRIMARY KEY,
+        trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title VARCHAR(40) NOT NULL, body VARCHAR(500) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_quick_replies_trader ON trader_quick_replies(trader_id, id)",
     """CREATE TABLE IF NOT EXISTS interest_clicks (
         day DATE NOT NULL, kind VARCHAR(20) NOT NULL,
         views INTEGER NOT NULL DEFAULT 0, notifies INTEGER NOT NULL DEFAULT 0,
@@ -319,6 +330,12 @@ SCHEMA = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (user_id, product_id))""",
     "CREATE INDEX IF NOT EXISTS idx_product_likes_product ON product_likes(product_id)",
+    """CREATE TABLE IF NOT EXISTS saved_items (
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (user_id, product_id))""",
+    "CREATE INDEX IF NOT EXISTS idx_saved_items_user ON saved_items(user_id, created_at DESC)",
     """CREATE TABLE IF NOT EXISTS product_shares (
         id BIGSERIAL PRIMARY KEY,
         user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -60,6 +60,60 @@ def liked_products():
     return jsonify(products=[public_product_dict(row) for row in rows], has_more=len(rows) == limit)
 
 
+# ----------------------------------------------------------------------------- saved for later (private)
+SAVED_LIMIT = 200
+
+
+@bp.post('/api/products/<int:product_id>/save')
+@require_login
+def save_product(product_id):
+    """Keep a product in my private "Saved" list. Nobody else (not even the trader) can see it."""
+    if too_many_requests('save', 120, 60):
+        return jsonify(error=TOO_MANY_MESSAGE), 429
+    with db() as con:
+        product = con.execute('SELECT trader_id FROM products WHERE id=%s AND is_active', (product_id,)).fetchone()
+        if not product:
+            return jsonify(error='This product is no longer available.'), 404
+        if product['trader_id'] == g.user['id']:
+            return jsonify(error="You can't save your own product."), 400
+        have = con.execute('SELECT COUNT(*)::int AS n FROM saved_items WHERE user_id=%s', (g.user['id'],)).fetchone()['n']
+        exists = con.execute('SELECT 1 FROM saved_items WHERE user_id=%s AND product_id=%s', (g.user['id'], product_id)).fetchone()
+        if have >= SAVED_LIMIT and not exists:
+            return jsonify(error=f'You can save up to {SAVED_LIMIT} products. Remove some first.'), 400
+        con.execute('INSERT INTO saved_items(user_id, product_id) VALUES(%s,%s) ON CONFLICT DO NOTHING', (g.user['id'], product_id))
+    return jsonify(saved=True)
+
+
+@bp.delete('/api/products/<int:product_id>/save')
+@require_login
+def unsave_product(product_id):
+    if too_many_requests('save', 120, 60):
+        return jsonify(error=TOO_MANY_MESSAGE), 429
+    with db() as con:
+        con.execute('DELETE FROM saved_items WHERE user_id=%s AND product_id=%s', (g.user['id'], product_id))
+    return jsonify(saved=False)
+
+
+@bp.get('/api/saved/products')
+@require_login
+def saved_products():
+    """My saved products that are still listed, newest first (sold-out ones stay so I can see when they return)."""
+    limit, offset = int_arg('limit', 40, 1, 100), int_arg('offset', 0, 0, 100000)
+    with db() as con:
+        rows = con.execute(PRODUCT_SELECT.replace(' WHERE p.is_active',
+                           ' JOIN saved_items mine ON mine.product_id = p.id AND mine.user_id = %s WHERE p.is_active')
+                           + ' ORDER BY mine.created_at DESC LIMIT %s OFFSET %s', (g.user['id'], limit, offset)).fetchall()
+    return jsonify(products=[public_product_dict(row) for row in rows], has_more=len(rows) == limit)
+
+
+@bp.get('/api/saved/mine')
+@require_login
+def my_saved_ids():
+    with db() as con:
+        rows = con.execute('SELECT product_id FROM saved_items WHERE user_id=%s ORDER BY created_at DESC LIMIT 500', (g.user['id'],)).fetchall()
+    return jsonify(product_ids=[row['product_id'] for row in rows])
+
+
 @bp.get('/api/following')
 @require_login
 def followed_shops():
@@ -82,6 +136,7 @@ def account_summary():
                  AND EXISTS (SELECT 1 FROM order_items i WHERE i.order_id=o.id AND i.fulfilment_status <> 'Delivered' AND i.escrow_status <> 'refunded')) AS on_the_way,
             (SELECT COUNT(*)::int FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.buyer_id=%(me)s AND i.fulfilment_status='Delivered') AS delivered,
             (SELECT COUNT(*)::int FROM product_likes l JOIN products p ON p.id=l.product_id AND p.is_active AND p.stock > 0 WHERE l.user_id=%(me)s) AS liked,
+            (SELECT COUNT(*)::int FROM saved_items sv JOIN products p ON p.id=sv.product_id AND p.is_active WHERE sv.user_id=%(me)s) AS saved,
             (SELECT COUNT(*)::int FROM follows WHERE follower_id=%(me)s) AS following,
             (SELECT COUNT(*)::int FROM notifications WHERE user_id=%(me)s AND read_at IS NULL) AS unread""", {'me': me}).fetchone()
     return jsonify(dict(row))

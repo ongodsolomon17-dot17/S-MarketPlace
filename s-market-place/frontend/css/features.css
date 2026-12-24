@@ -52,9 +52,13 @@ body .gallery-arrow { position: absolute; top: calc(50% - 20px); width: 40px; he
 
 /* ---- like and share ---- */
 .product-social { display: flex; gap: 6px; margin-top: 8px; }
-.product-social.is-detail { margin: 10px 0; }
+.product-social.is-detail { margin: 10px 0; flex-wrap: wrap; }
+.product-social:not(.is-detail) { gap: 4px; }
+.product-social:not(.is-detail) .social-button { flex: 1 1 0; min-width: 0; padding: 4px 6px; font-size: 12px; white-space: nowrap; }
+@media (max-width: 480px) { .product-social:not(.is-detail) .save-button [data-save-label], .product-social:not(.is-detail) [data-share-link] { font-size: 0; gap: 0; } .product-social:not(.is-detail) [data-share-link] span, .product-social:not(.is-detail) .save-button [data-save-icon] { font-size: 14px; } }
 body .social-button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--tl-line); border-radius: 99px; background: transparent; color: var(--tl-muted); font-size: 13px; cursor: pointer; }
 body .like-button.is-on { color: #ff4d6d; border-color: #ff4d6d; }
+body .save-button.is-on { color: var(--tl-blue-bright, #2f6bff); border-color: var(--tl-blue-bright, #2f6bff); }
 .share-targets { display: grid; gap: 8px; max-height: 45vh; overflow: auto; margin: 10px 0; }
 body .share-target { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--tl-line); border-radius: 12px; background: var(--tl-soft); color: var(--tl-ink); cursor: pointer; }
 .share-target small { color: var(--tl-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

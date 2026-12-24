@@ -3,7 +3,7 @@ import json
 import re
 import secrets
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import psycopg
@@ -30,6 +30,15 @@ from shipping.pricing import DeliveryUnavailable
 
 bp = Blueprint('orders', __name__)
 ORDER_REF = re.compile(config.ORDER_REF_PATTERN)
+
+
+def _shop_open_or_raise(con, trader_id):
+    """New orders are paused while a shop is on vacation (the buyer is told when it is back)."""
+    from routes.trader_tools import vacation_active
+    t = con.execute('SELECT store_name, first_name, vacation_on, vacation_until FROM users WHERE id=%s', (trader_id,)).fetchone()
+    if t and vacation_active(t):
+        back = f" It is back on {t['vacation_until'].astimezone(timezone(timedelta(hours=1))).strftime('%d %b %Y')}." if t['vacation_until'] else ''
+        raise CheckoutError(f"{t['store_name'] or t['first_name']} is on vacation and is not taking new orders.{back} Remove its items from your cart to continue.")
 
 
 class CheckoutError(Exception):
@@ -175,6 +184,7 @@ def checkout_quote():
                     raise CheckoutError('A product in your cart is no longer available.')
                 if row['trader_id'] == g.user['id']:
                     raise CheckoutError(f"{row['name']} is from your own shop. Please remove it from your cart.")
+                _shop_open_or_raise(con, row['trader_id'])
                 product_rows[product_id] = row
                 if product_quantities.get(product_id):
                     product_lines.append((row, product_quantities[product_id]))
@@ -272,6 +282,7 @@ def checkout():
                     raise CheckoutError('A product in your cart is no longer available.')
                 if row['trader_id'] == g.user['id']:
                     raise CheckoutError(f"{row['name']} is from your own shop. Please remove it from your cart.")
+                _shop_open_or_raise(con, row['trader_id'])
                 if row['stock'] < needed:
                     if row['show_quantity']:
                         raise CheckoutError(f"Only {row['stock']} of {row['name']} remain in stock.")

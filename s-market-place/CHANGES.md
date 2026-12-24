@@ -1,3 +1,15 @@
+## v9.33 — Wishlist page, trader tools, Saved items, Sentry
+
+- **Wishlist (coming soon)**: Account tile + page with a "Notify me" button; clicks are counted in the admin Interest chart (daily totals only).
+- **Trader tools** (More tab → new **Messaging** row, each an icon button that opens its own page, nothing sits naked in the More tab):
+  - **Away & vacation**: vacation mode keeps products visible but blocks new orders (checked on the server at checkout), shows a banner on the shop and "On vacation" on products, optional return date (not in the past, max 180 days) and message. Auto-reply when away: sent once per 12 hours per chat.
+  - **Quick replies**: up to 12 saved answers; a ⚡ button in the trader's chat composer drops one into the message box to edit before sending. Links are refused in away messages and quick replies.
+- **Saved (private "save for later")**: 🔖 Save button on every product card and detail page, Account → **Saved** page. Separate from Liked (hearts), visible only to the person, max 200. The Liked tile now reads "Products you hearted".
+- **Sentry (optional)**: set `SENTRY_DSN` (https only) on Render to turn on backend error tracking. Off when absent or if the package is missing. No cookies, headers, request bodies, IPs, user details or local variables are sent.
+- DB: `users.vacation_on/vacation_until/vacation_message/away_on/away_message`, tables `trader_quick_replies`, `saved_items`. All idempotent.
+- Endpoints: `/api/trader/shop-status`, `/api/trader/quick-replies`, `/api/products/<id>/save`, `/api/saved/products`, `/api/saved/mine`.
+- Phone fix: three small buttons (heart, save, share) fit on a product card.
+
 ## v9.32 - Modern subscription card
 - The subscription card is rebuilt: gradient header with status pill, a days-left ring, perks list, selectable Monthly/Yearly plan cards (Save X% computed from your prices), auto-renew switch and one Continue-to-payment button. All five states (trial, active, expired, free for now, payments not set up) are restyled; every button, id and handler is unchanged.
 - Settings -> Account now has a Subscription entry (traders) that opens the card; Settings search finds it. Opening it from Settings no longer gets closed by the crown logic. css/subscription.css. Service worker v51.

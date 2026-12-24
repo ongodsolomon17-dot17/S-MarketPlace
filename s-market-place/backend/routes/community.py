@@ -13,7 +13,7 @@ from auth import current_user, require_login, require_role
 from database import db
 from routes.discovery import links_for, record_visit
 from helpers import (int_arg, iso, json_body)
-from routes.trader_tools import public_chat_settings
+from routes.trader_tools import public_chat_settings, public_vacation
 
 bp = Blueprint('community', __name__)
 
@@ -21,7 +21,7 @@ bp = Blueprint('community', __name__)
 def _trader(con, username):
     return con.execute(
         """SELECT id, username, first_name, last_name, store_name, store_description, profile_image,
-                  bio, banner_image, is_verified, created_at, shop_hashtags FROM users WHERE role='trader' AND LOWER(username)=LOWER(%s)""",
+                  bio, banner_image, is_verified, created_at, shop_hashtags, vacation_on, vacation_until, vacation_message FROM users WHERE role='trader' AND LOWER(username)=LOWER(%s)""",
         (username,)).fetchone()
 
 
@@ -70,6 +70,7 @@ def shop_profile(username):
         'following': following,
         'is_mine': bool(me and me['id'] == trader['id']),
         'chat_mode': chat_mode, 'chat_url': chat_url,
+        'vacation': public_vacation(trader),
     })
 
 

@@ -45,11 +45,11 @@ function goBack(fallback = "home") {
 }
 
 /* Which bottom-menu tab each screen belongs to (so the right tab stays highlighted). */
-const ACCOUNT_TAB_PAGES = new Set(["account", "chat", "settings", "trader-dashboard", "trader-finance", "trader-management", "trader-notifications", "trader-products", "trader-orders", "trader-fulfilled", "orders", "admin", "activity", "liked", "following"]);
-const HOME_TAB_PAGES = new Set(["home", "product", "store"]);
+const ACCOUNT_TAB_PAGES = new Set(["account", "wishlist", "saved", "chat", "settings", "trader-dashboard", "trader-finance", "trader-management", "trader-notifications", "trader-away", "trader-quick", "trader-products", "trader-orders", "trader-fulfilled", "orders", "admin", "activity", "liked", "following"]);
+const HOME_TAB_PAGES = new Set(["home", "services", "product", "store"]);
 
 /* Screens that use the flat "trader layout" (see the TRADER LAYOUT block at the end of style.css). */
-const TRADER_LAYOUT_PAGES = new Set(["trader-dashboard", "trader-finance", "trader-management", "trader-notifications", "trader-products", "trader-orders", "trader-fulfilled", "store", "settings", "activity", "orders", "notifications", "liked", "following", "account"]);
+const TRADER_LAYOUT_PAGES = new Set(["trader-dashboard", "trader-finance", "trader-management", "trader-away", "trader-quick", "saved", "trader-notifications", "trader-products", "trader-orders", "trader-fulfilled", "store", "settings", "activity", "orders", "notifications", "liked", "following", "account"]);
 
 function tabFor(page) {
   if (page === "deal") return "deals";
@@ -90,6 +90,8 @@ function showPage(name, options = {}) {
   if (name === "trader-finance") loadTraderFinance();
   if (name === "trader-management") loadTraderManagement();
   if (name === "trader-notifications") loadTraderNotificationsPage();
+  if (name === "trader-away" && typeof loadShopStatus === "function") loadShopStatus();
+  if (name === "trader-quick" && typeof loadQuickReplies === "function") loadQuickReplies();
   if (name === "trader-products") loadOwnedProducts();
   if (name === "trader-orders" || name === "trader-fulfilled") loadTraderOrders();
   if (name === "trader-orders" && typeof loadTraderShipments === "function") loadTraderShipments();
@@ -98,8 +100,10 @@ function showPage(name, options = {}) {
   if (name === "activity") loadActivity();
   if (name === "notifications") loadNotificationsPage();
   if (name === "liked") loadLikedPage();
+  if (name === "saved") loadSavedPage();
   if (name === "following") loadFollowingPage();
   if (name === "services" && typeof onServicesOpen === "function") onServicesOpen();
+  if (name === "wishlist" && typeof onWishlistOpen === "function") onWishlistOpen();
   if (typeof syncModeSwitch === "function") syncModeSwitch(name);
 
   if (options.restoreScroll !== undefined) window.scrollTo(0, options.restoreScroll);

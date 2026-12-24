@@ -135,7 +135,7 @@ async function loadTraderFinance() {
 async function loadTraderManagement() {
   if (!currentUser || currentUser.role !== "trader") { openAuth("trader"); return; }
   setMoreView(moreHomeView());
-  await Promise.all([loadTraderSummary(), loadNotifications(document.getElementById("management-notifications-panel"), 3), loadChatSettings(), loadSearchVisibility()]);
+  await Promise.all([loadTraderSummary(), loadNotifications(document.getElementById("management-notifications-panel"), 3), loadChatSettings(), loadShopStatus(), loadQuickReplies(), loadSearchVisibility()]);
 }
 
 /** The whole notifications list (More → Notifications). */
@@ -1292,3 +1292,63 @@ document.addEventListener("click", event => {
   event.preventDefault(); event.stopImmediatePropagation();
   setMoreView(home);
 }, true);
+
+
+/* ----------------------------------------------------------------------------
+   Away & vacation, and Quick replies (trader tools)
+     GET/PUT /api/trader/shop-status   GET/POST/DELETE /api/trader/quick-replies
+   ---------------------------------------------------------------------------- */
+function shopStatusFeedback(text, isError) { const el = document.getElementById("shop-status-feedback"); if (el) { el.textContent = text || ""; el.classList.toggle("is-error", Boolean(isError)); } }
+function syncShopStatusFields() {
+  document.getElementById("vac-fields").hidden = !document.getElementById("vac-on").checked;
+  document.getElementById("away-fields").hidden = !document.getElementById("away-on").checked;
+}
+async function loadShopStatus() {
+  if (!document.getElementById("shop-status-panel")) return;
+  try {
+    const s = await apiRequest("/api/trader/shop-status");
+    document.getElementById("vac-on").checked = s.vacation_on;
+    document.getElementById("vac-until").value = s.vacation_until || "";
+    document.getElementById("vac-msg").value = s.vacation_message || "";
+    document.getElementById("away-on").checked = s.away_on;
+    document.getElementById("away-msg").value = s.away_message || "";
+    shopStatusFeedback(s.vacation_on && !s.vacation_active ? "Your vacation has ended, so orders are open again." : "");
+  } catch (_) { shopStatusFeedback("Could not load this yet.", true); }
+  syncShopStatusFields();
+}
+async function saveShopStatus() {
+  const vacation = document.getElementById("vac-on").checked;
+  if (vacation && !(await confirmDanger({ title: "Pause new orders?", message: "While vacation mode is on, nobody can place new orders with your shop. Orders already paid are not affected.", tone: "warn" }))) return;
+  const button = document.getElementById("shop-status-save");
+  button.disabled = true;
+  try {
+    const result = await apiRequest("/api/trader/shop-status", { method: "PUT", body: JSON.stringify({
+      vacation_on: vacation, vacation_until: document.getElementById("vac-until").value, vacation_message: document.getElementById("vac-msg").value,
+      away_on: document.getElementById("away-on").checked, away_message: document.getElementById("away-msg").value }) });
+    shopStatusFeedback(result.message); showToast(result.message);
+  } catch (error) { shopStatusFeedback(error.message, true); }
+  button.disabled = false;
+}
+async function loadQuickReplies() {
+  const list = document.getElementById("quick-replies-list");
+  if (!list) return;
+  try {
+    const { replies, limit } = await apiRequest("/api/trader/quick-replies");
+    list.innerHTML = replies.length ? replies.map(r => `<div class="quick-item"><div><strong>${escapeHTML(r.title)}</strong><p>${escapeHTML(r.body)}</p></div><button type="button" class="text-button" data-delete-quick="${r.id}" aria-label="Delete ${escapeHTML(r.title)}">Delete</button></div>`).join("") : '<p class="muted">No quick replies yet.</p>';
+    document.getElementById("qr-add").disabled = replies.length >= limit;
+  } catch (_) { list.innerHTML = '<p class="muted">Quick replies could not load.</p>'; }
+  if (window.resetQuickRepliesCache) window.resetQuickRepliesCache();
+}
+document.addEventListener("change", event => { if (event.target.id === "vac-on" || event.target.id === "away-on") syncShopStatusFields(); });
+document.addEventListener("click", async event => {
+  const t = event.target;
+  if (t.closest?.("#shop-status-save")) { saveShopStatus(); return; }
+  if (t.closest?.("#qr-add")) {
+    const title = document.getElementById("qr-title"), body = document.getElementById("qr-body");
+    try { await apiRequest("/api/trader/quick-replies", { method: "POST", body: JSON.stringify({ title: title.value, body: body.value }) }); title.value = ""; body.value = ""; showToast("Quick reply added."); loadQuickReplies(); }
+    catch (error) { showToast(error.message); }
+    return;
+  }
+  const del = t.closest?.("[data-delete-quick]");
+  if (del) { try { await apiRequest(`/api/trader/quick-replies/${del.dataset.deleteQuick}`, { method: "DELETE" }); loadQuickReplies(); } catch (error) { showToast(error.message); } }
+});
