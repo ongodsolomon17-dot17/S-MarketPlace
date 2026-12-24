@@ -77,7 +77,7 @@ async function loadSavedPage() {
     const { products, has_more } = await apiRequest("/api/saved/products");
     savedLoaded = products.length;
     target.innerHTML = products.length ? products.map(productCardHTML).join("") + (has_more ? '<button type="button" class="outline-button load-more" data-saved-more>Load more</button>' : "")
-      : '<div class="empty-state"><h2>Nothing saved yet.</h2><p>Tap Save on a product to keep it here. Only you can see this list.</p><button class="primary-button" type="button" data-page-link="home">Browse products</button></div>';
+      : '<div class="empty-state"><h2>Your collection is empty.</h2><p>Tap Collect on a product to keep it here. Only you can see this list.</p><button class="primary-button" type="button" data-page-link="home">Browse products</button></div>';
   } catch (error) {
     target.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;
   }
@@ -139,7 +139,7 @@ function buyerAccountHTML(user) {
       ${accountTileHTML("notifications", "🔔", "Notifications", "Your latest updates", "unread")}
       <button type="button" class="account-tile" data-account-chat><span class="account-tile-icon" aria-hidden="true">💬</span><strong>Messages</strong><small>Chat with shops</small></button>
       ${accountTileHTML("liked", "♥", "Liked products", "Products you hearted")}
-      ${accountTileHTML("saved", "🔖", "Saved", "Keep for later, privately")}
+      ${accountTileHTML("saved", "🔖", "Collection", "Products you collected")}
       ${accountTileHTML("wishlist", "🎁", "Wishlist", "Coming soon")}
       ${accountTileHTML("following", "🏪", "Followed shops", "Shops you love")}
       ${accountTileHTML("cart", "🛒", "My cart", "Ready to check out")}

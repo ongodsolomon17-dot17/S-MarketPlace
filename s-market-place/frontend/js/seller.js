@@ -631,8 +631,11 @@ function togglePriceSlash() {
 
 const productPhotos = createPhotoPicker({
   url: "pe-image", file: "pe-image-file", preview: "pe-main-preview",
-  extraFile: "pe-extra-files", extraPreview: "pe-extra-preview", extraCount: "pe-extra-count"
+  extraFile: "pe-extra-files", extraPreview: "pe-extra-preview", extraCount: "pe-extra-count",
+  aiRef: () => editingProductId ? String(editingProductId) : aiDraftRef()          // Stech AI counts edits per product listing
 });
+let aiDraftToken = "";
+function aiDraftRef() { return aiDraftToken || (aiDraftToken = "draft-" + Math.random().toString(36).slice(2, 12).padEnd(8, "x")); }
 
 /** Open the pop-up. Pass a product to EDIT it, or nothing to ADD a new one. */
 async function openProductEditor(product = null) {
@@ -643,6 +646,7 @@ async function openProductEditor(product = null) {
     return;
   }
   editingProductId = product ? product.id : null;
+  if (!product) aiDraftToken = "";                                  // a new listing gets a fresh AI allowance
   const byId = id => document.getElementById(id);
 
   byId("product-form").reset();

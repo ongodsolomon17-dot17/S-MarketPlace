@@ -235,6 +235,10 @@ document.addEventListener("DOMContentLoaded", () => { if (window.Staff) window.S
 /* Icon buttons: if the PNG exists it replaces the built-in drawing; if not, the drawing stays. */
 (function () {
   const settle = img => { const b = img.closest(".icon-btn"); if (!b) return; if (img.complete && img.naturalWidth > 0) b.classList.add("has-img"); else if (img.complete) img.remove(); };
+    document.addEventListener("click", e => {          // photo search is not built yet; count the interest so we know when to build it
+    if (!e.target.closest?.("#photo-search-button")) return;
+    showToast("Photo search is coming soon. You will be able to snap or choose a picture to find similar products.");
+  });
   document.addEventListener("load", e => { if (e.target.matches?.("img[data-icon-img]")) settle(e.target); }, true);
   document.addEventListener("error", e => { if (e.target.matches?.("img[data-icon-img]")) e.target.remove(); }, true);
   document.addEventListener("DOMContentLoaded", () => document.querySelectorAll("img[data-icon-img]").forEach(settle));

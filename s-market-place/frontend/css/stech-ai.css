@@ -1,0 +1,74 @@
+/* Stech AI refiner (opens above the cropper). Purple accents follow the approved prototype. */
+.sai-modal { --sai-p: #7433f4; --sai-p2: #a44bff; --sai-line: #e4dcff; position: fixed; inset: 0; z-index: 3200; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.sai-backdrop { position: absolute; inset: 0; background: #14102b9c; backdrop-filter: blur(7px); }
+.sai-window { position: relative; width: min(980px, 96vw); max-height: 94vh; overflow: auto; background: var(--tl-surface, #fff); color: var(--tl-ink, #15133f); border: 1px solid var(--sai-line); border-radius: 22px; box-shadow: 0 30px 100px #130b3b55; }
+.sai-top { height: 62px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--sai-line); background: var(--tl-surface, #fff); position: sticky; top: 0; z-index: 5; }
+.sai-brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 17px; }
+.sai-brand b { color: var(--sai-p); } .sai-brand img { border-radius: 50%; }
+.sai-beta { font-size: 9px; letter-spacing: .4px; background: var(--sai-p); color: #fff; border-radius: 30px; padding: 4px 8px; font-weight: 800; }
+.sai-top-actions { display: flex; align-items: center; gap: 10px; }
+.sai-history { display: flex; gap: 2px; }
+body .sai-icon { border: 0; background: transparent; color: var(--tl-muted, #514a78); font-size: 24px; width: 36px; height: 36px; border-radius: 9px; cursor: pointer; padding: 0; }
+body .sai-icon:hover:not(:disabled) { background: var(--tl-soft, #f0eaff); }
+body .sai-icon:disabled { opacity: .35; cursor: default; }
+body .sai-text { border: 0; background: transparent; color: var(--tl-muted, #77718f); font-weight: 700; cursor: pointer; }
+body .sai-use, body .sai-retry { border: 0; border-radius: 12px; padding: 11px 18px; color: #fff; background: linear-gradient(110deg, #963eff, #5e24df); font-weight: 800; cursor: pointer; box-shadow: 0 6px 16px #7c32e533; }
+body .sai-retry:disabled { opacity: .55; cursor: default; }
+.sai-content { padding: 22px 26px 26px; }
+.sai-content [hidden] { display: none !important; }
+.sai-intro { text-align: center; }
+.sai-kicker { margin: 0; font-size: 10px; font-weight: 800; letter-spacing: 1.3px; color: var(--sai-p); display: flex; align-items: center; gap: 8px; justify-content: center; }
+.sai-intro h2 { font-size: clamp(24px, 3vw, 32px); line-height: 1.15; letter-spacing: -1px; margin: 10px 0 6px; }
+.sai-intro h2 em { font-style: normal; color: var(--sai-p); }
+.sai-intro p:last-child { margin: 0; color: var(--tl-muted, #666181); font-size: 14px; }
+.sai-original { width: 150px; height: 150px; margin: 14px auto 16px; border-radius: 18px; overflow: hidden; border: 3px solid var(--tl-surface, #fff); box-shadow: 0 12px 28px #6b44b733; background: #0001; }
+body .sai-original img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 0; }
+.sai-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+body .sai-tool { display: flex; align-items: flex-start; gap: 12px; text-align: left; min-height: 100px; padding: 14px 15px; border: 1px solid var(--sai-line); border-radius: 15px; background: var(--tl-soft, #f5efff); color: inherit; cursor: pointer; position: relative; transition: .18s ease; }
+body .sai-tool:hover { border-color: var(--sai-p2); box-shadow: 0 7px 20px #7136e51b; transform: translateY(-2px); }
+.sai-tool-icon { font-size: 24px; line-height: 1.1; min-width: 26px; color: var(--sai-p); }
+.sai-tool-copy { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.sai-tool-copy strong { font-size: 13px; } .sai-tool-copy small { font-size: 11px; line-height: 1.4; color: var(--tl-muted, #5f5a7d); }
+.sai-pill { align-self: flex-start; border-radius: 30px; padding: 4px 10px; background: #e8d8ff; color: #5b22c7; font-size: 10px; font-weight: 800; }
+.sai-pill.is-live { background: #d9f7e8; color: #0b7a4a; }
+.sai-chev { margin-left: auto; color: var(--sai-p); font-size: 26px; align-self: center; }
+.sai-prompt { margin-top: 16px; }
+.sai-prompt-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+.sai-prompt-head label { font-size: 14px; font-weight: 800; color: var(--sai-p); } .sai-prompt-head small { color: var(--tl-muted); font-weight: 500; }
+.sai-prompt-head span { font-size: 11px; color: var(--tl-muted, #716b8d); }
+body .sai-prompt textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px; border: 1.5px solid var(--sai-p2); border-radius: 13px; padding: 12px 14px; background: var(--tl-bg, #fff); color: var(--tl-ink); font: 13px/1.5 inherit; outline: none; }
+body .sai-prompt textarea:focus { box-shadow: 0 0 0 3px #9c5bff25; border-color: var(--sai-p); }
+.sai-usage { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 11px; color: var(--tl-muted); }
+.sai-usage i { width: 7px; height: 7px; border-radius: 50%; background: #32b886; } .sai-usage em { margin-left: auto; font-style: normal; font-size: 10px; opacity: .8; }
+.sai-result-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.sai-result-head .sai-kicker { justify-content: flex-start; } .sai-result-head h2 { font-size: 22px; margin: 4px 0; } .sai-result-head p:last-child { margin: 0; font-size: 12px; color: var(--tl-muted); }
+.sai-tag { background: #eee4ff; color: #6527d8; padding: 7px 11px; border-radius: 30px; font-size: 10px; font-weight: 800; letter-spacing: .5px; }
+.sai-stage { height: clamp(260px, 46vw, 420px); position: relative; border-radius: 16px; overflow: hidden; background: repeating-conic-gradient(#0000000d 0 25%, transparent 0 50%) 0 0 / 20px 20px, var(--tl-soft, #eee); }
+.sai-layer { position: absolute; inset: 0; display: grid; place-items: center; }
+body .sai-layer img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 0; }
+.sai-label { position: absolute; z-index: 3; top: 12px; padding: 6px 11px; border-radius: 20px; color: #fff; font-size: 10px; font-weight: 800; background: #4d466ccc; } .sai-label-a { left: 12px; } .sai-label-b { right: 12px; background: var(--sai-p); }
+.sai-compare { position: absolute; z-index: 4; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.sai-line { position: absolute; z-index: 3; top: 0; bottom: 0; left: 50%; width: 2px; background: #fff; transform: translateX(-50%); pointer-events: none; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 6px #0004; }
+.sai-line span { flex: none; white-space: nowrap; min-width: 34px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--sai-p); box-shadow: 0 3px 14px #2c1a5533; font-size: 16px; }
+.sai-status { position: absolute; z-index: 3; bottom: 10px; left: 50%; transform: translateX(-50%); background: #21193ccc; color: #fff; padding: 6px 11px; border-radius: 20px; font-size: 10px; white-space: nowrap; }
+.sai-status i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #ffc75a; margin-right: 5px; }
+.sai-presets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; margin: 13px 0 0; }
+body .sai-preset { border: 1px solid var(--sai-line); background: var(--tl-surface, #fff); border-radius: 12px; padding: 6px 6px 8px; cursor: pointer; color: inherit; }
+body .sai-preset.is-on { border: 2px solid var(--sai-p); padding: 5px 5px 7px; box-shadow: 0 0 0 2px #8c48f31b; }
+.sai-thumb { height: 40px; display: block; border-radius: 7px; margin-bottom: 6px; background: linear-gradient(130deg, #f7d9ef, #d9b0e8); }
+.sai-thumb-rebrand { background: linear-gradient(130deg, #b78bff, #6330d7); } .sai-thumb-background { background: linear-gradient(130deg, #fff, #d8e2f2); } .sai-thumb-effects { background: linear-gradient(130deg, #382c39, #b98a62); } .sai-thumb-upscale { background: linear-gradient(130deg, #8e52f4, #e6a9f0); }
+.sai-preset b { font-size: 10px; }
+.sai-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.sai-foot-right { display: flex; align-items: center; gap: 12px; } .sai-left { font-size: 11px; color: var(--tl-muted); }
+body .sai-prev { border: 0; border-radius: 12px; padding: 12px 18px; font-weight: 800; cursor: pointer; background: var(--tl-soft, #eee8fb); color: var(--tl-ink, #443a70); }
+body .sai-retry { min-width: 150px; }
+.sai-note { margin: 10px 0 0; text-align: center; font-size: 11px; color: var(--tl-muted); }
+body.sai-open { overflow: hidden; }
+@media (max-width: 650px) {
+  .sai-modal { padding: 0; align-items: stretch; } .sai-window { width: 100%; max-height: 100dvh; height: 100%; border-radius: 0; }
+  .sai-top { height: 56px; padding: 0 10px; } .sai-brand { font-size: 14px; } .sai-content { padding: 16px 14px 24px; }
+  .sai-tools { gap: 8px; } body .sai-tool { padding: 11px 9px; gap: 7px; min-height: 120px; } .sai-tool-copy strong { font-size: 11px; } .sai-tool-copy small { font-size: 10px; }
+  .sai-chev { display: none; } .sai-original { width: 110px; height: 110px; } .sai-usage em { display: none; }
+  .sai-stage { height: 300px; } .sai-presets { gap: 5px; } .sai-preset b { font-size: 8px; } .sai-thumb { height: 30px; }
+  .sai-left { display: none; } body .sai-prev, body .sai-retry { padding: 11px 12px; min-width: 0; }
+}

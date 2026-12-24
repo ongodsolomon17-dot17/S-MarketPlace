@@ -499,3 +499,42 @@ document.addEventListener("click", event => {
   const button = event.target.closest?.("[data-order-message]");
   if (button) { event.stopPropagation(); openOrderMessage(Number(button.dataset.orderMessage)); }
 }, true);
+
+/* ---------------------------------------------------------------- More tab search
+   Type to narrow the shop-tool buttons. Matches the button name, its section and a few everyday words. */
+const MORE_SYNONYMS = {
+  "trader-away": "vacation holiday away auto reply closed pause orders",
+  "trader-quick": "quick replies canned templates saved messages",
+  "chat": "buyer chat messages conversation dm inbox",
+  "wishlist": "wishlist wish gifts coming soon",
+  "saved": "collection collections saved favourites keep later",
+  "trader-notifications": "alerts bell updates unread",
+  "orders": "purchases bought buying",
+};
+function runMoreSearch(raw) {
+  const page = document.getElementById("page-trader-management");
+  if (!page) return;
+  const tokens = raw.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  let shown = 0;
+  page.querySelectorAll(".more-row").forEach(row => {
+    const rowText = row.querySelector(".more-row-copy")?.textContent.toLowerCase() || "";
+    let any = false;
+    row.querySelectorAll(".more-pill").forEach(pill => {
+      const key = pill.dataset.pageLink || pill.dataset.morePane || "";
+      const text = `${pill.textContent} ${MORE_SYNONYMS[key] || ""} ${rowText}`.toLowerCase();
+      const hit = tokens.every(w => text.includes(w));
+      pill.hidden = tokens.length > 0 && !hit;
+      if (!pill.hidden) any = true;
+    });
+    row.hidden = tokens.length > 0 && !any;
+    if (!row.hidden) shown += 1;
+  });
+  const clear = document.getElementById("more-search-clear"); if (clear) clear.hidden = !tokens.length;
+  const empty = document.getElementById("more-search-empty"); if (empty) empty.hidden = !tokens.length || shown > 0;
+  page.classList.toggle("more-searching", tokens.length > 0);
+}
+document.addEventListener("input", event => { if (event.target.id === "more-search-input") runMoreSearch(event.target.value); });
+document.addEventListener("click", event => {
+  if (!event.target.closest?.("#more-search-clear")) return;
+  const input = document.getElementById("more-search-input"); input.value = ""; runMoreSearch(""); input.focus({ preventScroll: true });
+});

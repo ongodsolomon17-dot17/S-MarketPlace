@@ -126,3 +126,21 @@ label.sh-search button { flex: none; }
 .quick-item p { margin: 2px 0 0; color: var(--tl-muted); font-size: .85rem; overflow-wrap: anywhere; }
 .quick-add { display: grid; gap: 8px; margin-top: 10px; }
 #chat-quick-btn { font-size: 18px; }
+
+/* ---- More tab search ---- */
+.more-search { max-width: 560px; }
+.more-search #more-search-clear { border: 0; background: transparent; color: var(--tl-muted); font-size: 20px; line-height: 1; cursor: pointer; padding: 4px 6px; }
+.more-search-empty { margin: 6px 4px 14px; }
+.more-row[hidden], .more-pill[hidden] { display: none !important; }
+.more-searching .more-stats, .more-searching .more-notifications, .more-searching .more-shop-link { display: none; }
+
+/* ---- search bar: search icon sits inside the field (right end); photo search button takes its old place ---- */
+.search-row { align-items: center; }
+.search-field { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
+.search-field input { padding-right: 52px !important; height: 46px; cursor: pointer; }
+.icon-btn.search-inside { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; min-width: 38px; height: 38px; min-height: 38px; border: 0 !important; border-radius: 50% !important; background: transparent !important; color: var(--tl-blue-bright) !important; box-shadow: none !important; }
+.icon-btn.search-inside:hover { background: var(--tl-soft) !important; }
+#photo-search-button { position: relative; }
+#photo-search-button .soon-dot { position: absolute; top: -7px; right: -6px; padding: 1px 6px; border-radius: 99px; background: var(--tl-gold, #f5b400); color: #1a1a1a; font: 700 9px/1.4 inherit; letter-spacing: .02em; }
+body.trader-layout .search-row { flex-wrap: nowrap; }
+body.trader-layout .search-row .search-field input { flex: 1 1 auto; }

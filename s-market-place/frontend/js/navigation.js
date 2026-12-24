@@ -69,6 +69,7 @@ function showPage(name, options = {}) {
   if (options.root) navStack.length = 0;
   else if (!navRestoring && !options.noHistory && name !== activePage) pushNav(currentNavEntry());
   activePage = name;
+  if (name !== "chat") document.body.classList.remove("chat-thread-open");   // never leave the bottom menu hidden after a chat
   document.body.classList.add("trader-layout");   // the flat "trader" look now applies to every screen
   stopDealTimer();                       // the Fast Finger countdown only runs while its screen is open
 

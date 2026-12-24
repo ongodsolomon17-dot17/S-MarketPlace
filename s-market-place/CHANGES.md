@@ -1,3 +1,15 @@
+## v9.34 — Stech AI refiner, new cropper, More tab tidy-up
+
+- **Stech AI (photo refiner)** opens from the crop screen (round Stech AI icon, top right of the cropper, product photos for traders only). It takes the photo being cropped (no upload step): choose a tool (Rebrand, Upscale, Change Background, AI Effects) + optional prompt, then compare original/result with a slider, presets, refine prompt, undo/redo, Previous, Generate/Retry and Use. A result comes back into the cropper so it can still be framed.
+  - **Not connected yet:** every tool shows "Coming soon", Generate explains that, nothing is used up. Switch on in Admin → Stech AI (needs `AI_IMAGE_PROVIDER` + `AI_IMAGE_API_KEY` on Render and an adapter in `ai_image_service.ADAPTERS`). No key = OFF, never another provider.
+  - **Admin (permission `ai.manage`):** whole service on/off, each tool on/off, edits per product (default 3, max 20), prompt length (default 200), usage counts only.
+  - **Limit** is per trader per product listing, enforced on the server in one atomic statement (tested with parallel requests). A failure on the provider side gives the attempt back. New (unsaved) listings use a draft token. Prompts cannot contain links.
+  - DB: `ai_image_settings`, `ai_image_usage`, `ai_image_jobs`. Routes: `/api/ai-image/config`, `/api/ai-image/jobs`, `/api/admin/ai-image`.
+- **Cropper v2:** rotate left/right, flip, grid, start over, 16:9 ratio, zoom − / + with percentage, zoom toward the pointer, double-click zoom, +/- keys, live photo size, sharper output.
+- **More tab:** Buyer chat moved into **Messaging**; a search box for shop tools; **Wishlist** and **Collection** buttons for traders (Account row). "Saved" is now **Collection** everywhere (button reads Collect / Collected).
+- **Marketplace search bar:** search icon sits inside the input (right end); the old spot holds a **photo search** button marked Soon. Icon file name: `frontend/icons/photo-search-icon.png`. Stech AI icon: `frontend/icons/stech-ai-icon.png`.
+- **Fixes:** chat no longer jumps up and down when a DM opens on desktop (focus without scrolling, bottom held while pictures load); quick-reply "Add one" now closes the chat properly and opens Quick replies (bottom menu stays); leaving a chat can never leave the menu hidden.
+
 ## v9.33 — Wishlist page, trader tools, Saved items, Sentry
 
 - **Wishlist (coming soon)**: Account tile + page with a "Notify me" button; clicks are counted in the admin Interest chart (daily totals only).

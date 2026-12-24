@@ -43,7 +43,7 @@ async function uploadPicture(blob, name = "photo.jpg") {
      the original File – "Keep whole picture" (only offered for files)
      null              – cancelled
    ---------------------------------------------------------------------------- */
-function cropPicture(source, { aspect = null, title = "Crop photo", allowWhole = true } = {}) {
+function cropPicture(source, { aspect = null, title = "Crop photo", allowWhole = true, ai = null } = {}) {
   return new Promise((resolve, reject) => {
     const fromFile = typeof source !== "string";
     const url = fromFile ? URL.createObjectURL(source) : source;
@@ -51,7 +51,7 @@ function cropPicture(source, { aspect = null, title = "Crop photo", allowWhole =
     if (!fromFile) image.crossOrigin = "anonymous";       // needed to read a saved picture back from Cloudinary
     const release = () => { if (fromFile) URL.revokeObjectURL(url); };
     image.onerror = () => { release(); reject(new Error(fromFile ? "That file is not a picture we can open." : "This picture can't be cropped. Upload it from your device instead.")); };
-    image.onload = () => showCropper(image, { aspect, title, allowWhole: allowWhole && fromFile }, result => {
+    image.onload = () => showCropper(image, { aspect, title, allowWhole: allowWhole && fromFile, ai }, result => {
       release();
       resolve(result === "whole" ? source : result);
     });
@@ -59,21 +59,60 @@ function cropPicture(source, { aspect = null, title = "Crop photo", allowWhole =
   });
 }
 
-function showCropper(image, { aspect, title, allowWhole }, done) {
-  const ratios = aspect ? [] : [["Square", 1], ["4 : 3", 4 / 3], ["3 : 4", 3 / 4], ["Original", image.naturalWidth / image.naturalHeight]];
-  let ratio = aspect || 1;
+function showCropper(image, { aspect, title, allowWhole, ai }, done) {
+  const MAX_SIDE = 3000;                                   // the working copy is kept below this so a huge photo cannot exhaust a phone's memory
+  const original = image;
+  const ratioList = aspect ? [] : [["Square", 1], ["4 : 3", 4 / 3], ["3 : 4", 3 / 4], ["16 : 9", 16 / 9], ["Original", 0]];
+  let ratio = aspect || 1, ratioIndex = 0;
+  const canAI = Boolean(ai && typeof StechAI !== "undefined" && typeof currentUser !== "undefined" && currentUser && currentUser.role === "trader");
+
+  /* The working picture is a canvas, so rotate and flip are real changes to the pixels that are saved. */
+  let work = document.createElement("canvas");
+  function loadWork(source) {
+    const shrink = Math.min(1, MAX_SIDE / Math.max(source.naturalWidth || source.width, source.naturalHeight || source.height));
+    work = document.createElement("canvas");
+    work.width = Math.max(1, Math.round((source.naturalWidth || source.width) * shrink));
+    work.height = Math.max(1, Math.round((source.naturalHeight || source.height) * shrink));
+    const context = work.getContext("2d"); context.imageSmoothingQuality = "high";
+    context.drawImage(source, 0, 0, work.width, work.height);
+  }
+  loadWork(original);
+  if (!aspect) ratioList[4][1] = work.width / work.height;
+  const transform = draw => {                              // draw(context, w, h) onto a new canvas; `swap` for quarter turns
+    const next = document.createElement("canvas");
+    return { next, run(w, h) { next.width = w; next.height = h; const c = next.getContext("2d"); c.imageSmoothingQuality = "high"; draw(c, w, h); work = next; } };
+  };
+
   const root = document.createElement("div");
   root.className = "crop-overlay";
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-modal", "true");
   root.setAttribute("aria-label", title);
+  const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true" class="crop-ico"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   root.innerHTML = `
     <div class="crop-card">
-      <h2>${escapeHTML(title)}</h2>
-      <p class="muted">Drag to move. Pinch or use the slider to zoom.</p>
-      <div class="crop-stage" tabindex="0" aria-label="Picture position. Use the arrow keys to move it."></div>
-      ${ratios.length ? `<div class="crop-ratios">${ratios.map(([label], i) => `<button type="button" class="chip${i === 0 ? " is-active" : ""}" data-ratio="${i}">${label}</button>`).join("")}</div>` : ""}
-      <label class="crop-zoom">Zoom <input type="range" min="1" max="4" step="0.01" value="1"></label>
+      <div class="crop-head">
+        <div><h2>${escapeHTML(title)}</h2><p class="muted">Drag to move. Pinch, scroll or use the slider to zoom.</p></div>
+        ${canAI ? `<button type="button" class="stech-ai-trigger" id="stechAiButton" data-crop-ai aria-label="Open Stech AI"><img src="icons/stech-ai-icon.png" alt="" width="44" height="44"><span>Stech AI</span></button>` : ""}
+      </div>
+      <div class="crop-stage" tabindex="0" aria-label="Picture position. Use the arrow keys to move it, plus and minus to zoom.">
+        <div class="crop-grid" aria-hidden="true"></div>
+      </div>
+      ${ratioList.length ? `<div class="crop-ratios">${ratioList.map(([label], i) => `<button type="button" class="chip${i === 0 ? " is-active" : ""}" data-ratio="${i}">${label}</button>`).join("")}</div>` : ""}
+      <div class="crop-tools">
+        <button type="button" data-crop-op="left" aria-label="Rotate left" title="Rotate left">${icon("M3 12a9 9 0 109-9 9 9 0 00-6.5 3L3 9M3 4v5h5")}<span>Left</span></button>
+        <button type="button" data-crop-op="right" aria-label="Rotate right" title="Rotate right">${icon("M21 12a9 9 0 11-9-9 9 9 0 016.500 3L21 9M21 4v5h-5")}<span>Right</span></button>
+        <button type="button" data-crop-op="flip" aria-label="Flip" title="Flip">${icon("M12 3v18M8 7L3 12l5 5V7zm8 0l5 5-5 5V7z")}<span>Flip</span></button>
+        <button type="button" data-crop-op="grid" aria-label="Show grid" title="Grid" aria-pressed="false">${icon("M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18")}<span>Grid</span></button>
+        <button type="button" data-crop-op="reset" aria-label="Start over" title="Start over">${icon("M4 4v6h6M20 20v-6h-6M20 10A8 8 0 006 6.300L4 10m16 4l-2 3.700A8 8 0 014 14")}<span>Reset</span></button>
+      </div>
+      <div class="crop-zoom">
+        <button type="button" class="crop-step" data-zoom-step="-0.25" aria-label="Zoom out">−</button>
+        <input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
+        <button type="button" class="crop-step" data-zoom-step="0.25" aria-label="Zoom in">+</button>
+        <span class="crop-zoom-value">100%</span>
+      </div>
+      <p class="crop-size muted" aria-live="polite"></p>
       <div class="crop-actions">
         <button type="button" class="primary-button" data-crop-use>Use cropped photo</button>
         ${allowWhole ? '<button type="button" class="outline-button" data-crop-whole>Keep whole photo</button>' : ""}
@@ -83,33 +122,48 @@ function showCropper(image, { aspect, title, allowWhole }, done) {
   document.body.appendChild(root);
 
   const stage = root.querySelector(".crop-stage");
-  const slider = root.querySelector("input[type=range]");
-  stage.appendChild(image);
-  image.draggable = false;
-  image.alt = "";
-  let width = 0, height = 0, base = 1, scale = 1, x = 0, y = 0;
+  const slider = root.querySelector(".crop-zoom input");
+  const zoomText = root.querySelector(".crop-zoom-value");
+  const sizeText = root.querySelector(".crop-size");
+  const gridButton = root.querySelector('[data-crop-op="grid"]');
+  let width = 0, height = 0, base = 1, scale = 1, x = 0, y = 0, showGrid = false;
+  const aiUrls = [];
 
+  function show() {                                        // (re)attach the working canvas to the frame
+    stage.querySelector("canvas")?.remove();
+    work.className = "crop-work";
+    stage.prepend(work);
+  }
   function clamp() {
-    x = Math.min(0, Math.max(width - image.naturalWidth * scale, x));
-    y = Math.min(0, Math.max(height - image.naturalHeight * scale, y));
-    image.style.width = `${image.naturalWidth * scale}px`;
-    image.style.height = `${image.naturalHeight * scale}px`;
-    image.style.transform = `translate(${x}px, ${y}px)`;
+    x = Math.min(0, Math.max(width - work.width * scale, x));
+    y = Math.min(0, Math.max(height - work.height * scale, y));
+    work.style.width = `${work.width * scale}px`;
+    work.style.height = `${work.height * scale}px`;
+    work.style.transform = `translate(${x}px, ${y}px)`;
+    zoomText.textContent = `${Math.round((scale / base) * 100)}%`;
+    const out = outputSize();
+    sizeText.textContent = `Photo size: ${out.w} × ${out.h} px`;
+  }
+  function outputSize() {
+    const sw = width / scale, sh = height / scale;
+    const shrink = Math.min(1, 1200 / Math.max(sw, sh));
+    return { sw, sh, shrink, w: Math.max(1, Math.round(sw * shrink)), h: Math.max(1, Math.round(sh * shrink)) };
   }
   function layout() {
-    const maxWidth = Math.min(root.querySelector(".crop-card").clientWidth - 32, 460);
-    const maxHeight = Math.max(160, window.innerHeight * 0.45);
+    const maxWidth = Math.min(root.querySelector(".crop-card").clientWidth - 32, 560);
+    const maxHeight = Math.max(180, window.innerHeight * (window.innerWidth < 600 ? 0.38 : 0.5));
     width = Math.min(maxWidth, maxHeight * ratio);
     height = width / ratio;
     stage.style.width = `${width}px`;
     stage.style.height = `${height}px`;
-    base = Math.max(width / image.naturalWidth, height / image.naturalHeight);   // the smallest size that still fills the frame
+    base = Math.max(width / work.width, height / work.height);   // the smallest size that still fills the frame
     scale = base;
     slider.value = "1";
-    x = (width - image.naturalWidth * scale) / 2;
-    y = (height - image.naturalHeight * scale) / 2;
+    x = (width - work.width * scale) / 2;
+    y = (height - work.height * scale) / 2;
     clamp();
   }
+  function setRatioFromWork() { if (!aspect && ratioIndex === ratioList.length - 1) ratio = work.width / work.height; }
   function zoomTo(factor, cx = width / 2, cy = height / 2) {
     const next = base * Math.min(4, Math.max(1, factor));
     x = cx - (cx - x) * (next / scale);
@@ -126,6 +180,7 @@ function showCropper(image, { aspect, title, allowWhole }, done) {
     event.preventDefault();
     stage.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    stage.classList.add("is-moving");
     if (pointers.size === 2) pinch = distance();
   });
   stage.addEventListener("pointermove", event => {
@@ -143,9 +198,16 @@ function showCropper(image, { aspect, title, allowWhole }, done) {
       clamp();
     }
   });
-  ["pointerup", "pointercancel"].forEach(name => stage.addEventListener(name, event => { pointers.delete(event.pointerId); pinch = 0; }));
-  stage.addEventListener("wheel", event => { event.preventDefault(); zoomTo((scale / base) * (event.deltaY < 0 ? 1.08 : 0.92)); }, { passive: false });
+  ["pointerup", "pointercancel"].forEach(name => stage.addEventListener(name, event => { pointers.delete(event.pointerId); pinch = 0; if (!pointers.size) stage.classList.remove("is-moving"); }));
+  stage.addEventListener("wheel", event => {
+    event.preventDefault();
+    const box = stage.getBoundingClientRect();
+    zoomTo((scale / base) * (event.deltaY < 0 ? 1.08 : 0.92), event.clientX - box.left, event.clientY - box.top);   // zoom toward the pointer
+  }, { passive: false });
+  stage.addEventListener("dblclick", () => zoomTo(scale / base > 1.05 ? 1 : 2));
   stage.addEventListener("keydown", event => {
+    if (event.key === "+" || event.key === "=") { event.preventDefault(); zoomTo(scale / base + 0.2); return; }
+    if (event.key === "-") { event.preventDefault(); zoomTo(scale / base - 0.2); return; }
     const move = { ArrowLeft: [12, 0], ArrowRight: [-12, 0], ArrowUp: [0, 12], ArrowDown: [0, -12] }[event.key];
     if (!move) return;
     event.preventDefault();
@@ -153,41 +215,88 @@ function showCropper(image, { aspect, title, allowWhole }, done) {
   });
   slider.addEventListener("input", () => zoomTo(Number(slider.value)));
 
-  const onKey = event => { if (event.key === "Escape") { event.stopPropagation(); finish(null); } };
+  const onKey = event => { if (event.key === "Escape" && !document.querySelector(".sai-modal")) { event.stopPropagation(); finish(null); } };
   document.addEventListener("keydown", onKey, true);
   window.addEventListener("resize", layout);
   function finish(result) {
     document.removeEventListener("keydown", onKey, true);
     window.removeEventListener("resize", layout);
+    aiUrls.forEach(url => URL.revokeObjectURL(url));
     root.remove();
     done(result);
+  }
+
+  /** The framed part of the working picture, as it will be saved. */
+  function renderCrop(type = "image/jpeg", quality = 0.9) {
+    const out = outputSize();
+    const canvas = document.createElement("canvas");
+    canvas.width = out.w; canvas.height = out.h;
+    const context = canvas.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.fillStyle = "#fff";                            // JPEG has no transparency
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(work, -x / scale, -y / scale, out.sw, out.sh, 0, 0, canvas.width, canvas.height);
+    return new Promise(resolve => canvas.toBlob(resolve, type, quality));
+  }
+
+  function operate(op) {
+    if (op === "left" || op === "right") {
+      const t = transform((c, w, h) => { c.translate(w / 2, h / 2); c.rotate((op === "left" ? -1 : 1) * Math.PI / 2); c.drawImage(work, -work.width / 2, -work.height / 2); });
+      t.run(work.height, work.width);
+    } else if (op === "flip") {
+      const t = transform((c, w) => { c.translate(w, 0); c.scale(-1, 1); c.drawImage(work, 0, 0); });
+      t.run(work.width, work.height);
+    } else if (op === "reset") {
+      loadWork(original);
+      ratioIndex = 0; ratio = aspect || 1;
+      root.querySelectorAll("[data-ratio]").forEach((chip, i) => chip.classList.toggle("is-active", i === 0));
+    } else if (op === "grid") {
+      showGrid = !showGrid;
+      stage.classList.toggle("show-grid", showGrid);
+      gridButton.setAttribute("aria-pressed", String(showGrid));
+      return;
+    }
+    setRatioFromWork(); show(); layout();
+  }
+
+  async function openAI() {
+    const blob = await renderCrop("image/jpeg", 0.92);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    aiUrls.push(url);
+    StechAI.open({
+      productRef: ai.ref(), imageUrl: url,
+      onUse: ({ url: resultUrl }) => {                     // the AI picture comes back INTO the cropper, so it can still be framed before it is used
+        const next = new Image();
+        next.crossOrigin = "anonymous";                    // Cloudinary pictures can be read back for cropping
+        next.onload = () => { loadWork(next); setRatioFromWork(); show(); layout(); showToast("AI photo loaded. Adjust the crop, then tap Use cropped photo."); };
+        next.onerror = () => showToast("That AI photo could not be opened. Your original is unchanged.");
+        next.src = resultUrl;
+      },
+    });
   }
 
   root.addEventListener("click", event => {
     const choice = event.target.closest("[data-ratio]");
     if (choice) {
-      ratio = ratios[Number(choice.dataset.ratio)][1];
+      ratioIndex = Number(choice.dataset.ratio);
+      ratio = ratioList[ratioIndex][1];
       root.querySelectorAll("[data-ratio]").forEach(chip => chip.classList.toggle("is-active", chip === choice));
       event.stopPropagation();                         // these look like category chips: don't let the home page react
       layout();
       return;
     }
+    const op = event.target.closest("[data-crop-op]");
+    if (op) { operate(op.dataset.cropOp); return; }
+    const stepButton = event.target.closest("[data-zoom-step]");
+    if (stepButton) { zoomTo(scale / base + Number(stepButton.dataset.zoomStep)); return; }
+    if (event.target.closest("[data-crop-ai]")) { openAI(); return; }
     if (event.target.closest("[data-crop-cancel]")) { finish(null); return; }
     if (event.target.closest("[data-crop-whole]")) { finish("whole"); return; }
-    if (event.target.closest("[data-crop-use]")) {
-      const sourceWidth = width / scale, sourceHeight = height / scale;
-      const shrink = Math.min(1, 1200 / Math.max(sourceWidth, sourceHeight));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(sourceWidth * shrink));
-      canvas.height = Math.max(1, Math.round(sourceHeight * shrink));
-      const context = canvas.getContext("2d");
-      context.fillStyle = "#fff";                      // JPEG has no transparency
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(image, -x / scale, -y / scale, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob(blob => finish(blob), "image/jpeg", 0.9);
-    }
+    if (event.target.closest("[data-crop-use]")) renderCrop().then(blob => finish(blob));
   });
 
+  show();
   layout();
   stage.focus({ preventScroll: true });
 }
@@ -364,6 +473,7 @@ function createPhotoPicker(ids) {
   replacer.hidden = true;
   el("preview").after(replacer);
 
+  const aiOption = () => (ids.aiRef ? { ref: ids.aiRef } : null);   // only product pickers offer Stech AI
   const get = slot => (slot === "main" ? state.main : state.extras[Number(slot)]);
   function set(slot, photo) {
     if (slot === "main") { state.main = photo; el("url").value = photo && !photo.blob ? photo.url : ""; }
@@ -383,7 +493,7 @@ function createPhotoPicker(ids) {
   el("file").addEventListener("change", async () => {
     const file = el("file").files[0];
     el("file").value = "";
-    const blob = await prepareChosenFile(file, { title: "Main photo" });
+    const blob = await prepareChosenFile(file, { title: "Main photo", ai: aiOption() });
     if (blob) set("main", chosenPhoto(blob));
   });
   el("url").addEventListener("input", () => { state.main = savedPhoto(el("url").value.trim()); render(); });
@@ -395,7 +505,7 @@ function createPhotoPicker(ids) {
       const room = MAX_EXTRA_PHOTOS - state.extras.length;
       if (files.length > room) showToast(`Only ${MAX_EXTRA_PHOTOS} extra photos are allowed.`);
       for (const [i, file] of files.slice(0, room).entries()) {
-        const blob = await prepareChosenFile(file, { title: `Extra photo ${i + 1}` });
+        const blob = await prepareChosenFile(file, { title: `Extra photo ${i + 1}`, ai: aiOption() });
         if (blob && state.extras.length < MAX_EXTRA_PHOTOS) { state.extras.push(chosenPhoto(blob)); render(); }
       }
     });
@@ -404,7 +514,7 @@ function createPhotoPicker(ids) {
   replacer.addEventListener("change", async () => {
     const file = replacer.files[0], slot = changing;
     replacer.value = "";
-    const blob = await prepareChosenFile(file, { title: "Change photo" });
+    const blob = await prepareChosenFile(file, { title: "Change photo", ai: aiOption() });
     if (blob && slot !== null) set(slot, chosenPhoto(blob));
   });
 
@@ -424,7 +534,7 @@ function createPhotoPicker(ids) {
     } else {
       const slot = data.photoCrop, photo = get(slot);
       try {
-        const blob = await cropPicture(photo.blob ? new File([photo.blob], "photo.jpg", { type: photo.blob.type }) : photoSrc(photo), { allowWhole: false });
+        const blob = await cropPicture(photo.blob ? new File([photo.blob], "photo.jpg", { type: photo.blob.type }) : photoSrc(photo), { allowWhole: false, ai: aiOption() });
         if (blob) set(slot, chosenPhoto(blob));
       } catch (error) { showToast(error.message); }
     }

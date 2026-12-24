@@ -34,23 +34,23 @@ function paintSaved() {
     button.classList.toggle("is-on", on);
     button.setAttribute("aria-pressed", String(on));
     const icon = button.querySelector("[data-save-icon]"); if (icon) icon.textContent = on ? "🔖" : "🏷";
-    const label = button.querySelector("[data-save-label]"); if (label) label.textContent = on ? "Saved" : "Save";
+    const label = button.querySelector("[data-save-label]"); if (label) label.textContent = on ? "Collected" : "Collect";
   });
 }
 
 function saveButtonHTML(product) {
   const on = savedIds.has(Number(product.id));
-  return `<button type="button" class="social-button save-button${on ? " is-on" : ""}" data-save="${Number(product.id)}" aria-pressed="${on}" aria-label="Save ${escapeHTML(product.name)} for later">
-    <span data-save-icon aria-hidden="true">${on ? "🔖" : "🏷"}</span> <span data-save-label>${on ? "Saved" : "Save"}</span></button>`;
+  return `<button type="button" class="social-button save-button${on ? " is-on" : ""}" data-save="${Number(product.id)}" aria-pressed="${on}" aria-label="Collect ${escapeHTML(product.name)}">
+    <span data-save-icon aria-hidden="true">${on ? "🔖" : "🏷"}</span> <span data-save-label>${on ? "Collected" : "Collect"}</span></button>`;
 }
 
 async function toggleSave(button) {
-  if (!currentUser) { showToast("Log in to save products for later."); openAuth("login"); return; }
+  if (!currentUser) { showToast("Log in to build your collection."); openAuth("login"); return; }
   const id = Number(button.dataset.save);
   button.disabled = true;
   try {
     const result = await apiRequest(`/api/products/${id}/save`, { method: savedIds.has(id) ? "DELETE" : "POST", body: JSON.stringify({}) });
-    if (result.saved) { savedIds.add(id); showToast("Saved. Find it in Account → Saved."); } else savedIds.delete(id);
+    if (result.saved) { savedIds.add(id); showToast("Added to your Collection."); } else savedIds.delete(id);
     paintSaved();
   } catch (error) { showToast(error.message); }
   button.disabled = false;

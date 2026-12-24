@@ -44,6 +44,7 @@ PERMISSIONS = {
     'corridor.view': 'See cross-border selling requests for the country',
     'corridor.decide': 'Approve, decline, pause or revoke cross-border selling into the country',
     'rates.manage': 'Set the cross-border delivery prices into the country',
+    'ai.manage': 'Switch the AI image studio on or off and set its limits',
 }
 # only the super admin has these and they can never be granted
 SUPER_ONLY = {'staff.manage', 'audit.view_all'}

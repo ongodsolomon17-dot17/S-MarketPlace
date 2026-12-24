@@ -190,12 +190,13 @@
       $("chat-shell").classList.add("thread-open");
       renderThread();
       scrollToBottom(true);
+      if (!options.highlight) holdBottom();
       if (options.highlight) await ensureAndHighlight(options.highlight);
       markRead();
       loadSuggestions();
       autoTranslateVisible();
       renderList();
-      const input = $("chat-input"); if (input && window.matchMedia("(min-width: 900px)").matches) input.focus();
+      const input = $("chat-input"); if (input && window.matchMedia("(min-width: 900px)").matches) input.focus({ preventScroll: true });   // plain focus() made the whole page jump
     } catch (error) { toast(error.message); }
   }
 
@@ -366,6 +367,20 @@
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
     if (force || near) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
   }
+  /* When a thread opens, pictures, suggestions and translations settle in over the next second. Without this the view
+     landed in the middle, then jumped down (or up) as each one arrived. Hold the bottom until things settle, and
+     let go the moment the person scrolls themselves. */
+  function holdBottom(ms = 1400) {
+    const box = $("chat-scroll"); if (!box) return;
+    let stopped = false;
+    const stick = () => { if (!stopped) box.scrollTop = box.scrollHeight; };
+    const stop = () => { stopped = true; box.removeEventListener("wheel", stop); box.removeEventListener("touchstart", stop); box.removeEventListener("load", onLoad, true); };
+    const onLoad = () => stick();
+    box.addEventListener("wheel", stop, { passive: true }); box.addEventListener("touchstart", stop, { passive: true });
+    box.addEventListener("load", onLoad, true);               // images do not bubble: catch them on the way down
+    [0, 120, 350, 800].forEach(t => setTimeout(stick, t));
+    setTimeout(stop, ms);
+  }
   function upsertMessage(m) {
     const i = S.messages.findIndex((x) => x.id === m.id);
     if (i >= 0) S.messages[i] = m; else { S.messages.push(m); S.messages.sort((a, b) => a.id - b.id); }
@@ -418,7 +433,7 @@
     try { if (!quickCache) quickCache = (await api("/api/trader/quick-replies")).replies; } catch (_) { box.innerHTML = '<span class="muted">Quick replies could not load.</span>'; return; }
     box.innerHTML = quickCache.length
       ? quickCache.map(r => `<button type="button" class="cm-chip" data-quick-reply="${r.id}" title="${escapeHTML(r.body)}">${escapeHTML(r.title)}</button>`).join("")
-      : '<span class="muted">No quick replies yet. Add them in Trade management → More → Quick replies.</span>';
+      : '<span class="muted">No quick replies yet.</span> <button type="button" class="cm-chip" data-quick-add>＋ Add one</button>';
   }
   function useQuickReply(id) {
     const r = (quickCache || []).find(x => String(x.id) === String(id)); const input = $("chat-input");
@@ -827,6 +842,10 @@
     if (t.closest("#chat-back")) { closeThread(); return; }
     if (t.closest("#chat-quick-btn")) { toggleQuickReplies(); return; }
     if ((el = t.closest("[data-quick-reply]"))) { useQuickReply(el.dataset.quickReply); return; }
+    if (t.closest("[data-quick-add]")) {                       // "Add one": leave the thread properly, then open the page that adds them
+      closeThread(); const box = $("chat-suggest"); if (box) { box.hidden = true; box.dataset.mode = ""; }
+      showPage("trader-quick"); return;
+    }
     if (t.closest("#chat-settings-btn")) { openSettings(); return; }
     if (t.closest("#chat-assistant-btn")) { openAssistant(); return; }
     if ((el = t.closest("[data-call]"))) { if (window.ChatCalls) window.ChatCalls.start(el.dataset.call); return; }
