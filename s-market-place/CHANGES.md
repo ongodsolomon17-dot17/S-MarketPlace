@@ -1,3 +1,13 @@
+## v9.36 — five more AI image providers
+
+- Stech AI now has adapters for **stability**, **replicate**, **photoroom**, **claid** and **cloudinary**, besides **openai** and **gemini**. Pick them on Render exactly as before: `AI_IMAGE_PROVIDER=<name>` (all tools) and/or `AI_IMAGE_PROVIDER_REBRAND|UPSCALE|BACKGROUND|EFFECTS=<name>`, key in `AI_IMAGE_KEY_<NAME>`.
+- **What each can do** (a tool whose provider cannot do it stays "Coming soon"; Admin → Stech AI says "cannot do this tool"):
+  openai, gemini, replicate, cloudinary: all four tools · stability, photoroom: rebrand, background, effects · claid: upscale.
+- **cloudinary** uses your existing Cloudinary account, so there is no key to add (`AI_IMAGE_PROVIDER=cloudinary` is enough). The photo is stored privately for a moment, transformed with signed Cloudinary AI URLs (`gen_background_replace`, `upscale`, `enhance`, `improve`), read back, and the private copy is deleted. Generative effects may need to be enabled on your Cloudinary plan.
+- **replicate** needs a model: default Flux Kontext Pro (Real-ESRGAN for upscale); override with `AI_IMAGE_MODEL_REPLICATE` or `AI_IMAGE_MODEL_REPLICATE_<TOOL>`.
+- Safety: provider result pictures are fetched only over https from that provider's own hosts (no other address is ever opened), size-capped; a provider failure still gives the edit back.
+- Tested with simulated provider answers; none of the new adapters has been run with a real key yet.
+
 ## v9.35 — Chat scroll fix, Stech AI rework
 
 - **Chat up-and-down scrolling (desktop + phone) — real cause fixed.** The message list used `scroll-behavior: smooth`, so every "jump to newest" crawled and was re-aimed halfway by the next layout change. Also, a chat that had just opened sat at the top for a moment and triggered "load earlier messages", which pushed the view up. Now: jumps are instant, "load earlier" only runs when the person scrolls up themselves (and keeps their place), new messages no longer drag someone who is reading older ones down, and there is a **back-to-bottom ↓ button** (red dot when something new arrived).
