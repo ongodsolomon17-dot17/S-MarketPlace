@@ -18,9 +18,9 @@
     enhance: "saturate(1.08) contrast(1.06) brightness(1.04)", rebrand: "saturate(1.18) contrast(1.08)", background: "saturate(1.05) brightness(1.12)",
     effects: "contrast(1.12) saturate(1.2)", upscale: "contrast(1.08) brightness(1.04)",
   };
-  const DEFAULT_CONFIG = { enabled: false, provider_ready: false, max_tries: 3, max_prompt: 200, remaining: 3, features: { rebrand: false, upscale: false, background: false, effects: false } };
+  const DEFAULT_CONFIG = { enabled: false, max_prompt: 200, remaining: 3, total: 3, subscriber: false, free_total: 3, subscribed_total: 30, features: { rebrand: false, upscale: false, background: false, effects: false } };
 
-  const S = { cfg: { ...DEFAULT_CONFIG }, ref: null, image: null, tool: "rebrand", preset: "enhance", choicePrompt: "", history: [], at: -1, busy: false, onUse: null, root: null };
+  const S = { cfg: { ...DEFAULT_CONFIG }, blob: null, image: null, tool: "rebrand", preset: "enhance", choicePrompt: "", history: [], at: -1, busy: false, onUse: null, root: null };
   const esc = text => String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const $ = selector => S.root.querySelector(selector);
   const toast = message => (typeof showToast === "function" ? showToast(message) : alert(message));
@@ -34,14 +34,15 @@
       <div class="sai-backdrop" data-sai-close></div>
       <section class="sai-window">
         <header class="sai-top">
-          <div class="sai-brand"><img src="icons/stech-ai-icon.png" alt="" width="30" height="30"><span>Stech <b>AI</b></span><span class="sai-beta">BETA</span></div>
+          <div class="sai-top-left">
+            <button type="button" class="sai-back" data-sai="back" aria-label="Back"><span aria-hidden="true">←</span><b data-sai-label="back">Back to crop</b></button>
+            <div class="sai-brand"><img src="icons/stech-ai-icon.png" alt="" width="30" height="30"><span>Stech <b>AI</b></span><span class="sai-beta">BETA</span></div>
+          </div>
           <div class="sai-top-actions">
             <div class="sai-history" data-sai="history" hidden>
               <button type="button" class="sai-icon" data-sai="undo" aria-label="Undo" title="Undo">↶</button>
               <button type="button" class="sai-icon" data-sai="redo" aria-label="Redo" title="Redo">↷</button>
             </div>
-            <button type="button" class="sai-text" data-sai-close>Cancel</button>
-            <button type="button" class="sai-use" data-sai="use" hidden>Use result ✓</button>
             <button type="button" class="sai-icon sai-x" data-sai-close aria-label="Close">×</button>
           </div>
         </header>
@@ -79,9 +80,11 @@
               <textarea id="sai-refine-prompt" rows="2" placeholder="Refine the result… (e.g. “darker luxury background, softer light”)"></textarea>
             </div>
             <div class="sai-foot">
-              <button type="button" class="sai-prev" data-sai="prev">↶ Previous</button>
-              <div class="sai-foot-right"><span class="sai-left" data-sai="left"></span><button type="button" class="sai-retry" data-sai="retry"></button></div>
+              <button type="button" class="sai-prev" data-sai="prev">‹ Previous</button>
+              <button type="button" class="sai-retry" data-sai="retry"></button>
+              <button type="button" class="sai-use" data-sai="use">Use ✓</button>
             </div>
+            <div class="sai-foot-sub"><span class="sai-left" data-sai="left"></span><a class="sai-download" data-sai="download" href="#" hidden download>⬇ Download this photo</a></div>
             <p class="sai-note" data-sai="note" role="status"></p>
           </section>
         </div>
@@ -98,10 +101,11 @@
   }
   function usage() {
     const left = Math.max(0, Number(S.cfg.remaining) || 0);
-    $("[data-sai=choice-usage]").textContent = `${left} AI ${left === 1 ? "edit" : "edits"} available for this product`;
+    const more = !S.cfg.subscriber && S.cfg.subscribed_total > S.cfg.free_total ? ` Subscribers get up to ${S.cfg.subscribed_total}.` : "";
+    $("[data-sai=choice-usage]").textContent = `${left} of ${S.cfg.total} AI ${S.cfg.total === 1 ? "edit" : "edits"} left on your account.${more}`;
     $("[data-sai=left]").textContent = `${left} ${left === 1 ? "edit" : "edits"} left`;
     const retry = $("[data-sai=retry]");
-    retry.textContent = S.history.some(h => h.url) ? "⟳ Retry" : "✦ Generate";
+    retry.textContent = S.busy ? "Working…" : S.history.some(h => h.url) ? "⟳ Retry" : "✦ Generate";
     retry.disabled = S.busy || left <= 0;
   }
   function drawTools() {
@@ -122,12 +126,16 @@
     after.style.filter = item.url ? "none" : SAMPLE_FILTER[S.preset] || "none";
     $("[data-sai=after-label]").textContent = item.url ? "AI result" : "Sample preview";
     $("[data-sai=status]").innerHTML = item.url ? "✓ AI result" : `<i></i> Sample preview · ${live(S.tool) ? "press Generate" : "this tool is coming soon"}`;
-    $("[data-sai=use]").hidden = !item.url;
+    const useBtn = $("[data-sai=use]"); useBtn.disabled = !item.url; useBtn.title = item.url ? "" : "Generate a result first";
+    $("[data-sai=prev]").disabled = S.at <= 0;
+    const dl = $("[data-sai=download]"); dl.hidden = !item.url; if (item.url) dl.href = item.download || item.url;
+    $("[data-sai-label=back]").textContent = $("[data-sai=result]").hidden ? "Back to crop" : "Back to tools";
     S.root.querySelectorAll(".sai-preset").forEach(b => b.classList.toggle("is-on", b.dataset.preset === S.preset));
   }
   function showChoice() {
     $("[data-sai=choice]").hidden = false; $("[data-sai=result]").hidden = true;
-    $("[data-sai=history]").hidden = true; $("[data-sai=use]").hidden = true;
+    $("[data-sai=history]").hidden = true;
+    $("[data-sai-label=back]").textContent = "Back to crop";
     $("#sai-choice-prompt").value = S.choicePrompt; counters(); usage();
   }
   function showResult(tool) {
@@ -139,7 +147,7 @@
     S.history = [{ preset: S.preset, prompt: S.choicePrompt, url: null }]; S.at = 0;
     $("#sai-refine-prompt").value = S.choicePrompt;
     setCompare(50); counters(); usage(); drawHistory();
-    $("[data-sai=note]").textContent = live(tool) ? "Each Generate or Retry uses one edit for this product." : "AI generation for this tool is not available yet. Nothing is used up while you look around.";
+    $("[data-sai=note]").textContent = live(tool) ? "Each Generate or Retry uses one of your AI edits." : "AI generation for this tool is not available yet. Nothing is used up while you look around.";
   }
   function setCompare(value) {
     $("[data-sai=compare]").value = value;
@@ -156,11 +164,13 @@
     S.busy = true; usage();
     const retry = $("[data-sai=retry]"); retry.textContent = "Working…";
     try {
-      const data = await apiRequest("/api/ai-image/jobs", { method: "POST", body: JSON.stringify({
-        product_ref: S.ref, tool: S.tool, preset: S.preset, prompt: $("#sai-refine-prompt").value.trim() }) });
+      const form = new FormData();
+      form.append("image", S.blob, "photo.jpg"); form.append("tool", S.tool); form.append("preset", S.preset); form.append("prompt", $("#sai-refine-prompt").value.trim());
+      const data = await apiRequest("/api/ai-image/jobs", { method: "POST", body: form });
       S.cfg.remaining = data.remaining;
       S.history = S.history.slice(0, S.at + 1);
-      S.history.push({ preset: S.preset, prompt: $("#sai-refine-prompt").value, url: data.job.result_url }); S.at = S.history.length - 1;
+      S.history.push({ preset: S.preset, prompt: $("#sai-refine-prompt").value, url: data.job.result_url, download: data.job.download_url }); S.at = S.history.length - 1;
+      setCompare(50);
     } catch (error) { toast(error.message); }
     S.busy = false; usage(); drawHistory();
   }
@@ -173,16 +183,17 @@
   function close() {
     if (!S.root) return;
     document.removeEventListener("keydown", onKey, true);
+    URL.revokeObjectURL(S.image);
     S.root.remove(); S.root = null; document.body.classList.remove("sai-open");
   }
-  const onKey = event => { if (event.key === "Escape" && S.root) { event.stopPropagation(); close(); } };
+  const onKey = event => { if (event.key === "Escape" && S.root) { event.stopPropagation(); if ($("[data-sai=result]").hidden) close(); else showChoice(); } };
 
-  async function open({ productRef, imageUrl, onUse } = {}) {
+  async function open({ blob, onUse } = {}) {
     if (S.root) close();
-    S.ref = productRef; S.image = imageUrl; S.onUse = onUse; S.choicePrompt = ""; S.preset = "enhance"; S.busy = false;
+    S.blob = blob; S.image = URL.createObjectURL(blob); S.onUse = onUse; S.choicePrompt = ""; S.preset = "enhance"; S.busy = false;
     S.cfg = { ...DEFAULT_CONFIG };
     S.root = build(); document.body.appendChild(S.root); document.body.classList.add("sai-open");
-    $("[data-sai=thumb]").src = imageUrl;
+    $("[data-sai=thumb]").src = S.image;
     document.addEventListener("keydown", onKey, true);
     S.root.addEventListener("click", event => {
       const t = event.target;
@@ -190,11 +201,12 @@
       const tool = t.closest("[data-tool]"); if (tool) { showResult(tool.dataset.tool); return; }
       const preset = t.closest("[data-preset]"); if (preset) { S.preset = preset.dataset.preset; S.history[S.at] && (S.history[S.at].preset = S.preset); drawHistory(); return; }
       const act = t.closest("[data-sai]")?.dataset.sai;
-      if (act === "prev") showChoice();
+      if (act === "back") { if ($("[data-sai=result]").hidden) close(); else showChoice(); }
+      else if (act === "prev") step(-1);
       else if (act === "retry") generate();
       else if (act === "undo") step(-1);
       else if (act === "redo") step(1);
-      else if (act === "use") { const item = S.history[S.at]; if (item?.url && S.onUse) S.onUse({ url: item.url }); close(); }
+      else if (act === "use") { const item = S.history[S.at]; if (!item?.url) { toast("Generate a result first, then tap Use."); return; } if (S.onUse) S.onUse({ url: item.url }); close(); }
     });
     S.root.addEventListener("input", event => {
       if (event.target.matches("textarea")) counters();
@@ -202,7 +214,7 @@
     });
     drawTools(); counters(); usage();
     try {                                                   // the real limits; the page above works with safe defaults until they arrive
-      const { config } = await apiRequest(`/api/ai-image/config?product_ref=${encodeURIComponent(productRef || "")}`);
+      const { config } = await apiRequest("/api/ai-image/config");
       if (!S.root) return;
       S.cfg = { ...DEFAULT_CONFIG, ...config };
       drawTools(); counters(); usage();
@@ -225,17 +237,18 @@ async function loadAdminAI(pane) {
     pane.innerHTML = `
       <section class="panel-form">
         <h3>Stech AI image studio</h3>
-        <p class="muted">Provider: <strong>${d.provider.ready ? escapeHTML(d.provider.name) : "not connected"}</strong>. ${d.provider.ready ? "" : "Tools stay on “Coming soon” for traders until a provider is connected (AI_IMAGE_PROVIDER and AI_IMAGE_API_KEY on Render)."}</p>
+        <p class="muted">Providers are set on Render: <code>AI_IMAGE_PROVIDER</code> (all tools) and optionally <code>AI_IMAGE_PROVIDER_REBRAND</code>, <code>_UPSCALE</code>, <code>_BACKGROUND</code>, <code>_EFFECTS</code>; one key per provider as <code>AI_IMAGE_KEY_&lt;NAME&gt;</code>. Available: ${d.adapters.map(escapeHTML).join(", ")}. A provider without its key is off, and a tool never falls back to a different company.</p>
         <label class="switch-row"><span>Whole AI service</span><input type="checkbox" id="ai-enabled" ${s.enabled ? "checked" : ""}></label>
-        ${tools.map(t => `<label class="switch-row"><span>${names[t]}</span><input type="checkbox" data-ai-tool="${t}" ${s.features[t] ? "checked" : ""}></label>`).join("")}
-        <label>AI edits per product listing <input type="number" id="ai-tries" min="1" max="20" value="${s.max_tries}"></label>
+        ${tools.map(t => `<label class="switch-row"><span>${names[t]} <small class="muted">· ${d.providers[t].ready ? "provider: " + escapeHTML(d.providers[t].provider) : d.providers[t].provider ? escapeHTML(d.providers[t].provider) + " has no key" : "no provider"}</small></span><input type="checkbox" data-ai-tool="${t}" ${s.features[t] ? "checked" : ""}></label>`).join("")}
+        <label>AI edits per trader (free) <input type="number" id="ai-tries" min="0" max="100" value="${s.max_tries}"></label>
+        <label>AI edits per trader (subscribed) <input type="number" id="ai-tries-sub" min="0" max="1000" value="${s.max_tries_subscribed}"></label>
         <label>Longest prompt (characters) <input type="number" id="ai-prompt" min="20" max="500" value="${s.max_prompt}"></label>
         <button type="button" class="primary-button" id="ai-save">Save</button>
         <p class="muted" id="ai-feedback" role="status"></p>
         <p class="muted">Last 30 days: ${used.jobs} requests, ${used.done} done, ${used.failed} failed. Counts only; prompts and pictures are not shown here. An edit that fails on the provider’s side is not counted against the trader.</p>
       </section>`;
     pane.querySelector("#ai-save").addEventListener("click", async () => {
-      const body = { enabled: pane.querySelector("#ai-enabled").checked, max_tries: pane.querySelector("#ai-tries").value, max_prompt: pane.querySelector("#ai-prompt").value,
+      const body = { enabled: pane.querySelector("#ai-enabled").checked, max_tries: pane.querySelector("#ai-tries").value, max_tries_subscribed: pane.querySelector("#ai-tries-sub").value, max_prompt: pane.querySelector("#ai-prompt").value,
         features: Object.fromEntries([...pane.querySelectorAll("[data-ai-tool]")].map(b => [b.dataset.aiTool, b.checked])) };
       const out = pane.querySelector("#ai-feedback");
       try { await apiRequest("/api/admin/ai-image", { method: "PUT", body: JSON.stringify(body) }); out.textContent = "Saved."; }

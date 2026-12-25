@@ -110,3 +110,9 @@ function showPage(name, options = {}) {
   if (options.restoreScroll !== undefined) window.scrollTo(0, options.restoreScroll);
   else window.scrollTo({ top: 0, behavior: "smooth" });
 }
+
+/* Wishlist and Collection open from Account (buyers) or from the More tab (traders): Back returns to where the person came from. */
+document.addEventListener("click", event => {
+  if (!event.target.closest?.("[data-back-account]")) return;
+  showPage(typeof currentUser !== "undefined" && currentUser && currentUser.role === "trader" ? "trader-management" : "account");
+});

@@ -91,6 +91,8 @@ def _cleanup_worker(app):
         return                                          # another clean-up is already running
     try:
         with app.app_context(), db() as con:
+            import ai_image_service
+            ai_image_service.queue_stale_results(con)
             image_service.process_queue(con, app.logger)
     except Exception:    # noqa: BLE001
         app.logger.exception('Picture clean-up failed')

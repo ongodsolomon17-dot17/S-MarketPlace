@@ -208,13 +208,18 @@
 
   async function loadOlder(silent) {
     if (!S.messages.length || !S.hasMore) return;
-    const first = S.messages[0].id, box = $("chat-scroll"), before = box ? box.scrollHeight : 0;
+    if (S.loadingOlder) return;
+    S.loadingOlder = true;
+    const first = S.messages[0].id, box = $("chat-scroll"), conv = S.activeId;
     try {
-      const data = await api(`/api/chat/conversations/${S.activeId}?before=${first}`);
+      const data = await api(`/api/chat/conversations/${conv}?before=${first}`);
+      if (conv !== S.activeId) return;                         // the person moved to another chat meanwhile
+      const height = box ? box.scrollHeight : 0, top = box ? box.scrollTop : 0;   // measured right before the change, not before the request
       S.messages = [...data.messages, ...S.messages]; S.hasMore = data.has_more;
       renderMessages();
-      if (box && !silent) box.scrollTop = box.scrollHeight - before;
+      if (box && !silent) box.scrollTop = top + (box.scrollHeight - height);       // keep the same message under the thumb
     } catch (error) { if (!silent) toast(error.message); }
+    finally { S.loadingOlder = false; }
   }
 
   function closeThread() {
@@ -274,7 +279,7 @@
         </div>
       </header>
       <div class="chat-context" id="chat-context">${contextBarHTML()}</div>
-      <div class="chat-scroll" id="chat-scroll" tabindex="0"><div id="chat-messages" role="log" aria-live="polite"></div></div>
+      <div class="chat-scroll" id="chat-scroll" tabindex="0"><div id="chat-messages" role="log" aria-live="polite"></div><div class="chat-jump-wrap"><button type="button" class="chat-jump" id="chat-jump" aria-label="Back to the latest message" title="Latest message">↓<span class="chat-jump-dot" aria-hidden="true"></span></button></div></div>
       <div class="chat-suggest" id="chat-suggest" hidden></div>
       <div class="chat-composer-wrap">
         <div class="chat-reply-bar" id="chat-reply-bar" hidden></div>
@@ -289,7 +294,15 @@
       </div>`;
     renderMessages();
     const scroll = $("chat-scroll");
-    scroll.addEventListener("scroll", () => { if (scroll.scrollTop < 60) loadOlder(); });
+    S.settling = true; S.userScrolled = false;                // set false again by holdBottom when the thread has settled
+    const markUser = () => { S.userScrolled = true; };
+    ["wheel", "touchmove", "keydown", "pointerdown"].forEach(name => scroll.addEventListener(name, markUser, { passive: true }));
+    scroll.addEventListener("scroll", () => {
+      const away = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight;
+      const jump = $("chat-jump"); if (jump) { jump.classList.toggle("is-on", away > 320); if (away < 40) jump.dataset.new = "0", jump.classList.remove("has-new"); }
+      // "load earlier" only when the PERSON scrolled up to the top (a chat that has just opened sits at the top for a moment)
+      if (S.userScrolled && !S.settling && scroll.scrollTop < 60) loadOlder();
+    }, { passive: true });
   }
 
   function tickHTML(m) {
@@ -378,8 +391,9 @@
     const onLoad = () => stick();
     box.addEventListener("wheel", stop, { passive: true }); box.addEventListener("touchstart", stop, { passive: true });
     box.addEventListener("load", onLoad, true);               // images do not bubble: catch them on the way down
+    S.settling = true;
     [0, 120, 350, 800].forEach(t => setTimeout(stick, t));
-    setTimeout(stop, ms);
+    setTimeout(() => { stop(); S.settling = false; }, ms);
   }
   function upsertMessage(m) {
     const i = S.messages.findIndex((x) => x.id === m.id);
@@ -747,7 +761,9 @@
         S.typing = d.typing && d.typing.length > 0;
         if (d.receipts) S.receipts = d.receipts; if (d.presence) S.presence = d.presence;
         const st = $("chat-head-status"); if (st) st.innerHTML = statusLine();
-        if (d.messages.some((m) => m.conversation_id === S.activeId)) { const wasNear = true; renderMessages(); scrollToBottom(wasNear); markRead(); loadSuggestions(); autoTranslateVisible(); }
+        if (d.messages.some((m) => m.conversation_id === S.activeId)) { const box = $("chat-scroll"), wasNear = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 140; renderMessages(); scrollToBottom(wasNear);
+          if (!wasNear) { const jump = $("chat-jump"); if (jump) jump.classList.add("has-new"); }       // reading older messages: do not yank the view, just point at the new one
+          markRead(); loadSuggestions(); autoTranslateVisible(); }
         else renderMessages();
       }
       if (listDirty) { await loadConversations(); renderList(); }
@@ -842,6 +858,7 @@
     if (t.closest("#chat-back")) { closeThread(); return; }
     if (t.closest("#chat-quick-btn")) { toggleQuickReplies(); return; }
     if ((el = t.closest("[data-quick-reply]"))) { useQuickReply(el.dataset.quickReply); return; }
+    if (t.closest("#chat-jump")) { const box = $("chat-scroll"); if (box) box.scrollTop = box.scrollHeight; return; }
     if (t.closest("[data-quick-add]")) {                       // "Add one": leave the thread properly, then open the page that adds them
       closeThread(); const box = $("chat-suggest"); if (box) { box.hidden = true; box.dataset.mode = ""; }
       showPage("trader-quick"); return;

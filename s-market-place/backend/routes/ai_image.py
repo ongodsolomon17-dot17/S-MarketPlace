@@ -1,37 +1,59 @@
 """Stech AI image studio routes (see ai_image_service for the rules)."""
+import io
 import json
 
-from flask import Blueprint, g, jsonify
+import cloudinary.uploader
+from flask import Blueprint, current_app, g, jsonify, request
+from PIL import Image, ImageOps
 
 import ai_image_service as ai
-from auth import require_login, require_perm, require_role
+import image_service
+from auth import require_perm, require_role
 from database import db
-from helpers import TOO_MANY_MESSAGE, int_arg, json_body, too_many_requests
+from helpers import TOO_MANY_MESSAGE, json_body, too_many_requests
 
 bp = Blueprint('ai_image', __name__)
+MAX_UPLOAD = 8 * 1024 * 1024
+SEND_SIDE = 1536                      # what is sent to the provider: smaller = cheaper and faster, and strips hidden picture data
 
 
-def _public_config(con, ref=None):
+def _config(con):
     settings = ai.get_settings(con)
-    ready = ai.provider_ready()
-    live = settings['enabled'] and ready
+    mine = ai.allowance(con, g.user['id'], settings)
     return {
-        'enabled': settings['enabled'], 'provider_ready': ready,
-        'max_tries': settings['max_tries'], 'max_prompt': settings['max_prompt'],
-        # a tool is "live" only when the admin switched the service and that tool on AND a provider is connected
-        'features': {t: bool(live and settings['features'][t]) for t in ai.TOOLS},
-        'remaining': ai.remaining(con, g.user['id'], ref, settings) if ref else settings['max_tries'],
+        'enabled': settings['enabled'], 'max_prompt': settings['max_prompt'],
+        # a tool is live only when the admin switched the service AND that tool on, AND that tool's own provider is connected
+        'features': {t: bool(settings['enabled'] and settings['features'][t] and ai.tool_ready(t)) for t in ai.TOOLS},
+        'remaining': mine['remaining'], 'total': mine['total'], 'subscriber': mine['subscriber'],
+        'free_total': settings['max_tries'], 'subscribed_total': settings['max_tries_subscribed'],
     }
 
 
 @bp.get('/api/ai-image/config')
 @require_role('trader')
 def ai_config():
-    from flask import request
-    ref = request.args.get('product_ref', '')
-    ref = ref if ai.valid_ref(ref) else None
     with db() as con:
-        return jsonify(config=_public_config(con, ref))
+        return jsonify(config=_config(con))
+
+
+def _prepare_image(file):
+    """Check the uploaded picture is a real picture, fix its rotation and shrink it. Returns JPEG bytes."""
+    raw = file.read(MAX_UPLOAD + 1)
+    if not raw or len(raw) > MAX_UPLOAD:
+        raise ValueError('That picture is too large.')
+    try:
+        image = Image.open(io.BytesIO(raw))
+        if image.format not in ('JPEG', 'PNG', 'WEBP'):
+            raise ValueError('Only JPG, PNG or WebP pictures.')
+        image = ImageOps.exif_transpose(image).convert('RGB')
+    except ValueError:
+        raise
+    except Exception as error:      # noqa: BLE001
+        raise ValueError('That file is not a picture we can open.') from error
+    image.thumbnail((SEND_SIDE, SEND_SIDE))
+    out = io.BytesIO()
+    image.save(out, 'JPEG', quality=92)
+    return out.getvalue()
 
 
 @bp.post('/api/ai-image/jobs')
@@ -39,39 +61,48 @@ def ai_config():
 def create_job():
     if too_many_requests('ai-image', 20, 3600):
         return jsonify(error=TOO_MANY_MESSAGE), 429
-    data = json_body()
-    ref, tool, preset = data.get('product_ref'), data.get('tool'), data.get('preset') or None
-    if not ai.valid_ref(ref):
-        return jsonify(error='Save or start the product first.'), 400
+    tool, preset = request.form.get('tool'), request.form.get('preset') or None
     if tool not in ai.TOOLS or (preset is not None and preset not in ai.PRESETS):
         return jsonify(error='Choose one of the AI tools.'), 400
-    with db() as con:
+    file = request.files.get('image')
+    if not file:
+        return jsonify(error='There is no picture to edit.'), 400
+    trader = g.user['id']
+    with db() as con:                                       # 1. checks, then take ONE token and commit it
         settings = ai.get_settings(con)
         if not settings['enabled'] or not settings['features'][tool]:
             return jsonify(error='This AI tool is coming soon.'), 403
-        if ref.isdigit():                                   # a saved product must belong to this trader
-            owner = con.execute('SELECT 1 FROM products WHERE id=%s AND trader_id=%s', (int(ref), g.user['id'])).fetchone()
-            if not owner:
-                return jsonify(error='That product is not yours.'), 403
         try:
-            prompt = ai.clean_prompt(data.get('prompt'), settings['max_prompt'])
+            prompt = ai.clean_prompt(request.form.get('prompt'), settings['max_prompt'])
+            image = _prepare_image(file)
         except ValueError as error:
             return jsonify(error=str(error)), 400
-        if not ai.provider_ready():                         # checked BEFORE counting, so nothing is used up
-            return jsonify(error='The AI service is not connected yet. No attempt was used.'), 503
-        if not ai.take_attempt(con, g.user['id'], ref, settings['max_tries']):
-            return jsonify(error=f"You have used all {settings['max_tries']} AI edits for this product."), 409
-        job = con.execute('INSERT INTO ai_image_jobs(trader_id, product_ref, tool, preset, prompt, status) VALUES (%s,%s,%s,%s,%s,%s) RETURNING id',
-                          (g.user['id'], ref, tool, preset, prompt, 'running')).fetchone()
-        try:
-            result = ai.run({'id': job['id'], 'tool': tool, 'preset': preset, 'prompt': prompt, 'trader_id': g.user['id'], 'product_ref': ref})
-        except Exception:     # noqa: BLE001  the provider's fault never costs the trader an attempt
-            ai.give_back_attempt(con, g.user['id'], ref)
-            con.execute("UPDATE ai_image_jobs SET status='failed', error=%s, finished_at=NOW() WHERE id=%s", ('Provider did not return a picture.', job['id']))
-            return jsonify(error='The AI could not make this picture. No attempt was used. Please try again.'), 502
-        con.execute("UPDATE ai_image_jobs SET status='done', result_url=%s, finished_at=NOW() WHERE id=%s", (result, job['id']))
-        left = ai.remaining(con, g.user['id'], ref, settings)
-    return jsonify(job={'id': job['id'], 'status': 'done', 'result_url': result}, remaining=left)
+        if not ai.tool_ready(tool):                         # checked BEFORE counting, so nothing is used up
+            return jsonify(error='The AI service is not connected yet. No edit was used.'), 503
+        if not image_service.cloudinary_ready():
+            return jsonify(error='Image storage is not set up yet. No edit was used.'), 503
+        mine = ai.allowance(con, trader, settings)
+        if not ai.take_token(con, trader, mine['base']):
+            return jsonify(error=f"You have used all {mine['total']} of your AI edits."), 409
+        job = con.execute("INSERT INTO ai_image_jobs(trader_id, product_ref, tool, preset, prompt, status) VALUES (%s,'-',%s,%s,%s,'running') RETURNING id",
+                          (trader, tool, preset, prompt)).fetchone()
+    result_url, failure = None, None
+    try:                                                    # 2. the slow part runs with no database connection held
+        picture, mime = ai.run(tool, {'id': job['id'], 'preset': preset, 'prompt': prompt}, image, 'image/jpeg')
+        upload = cloudinary.uploader.upload(io.BytesIO(picture), folder='s-market-place', resource_type='image',
+                                            transformation=[{'width': 1600, 'height': 1600, 'crop': 'limit'}])
+        result_url = upload['secure_url']
+    except Exception as error:      # noqa: BLE001  the provider's fault never costs the trader a token
+        current_app.logger.warning('AI image job %s failed: %s', job['id'], error)
+        failure = 'The AI could not make this picture.'
+    with db() as con:                                       # 3. finish: keep the result, or hand the token back
+        if failure:
+            ai.give_back_token(con, trader)
+            con.execute("UPDATE ai_image_jobs SET status='failed', error=%s, finished_at=NOW() WHERE id=%s", (failure, job['id']))
+            return jsonify(error=f'{failure} No edit was used. Please try again.'), 502
+        con.execute("UPDATE ai_image_jobs SET status='done', result_url=%s, finished_at=NOW() WHERE id=%s", (result_url, job['id']))
+        left = ai.allowance(con, trader, ai.get_settings(con))['remaining']
+    return jsonify(job={'id': job['id'], 'status': 'done', 'result_url': result_url, 'download_url': ai.download_url(result_url)}, remaining=left)
 
 
 # ----------------------------------------------------------------------------- admin
@@ -86,7 +117,7 @@ def admin_get():
                                 FROM ai_image_jobs WHERE created_at > NOW() - INTERVAL '30 days'""").fetchone()
         by_tool = con.execute("""SELECT tool, COUNT(*)::int AS n FROM ai_image_jobs
                                  WHERE created_at > NOW() - INTERVAL '30 days' GROUP BY tool ORDER BY n DESC""").fetchall()
-    return jsonify(settings=settings, provider={'name': ai.provider_name() or None, 'ready': ai.provider_ready()},
+    return jsonify(settings=settings, providers=ai.provider_summary(), adapters=sorted(ai.ADAPTERS),
                    usage={'last_30_days': totals, 'by_tool': [dict(r) for r in by_tool]})     # counts only: no prompts, no pictures
 
 
@@ -98,16 +129,17 @@ def admin_put():
         cur = ai.get_settings(con)
         try:
             tries = int(data.get('max_tries', cur['max_tries']))
+            tries_sub = int(data.get('max_tries_subscribed', cur['max_tries_subscribed']))
             plen = int(data.get('max_prompt', cur['max_prompt']))
         except (TypeError, ValueError):
             return jsonify(error='Numbers only, please.'), 400
-        if not 1 <= tries <= 20 or not 20 <= plen <= 500:
-            return jsonify(error='Attempts must be 1-20 and prompt length 20-500.'), 400
+        if not 0 <= tries <= 100 or not 0 <= tries_sub <= 1000 or not 20 <= plen <= 500:
+            return jsonify(error='Free edits 0-100, subscriber edits 0-1000, prompt length 20-500.'), 400
         features = dict(cur['features'])
         for t in ai.TOOLS:
             if t in (data.get('features') or {}):
                 features[t] = bool(data['features'][t])
         enabled = bool(data['enabled']) if 'enabled' in data else cur['enabled']
-        con.execute('UPDATE ai_image_settings SET enabled=%s, max_tries=%s, max_prompt=%s, features=%s::jsonb, updated_at=NOW() WHERE id=1',
-                    (enabled, tries, plen, json.dumps(features)))
-    return jsonify(settings={'enabled': enabled, 'max_tries': tries, 'max_prompt': plen, 'features': features})
+        con.execute('UPDATE ai_image_settings SET enabled=%s, max_tries=%s, max_tries_subscribed=%s, max_prompt=%s, features=%s::jsonb, updated_at=NOW() WHERE id=1',
+                    (enabled, tries, tries_sub, plen, json.dumps(features)))
+    return jsonify(settings={'enabled': enabled, 'max_tries': tries, 'max_tries_subscribed': tries_sub, 'max_prompt': plen, 'features': features})

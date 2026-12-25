@@ -262,10 +262,8 @@ function showCropper(image, { aspect, title, allowWhole, ai }, done) {
   async function openAI() {
     const blob = await renderCrop("image/jpeg", 0.92);
     if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    aiUrls.push(url);
     StechAI.open({
-      productRef: ai.ref(), imageUrl: url,
+      blob,
       onUse: ({ url: resultUrl }) => {                     // the AI picture comes back INTO the cropper, so it can still be framed before it is used
         const next = new Image();
         next.crossOrigin = "anonymous";                    // Cloudinary pictures can be read back for cropping
@@ -473,7 +471,7 @@ function createPhotoPicker(ids) {
   replacer.hidden = true;
   el("preview").after(replacer);
 
-  const aiOption = () => (ids.aiRef ? { ref: ids.aiRef } : null);   // only product pickers offer Stech AI
+  const aiOption = () => (ids.aiRef ? { ref: ids.aiRef } : null);   // only the MAIN photo of a product offers Stech AI
   const get = slot => (slot === "main" ? state.main : state.extras[Number(slot)]);
   function set(slot, photo) {
     if (slot === "main") { state.main = photo; el("url").value = photo && !photo.blob ? photo.url : ""; }
@@ -505,7 +503,7 @@ function createPhotoPicker(ids) {
       const room = MAX_EXTRA_PHOTOS - state.extras.length;
       if (files.length > room) showToast(`Only ${MAX_EXTRA_PHOTOS} extra photos are allowed.`);
       for (const [i, file] of files.slice(0, room).entries()) {
-        const blob = await prepareChosenFile(file, { title: `Extra photo ${i + 1}`, ai: aiOption() });
+        const blob = await prepareChosenFile(file, { title: `Extra photo ${i + 1}` });
         if (blob && state.extras.length < MAX_EXTRA_PHOTOS) { state.extras.push(chosenPhoto(blob)); render(); }
       }
     });
@@ -514,7 +512,7 @@ function createPhotoPicker(ids) {
   replacer.addEventListener("change", async () => {
     const file = replacer.files[0], slot = changing;
     replacer.value = "";
-    const blob = await prepareChosenFile(file, { title: "Change photo", ai: aiOption() });
+    const blob = await prepareChosenFile(file, { title: "Change photo", ai: slot === "main" ? aiOption() : null });
     if (blob && slot !== null) set(slot, chosenPhoto(blob));
   });
 
@@ -534,7 +532,7 @@ function createPhotoPicker(ids) {
     } else {
       const slot = data.photoCrop, photo = get(slot);
       try {
-        const blob = await cropPicture(photo.blob ? new File([photo.blob], "photo.jpg", { type: photo.blob.type }) : photoSrc(photo), { allowWhole: false, ai: aiOption() });
+        const blob = await cropPicture(photo.blob ? new File([photo.blob], "photo.jpg", { type: photo.blob.type }) : photoSrc(photo), { allowWhole: false, ai: slot === "main" ? aiOption() : null });
         if (blob) set(slot, chosenPhoto(blob));
       } catch (error) { showToast(error.message); }
     }

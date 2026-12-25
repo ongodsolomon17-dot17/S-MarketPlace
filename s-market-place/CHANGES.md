@@ -1,3 +1,15 @@
+## v9.35 — Chat scroll fix, Stech AI rework
+
+- **Chat up-and-down scrolling (desktop + phone) — real cause fixed.** The message list used `scroll-behavior: smooth`, so every "jump to newest" crawled and was re-aimed halfway by the next layout change. Also, a chat that had just opened sat at the top for a moment and triggered "load earlier messages", which pushed the view up. Now: jumps are instant, "load earlier" only runs when the person scrolls up themselves (and keeps their place), new messages no longer drag someone who is reading older ones down, and there is a **back-to-bottom ↓ button** (red dot when something new arrived).
+- **Wishlist** page now has a back arrow (Collection too); traders go back to the More tab, buyers to Account.
+- **Stech AI:**
+  - Flow: **← Back** (tools → crop), **Previous** (previous result), **Retry/Generate**, **Use ✓** (always visible, enabled once there is a result), **Download this photo** (Cloudinary attachment link). Esc steps back.
+  - **Main product photo only** (not extra photos).
+  - **Edits are per trader, not per product:** admin sets free edits (default 3) and subscriber edits (default 30; paid, running subscription only). `ai_image_tokens.bonus` is ready for tokens earned later (watching an ad). Atomic, tested with parallel requests; a provider failure gives the edit back.
+  - **Providers are set on Render** (any company with an adapter; `openai` and `gemini` included, others are one small function): `AI_IMAGE_PROVIDER`, optional `AI_IMAGE_PROVIDER_REBRAND|UPSCALE|BACKGROUND|EFFECTS` (so two providers can work side by side), keys `AI_IMAGE_KEY_<NAME>`, optional `AI_IMAGE_MODEL_<NAME>`. A provider without its key is OFF; a tool never falls back to another company. Admin → Stech AI shows each tool's provider and whether it has a key.
+  - The cropped photo is sent with the request (checked, rotated, shrunk to 1536px, metadata removed), the result is stored on Cloudinary; unused results are queued for deletion after a day. Gunicorn timeout raised to 120s (`render.yaml`) because a provider can take a while.
+- DB: `ai_image_settings.max_tries_subscribed`, table `ai_image_tokens` (the old `ai_image_usage` table is no longer used).
+
 ## v9.34 — Stech AI refiner, new cropper, More tab tidy-up
 
 - **Stech AI (photo refiner)** opens from the crop screen (round Stech AI icon, top right of the cropper, product photos for traders only). It takes the photo being cropped (no upload step): choose a tool (Rebrand, Upscale, Change Background, AI Effects) + optional prompt, then compare original/result with a slider, presets, refine prompt, undo/redo, Previous, Generate/Retry and Use. A result comes back into the cropper so it can still be framed.

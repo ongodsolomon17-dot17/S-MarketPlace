@@ -72,3 +72,21 @@ body.sai-open { overflow: hidden; }
   .sai-stage { height: 300px; } .sai-presets { gap: 5px; } .sai-preset b { font-size: 8px; } .sai-thumb { height: 30px; }
   .sai-left { display: none; } body .sai-prev, body .sai-retry { padding: 11px 12px; min-width: 0; }
 }
+
+/* v9.35: Back button, footer with Previous / Retry / Use, download link */
+.sai-top-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+body .sai-back { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--sai-line); background: var(--tl-soft, #f5efff); color: var(--sai-p); border-radius: 30px; padding: 7px 13px 7px 10px; font: 700 12px/1 inherit; cursor: pointer; white-space: nowrap; }
+body .sai-back span { font-size: 17px; line-height: 1; } body .sai-back b { font-weight: 700; }
+body .sai-back:hover { border-color: var(--sai-p2); }
+.sai-foot { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+body .sai-prev:disabled, body .sai-use:disabled { opacity: .45; cursor: default; box-shadow: none; }
+body .sai-use { padding: 12px 20px; background: linear-gradient(110deg, #17b26a, #0b8f52); box-shadow: 0 6px 16px #0b8f5233; }
+body .sai-retry { justify-self: center; }
+.sai-foot-sub { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; }
+.sai-download { color: var(--sai-p); font-weight: 700; text-decoration: none; } .sai-download:hover { text-decoration: underline; }
+@media (max-width: 650px) {
+  body .sai-back b { display: none; } body .sai-back { padding: 8px 11px; }
+  .sai-brand span:nth-of-type(1) { font-size: 14px; }
+  .sai-foot { grid-template-columns: auto 1fr auto; gap: 6px; } body .sai-prev, body .sai-retry, body .sai-use { padding: 11px 10px; font-size: 13px; min-width: 0; }
+  .sai-left { display: inline; }
+}
