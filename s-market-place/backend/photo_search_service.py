@@ -107,10 +107,15 @@ def identify(image, mime, categories):
     return {'is_product': True, 'name': product or words[0], 'category': category, 'keywords': words[:5]}
 
 
-def take(con, user_id, daily):
-    con.execute('INSERT INTO photo_search_usage(user_id, day, n) VALUES (%s, CURRENT_DATE, 0) ON CONFLICT DO NOTHING', (user_id,))
-    return con.execute('UPDATE photo_search_usage SET n = n + 1 WHERE user_id=%s AND day=CURRENT_DATE AND n < %s RETURNING n', (user_id, daily)).fetchone() is not None
+_COLUMNS = {'search': 'n', 'product': 'n_product'}      # fixed names only, never user input
 
 
-def give_back(con, user_id):
-    con.execute('UPDATE photo_search_usage SET n = GREATEST(0, n - 1) WHERE user_id=%s AND day=CURRENT_DATE', (user_id,))
+def take(con, user_id, daily, kind='search'):
+    col = _COLUMNS[kind]
+    con.execute('INSERT INTO photo_search_usage(user_id, day) VALUES (%s, CURRENT_DATE) ON CONFLICT DO NOTHING', (user_id,))
+    return con.execute(f'UPDATE photo_search_usage SET {col} = {col} + 1 WHERE user_id=%s AND day=CURRENT_DATE AND {col} < %s RETURNING {col}', (user_id, daily)).fetchone() is not None
+
+
+def give_back(con, user_id, kind='search'):
+    col = _COLUMNS[kind]
+    con.execute(f'UPDATE photo_search_usage SET {col} = GREATEST(0, {col} - 1) WHERE user_id=%s AND day=CURRENT_DATE', (user_id,))

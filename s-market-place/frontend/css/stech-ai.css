@@ -90,3 +90,4 @@ body .sai-retry { justify-self: center; }
   .sai-foot { grid-template-columns: auto 1fr auto; gap: 6px; } body .sai-prev, body .sai-retry, body .sai-use { padding: 11px 10px; font-size: 13px; min-width: 0; }
   .sai-left { display: inline; }
 }
+.ai-identify{display:flex;flex-direction:column;gap:6px;align-items:flex-start;margin:6px 0 10px}

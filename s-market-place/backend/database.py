@@ -352,10 +352,13 @@ SCHEMA = [
         day DATE NOT NULL DEFAULT CURRENT_DATE,
         n INT NOT NULL DEFAULT 0,
         PRIMARY KEY (user_id, day))""",
+    "ALTER TABLE photo_search_usage ADD COLUMN IF NOT EXISTS n_product INT NOT NULL DEFAULT 0",
+    "ALTER TABLE ai_image_settings ADD COLUMN IF NOT EXISTS product_identify_daily INT NOT NULL DEFAULT 40",
     """CREATE TABLE IF NOT EXISTS ai_image_tokens (
         trader_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         used INT NOT NULL DEFAULT 0,
         bonus INT NOT NULL DEFAULT 0)""",
+    "ALTER TABLE ai_image_tokens ADD COLUMN IF NOT EXISTS exhausted_at TIMESTAMPTZ",
     """CREATE TABLE IF NOT EXISTS ai_image_usage (
         trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         product_ref VARCHAR(40) NOT NULL,

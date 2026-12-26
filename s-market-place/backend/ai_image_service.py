@@ -274,23 +274,45 @@ def is_subscriber(con, trader_id):
     return row is not None
 
 
+RESET_HOURS = 24
+
+
+def _reset_if_due(con, trader_id):
+    """Tokens come back 24 hours after the last one was used up (earned bonus tokens are spent by then, so they reset too)."""
+    con.execute("UPDATE ai_image_tokens SET used=0, bonus=0, exhausted_at=NULL WHERE trader_id=%s AND exhausted_at IS NOT NULL AND exhausted_at <= NOW() - make_interval(hours => %s)",
+                (trader_id, RESET_HOURS))
+
+
 def allowance(con, trader_id, settings):
-    row = con.execute('SELECT used, bonus FROM ai_image_tokens WHERE trader_id=%s', (trader_id,)).fetchone()
+    _reset_if_due(con, trader_id)
+    row = con.execute('SELECT used, bonus, exhausted_at FROM ai_image_tokens WHERE trader_id=%s', (trader_id,)).fetchone()
     subscriber = is_subscriber(con, trader_id)
     base = settings['max_tries_subscribed'] if subscriber else settings['max_tries']
     used, bonus = (row['used'], row['bonus']) if row else (0, 0)
-    return {'base': base, 'total': base + bonus, 'used': used, 'remaining': max(0, base + bonus - used), 'subscriber': subscriber}
+    remaining = max(0, base + bonus - used)
+    resets_in = None
+    if remaining == 0 and row:
+        if row['exhausted_at'] is None:      # e.g. the admin lowered the limit: the 24 hours start now
+            con.execute('UPDATE ai_image_tokens SET exhausted_at=NOW() WHERE trader_id=%s AND exhausted_at IS NULL', (trader_id,))
+            resets_in = RESET_HOURS * 3600
+        else:
+            resets_in = int(con.execute("SELECT GREATEST(0, EXTRACT(EPOCH FROM (exhausted_at + make_interval(hours => %s) - NOW())))::int AS s FROM ai_image_tokens WHERE trader_id=%s",
+                                        (RESET_HOURS, trader_id)).fetchone()['s'])
+    return {'base': base, 'total': base + bonus, 'used': used, 'remaining': remaining, 'subscriber': subscriber, 'resets_in': resets_in}
 
 
 def take_token(con, trader_id, base):
-    """Use one token. True when there was one left. A single statement, so the limit cannot be beaten by parallel requests."""
+    """Use one token. True when there was one left. A single statement, so the limit cannot be beaten by parallel requests.
+    Using the last one starts the 24 hour clock."""
     con.execute('INSERT INTO ai_image_tokens(trader_id) VALUES (%s) ON CONFLICT DO NOTHING', (trader_id,))
-    row = con.execute('UPDATE ai_image_tokens SET used = used + 1 WHERE trader_id=%s AND used < %s + bonus RETURNING used', (trader_id, base)).fetchone()
+    _reset_if_due(con, trader_id)
+    row = con.execute('UPDATE ai_image_tokens SET used = used + 1, exhausted_at = CASE WHEN used + 1 >= %s + bonus THEN NOW() ELSE exhausted_at END '
+                      'WHERE trader_id=%s AND used < %s + bonus RETURNING used', (base, trader_id, base)).fetchone()
     return row is not None
 
 
 def give_back_token(con, trader_id):
-    con.execute('UPDATE ai_image_tokens SET used = GREATEST(0, used - 1) WHERE trader_id=%s', (trader_id,))
+    con.execute('UPDATE ai_image_tokens SET used = GREATEST(0, used - 1), exhausted_at=NULL WHERE trader_id=%s', (trader_id,))
 
 
 def clean_prompt(text, limit):

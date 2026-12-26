@@ -1,3 +1,10 @@
+## v9.38 - AI edits come back after 24 hours, "Identify with AI" in the product editor
+
+- Stech AI edits: when a trader uses the last one, a 24-hour clock starts; after it every trader gets the full number again (earned bonus tokens are spent by then, so they reset too). A failed edit that is given back stops the clock. If the admin lowers the limit below what a trader used, the clock starts the next time it is checked. The AI screen shows "New edits in about N h".
+- Product editor: "Identify with AI" under the name fills in the product name and, when it matches, the category from the main photo (new photo or one already saved; saved ones are fetched by the server from OUR Cloudinary folder only, https only). Every category is offered to the model; a trader can always change the result. Shown only while photo AI is on and ready.
+- Admin -> Stech AI -> Search by photo: new "Identify with AI per trader per day" limit (default 40), counted separately from shoppers' photo searches.
+- DB: `ai_image_tokens.exhausted_at`, `photo_search_usage.n_product`, `ai_image_settings.product_identify_daily`. Service worker cache v68.
+
 ## v9.37 - Search by photo
 
 - The marketplace photo button now works once switched on: choose or take a picture, a vision model names the product, picks one of your shop's own categories and gives 3-5 search words, and the normal search opens with an "Identified as ..." banner. Tap a word to re-search, or "In <category>" to narrow it. If the full name finds nothing, broader words are tried automatically. Typing your own search clears the banner.

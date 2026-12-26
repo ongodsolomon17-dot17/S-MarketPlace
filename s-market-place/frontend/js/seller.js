@@ -629,6 +629,24 @@ function togglePriceSlash() {
   if (on) refreshSlashPreview("pe");
 }
 
+document.addEventListener("click", async event => {
+  const button = event.target.closest("#pe-identify"); if (!button) return;
+  const note = document.getElementById("pe-identify-note"), idle = "Fills the name and category from your main photo. You can change them.";
+  const source = productPhotos.mainSource();
+  if (!source) { note.textContent = "Add the main photo first (a picture we can read), then try again."; return; }
+  button.disabled = true; button.textContent = "Looking…"; note.textContent = "";
+  try {
+    const form = new FormData(); if (source.blob) form.append("image", source.blob, "main.jpg"); else form.append("image_url", source.url);
+    const { result } = await apiRequest("/api/photo-search/identify", { method: "POST", body: form });
+    if (!result.is_product) { note.textContent = "We could not see a product in that photo. Type the name yourself."; return; }
+    document.getElementById("pe-name").value = result.name;
+    const select = document.getElementById("pe-category");
+    if (result.category && [...select.options].some(o => o.value === result.category)) { select.value = result.category; toggleCustomCategory(); note.textContent = "Filled in. Please check the name and category."; }
+    else note.textContent = "Name filled in. Please choose the category yourself.";
+  } catch (error) { note.textContent = error.message; }
+  finally { button.disabled = false; button.textContent = "✦ Identify with AI"; setTimeout(() => { if (note.textContent.startsWith("Filled")) note.textContent = idle; }, 6000); }
+});
+
 const productPhotos = createPhotoPicker({
   url: "pe-image", file: "pe-image-file", preview: "pe-main-preview",
   extraFile: "pe-extra-files", extraPreview: "pe-extra-preview", extraCount: "pe-extra-count",
@@ -666,6 +684,8 @@ async function openProductEditor(product = null) {
   byId("product-overlay").hidden = false;
 
   await loadCategoryOptions();   // fresh list, so a category another trader just created is there
+  byId("pe-identify-row").hidden = true;       // "Identify with AI" shows only when the admin has switched photo AI on
+  apiRequest("/api/photo-search/identify/config").then(c => { byId("pe-identify-row").hidden = !c.enabled; }).catch(() => {});
 
   if (product) {                 // fill the form with the product's current details
     byId("pe-name").value = product.name;

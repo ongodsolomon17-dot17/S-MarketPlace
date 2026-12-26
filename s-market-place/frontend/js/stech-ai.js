@@ -102,7 +102,8 @@
   function usage() {
     const left = Math.max(0, Number(S.cfg.remaining) || 0);
     const more = !S.cfg.subscriber && S.cfg.subscribed_total > S.cfg.free_total ? ` Subscribers get up to ${S.cfg.subscribed_total}.` : "";
-    $("[data-sai=choice-usage]").textContent = `${left} of ${S.cfg.total} AI ${S.cfg.total === 1 ? "edit" : "edits"} left on your account.${more}`;
+    const wait = left <= 0 && S.cfg.resets_in ? ` New edits in about ${S.cfg.resets_in >= 3600 ? Math.ceil(S.cfg.resets_in / 3600) + " h" : Math.max(1, Math.ceil(S.cfg.resets_in / 60)) + " min"}.` : (left > 0 ? " Used-up edits come back 24 hours after the last one is used." : "");
+    $("[data-sai=choice-usage]").textContent = `${left} of ${S.cfg.total} AI ${S.cfg.total === 1 ? "edit" : "edits"} left on your account.${left > 0 ? "" : wait}${more}`;
     $("[data-sai=left]").textContent = `${left} ${left === 1 ? "edit" : "edits"} left`;
     const retry = $("[data-sai=retry]");
     retry.textContent = S.busy ? "Working…" : S.history.some(h => h.url) ? "⟳ Retry" : "✦ Generate";
@@ -160,14 +161,14 @@
   async function generate() {
     if (S.busy) return;
     if (!live(S.tool)) { toast(`${TOOLS[S.tool].title} is coming soon. No edit was used.`); return; }
-    if (S.cfg.remaining <= 0) { toast("You have used all AI edits for this product."); return; }
+    if (S.cfg.remaining <= 0) { toast("You have used all your AI edits for now. They come back 24 hours after the last one was used."); return; }
     S.busy = true; usage();
     const retry = $("[data-sai=retry]"); retry.textContent = "Working…";
     try {
       const form = new FormData();
       form.append("image", S.blob, "photo.jpg"); form.append("tool", S.tool); form.append("preset", S.preset); form.append("prompt", $("#sai-refine-prompt").value.trim());
       const data = await apiRequest("/api/ai-image/jobs", { method: "POST", body: form });
-      S.cfg.remaining = data.remaining;
+      S.cfg.remaining = data.remaining; S.cfg.resets_in = data.resets_in;
       S.history = S.history.slice(0, S.at + 1);
       S.history.push({ preset: S.preset, prompt: $("#sai-refine-prompt").value, url: data.job.result_url, download: data.job.download_url }); S.at = S.history.length - 1;
       setCompare(50);
@@ -246,13 +247,14 @@ async function loadAdminAI(pane) {
         <p class="muted">Vision provider on Render: <code>AI_VISION_PROVIDER</code> (${d.vision.adapters.map(escapeHTML).join(" or ")}) with <code>AI_VISION_KEY_&lt;NAME&gt;</code> (or the same company's <code>AI_IMAGE_KEY_&lt;NAME&gt;</code>). Now: ${d.vision.ready ? "ready (" + escapeHTML(d.vision.provider) + ")" : "not ready (no provider or key)"}. Photos are never stored.</p>
         <label class="switch-row"><span>Photo search</span><input type="checkbox" id="ps-enabled" ${s.photo_search ? "checked" : ""}></label>
         <label>Photo searches per person per day <input type="number" id="ps-daily" min="1" max="500" value="${s.photo_search_daily}"></label>
+        <label>"Identify with AI" in the product editor, per trader per day <input type="number" id="ps-ident" min="1" max="1000" value="${s.product_identify_daily}"></label>
         <label>Longest prompt (characters) <input type="number" id="ai-prompt" min="20" max="500" value="${s.max_prompt}"></label>
         <button type="button" class="primary-button" id="ai-save">Save</button>
         <p class="muted" id="ai-feedback" role="status"></p>
         <p class="muted">Last 30 days: ${used.jobs} requests, ${used.done} done, ${used.failed} failed. Counts only; prompts and pictures are not shown here. An edit that fails on the provider’s side is not counted against the trader.</p>
       </section>`;
     pane.querySelector("#ai-save").addEventListener("click", async () => {
-      const body = { enabled: pane.querySelector("#ai-enabled").checked, max_tries: pane.querySelector("#ai-tries").value, max_tries_subscribed: pane.querySelector("#ai-tries-sub").value, max_prompt: pane.querySelector("#ai-prompt").value, photo_search: pane.querySelector("#ps-enabled").checked, photo_search_daily: pane.querySelector("#ps-daily").value,
+      const body = { enabled: pane.querySelector("#ai-enabled").checked, max_tries: pane.querySelector("#ai-tries").value, max_tries_subscribed: pane.querySelector("#ai-tries-sub").value, max_prompt: pane.querySelector("#ai-prompt").value, photo_search: pane.querySelector("#ps-enabled").checked, photo_search_daily: pane.querySelector("#ps-daily").value, product_identify_daily: pane.querySelector("#ps-ident").value,
         features: Object.fromEntries([...pane.querySelectorAll("[data-ai-tool]")].map(b => [b.dataset.aiTool, b.checked])) };
       const out = pane.querySelector("#ai-feedback");
       try { await apiRequest("/api/admin/ai-image", { method: "PUT", body: JSON.stringify(body) }); out.textContent = "Saved."; }

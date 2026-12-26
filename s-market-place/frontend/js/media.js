@@ -542,6 +542,11 @@ function createPhotoPicker(ids) {
 
   return {
     state,
+    /** The main photo: { blob } for a new one, { url } for one already saved, or null. */
+    mainSource() {
+      const photo = state.main; if (!photo) return null;
+      return photo.blob ? { blob: photo.blob } : { url: imageURL(photo.url) };
+    },
     /** Fill the picker with what is already saved (or nothing, for a new item). */
     load(main = "", extras = []) {
       changing = null;

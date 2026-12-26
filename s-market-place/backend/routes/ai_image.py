@@ -24,7 +24,7 @@ def _config(con):
         'enabled': settings['enabled'], 'max_prompt': settings['max_prompt'],
         # a tool is live only when the admin switched the service AND that tool on, AND that tool's own provider is connected
         'features': {t: bool(settings['enabled'] and settings['features'][t] and ai.tool_ready(t)) for t in ai.TOOLS},
-        'remaining': mine['remaining'], 'total': mine['total'], 'subscriber': mine['subscriber'],
+        'remaining': mine['remaining'], 'total': mine['total'], 'resets_in': mine['resets_in'], 'subscriber': mine['subscriber'],
         'free_total': settings['max_tries'], 'subscribed_total': settings['max_tries_subscribed'],
     }
 
@@ -83,7 +83,7 @@ def create_job():
             return jsonify(error='Image storage is not set up yet. No edit was used.'), 503
         mine = ai.allowance(con, trader, settings)
         if not ai.take_token(con, trader, mine['base']):
-            return jsonify(error=f"You have used all {mine['total']} of your AI edits."), 409
+            return jsonify(error=f"You have used all {mine['total']} of your AI edits. They come back 24 hours after the last one was used."), 409
         job = con.execute("INSERT INTO ai_image_jobs(trader_id, product_ref, tool, preset, prompt, status) VALUES (%s,'-',%s,%s,%s,'running') RETURNING id",
                           (trader, tool, preset, prompt)).fetchone()
     result_url, failure = None, None
@@ -101,8 +101,8 @@ def create_job():
             con.execute("UPDATE ai_image_jobs SET status='failed', error=%s, finished_at=NOW() WHERE id=%s", (failure, job['id']))
             return jsonify(error=f'{failure} No edit was used. Please try again.'), 502
         con.execute("UPDATE ai_image_jobs SET status='done', result_url=%s, finished_at=NOW() WHERE id=%s", (result_url, job['id']))
-        left = ai.allowance(con, trader, ai.get_settings(con))['remaining']
-    return jsonify(job={'id': job['id'], 'status': 'done', 'result_url': result_url, 'download_url': ai.download_url(result_url)}, remaining=left)
+        left_info = ai.allowance(con, trader, ai.get_settings(con))
+    return jsonify(job={'id': job['id'], 'status': 'done', 'result_url': result_url, 'download_url': ai.download_url(result_url)}, remaining=left_info['remaining'], resets_in=left_info['resets_in'])
 
 
 # ----------------------------------------------------------------------------- admin
@@ -120,8 +120,8 @@ def admin_get():
     import photo_search_service as ps
     row = None
     with db() as con:
-        row = con.execute('SELECT photo_search, photo_search_daily FROM ai_image_settings WHERE id=1').fetchone()
-    settings['photo_search'] = bool(row['photo_search']); settings['photo_search_daily'] = int(row['photo_search_daily'])
+        row = con.execute('SELECT photo_search, photo_search_daily, product_identify_daily FROM ai_image_settings WHERE id=1').fetchone()
+    settings['photo_search'] = bool(row['photo_search']); settings['photo_search_daily'] = int(row['photo_search_daily']); settings['product_identify_daily'] = int(row['product_identify_daily'])
     return jsonify(settings=settings, providers=ai.provider_summary(), adapters=sorted(ai.ADAPTERS),
                    vision={'provider': ps.provider() or None, 'ready': ps.ready(), 'adapters': sorted(ps.ADAPTERS)},
                    usage={'last_30_days': totals, 'by_tool': [dict(r) for r in by_tool]})     # counts only: no prompts, no pictures
@@ -153,7 +153,13 @@ def admin_put():
                 return jsonify(error='Numbers only, please.'), 400
             if not 1 <= daily <= 500:
                 return jsonify(error='Photo searches per person per day: 1-500.'), 400
-            con.execute('UPDATE ai_image_settings SET photo_search=%s, photo_search_daily=%s WHERE id=1', (bool(data.get('photo_search')), daily))
+            try:
+                ident = int(data.get('product_identify_daily', 40))
+            except (TypeError, ValueError):
+                return jsonify(error='Numbers only, please.'), 400
+            if not 1 <= ident <= 1000:
+                return jsonify(error='AI identifications per trader per day: 1-1000.'), 400
+            con.execute('UPDATE ai_image_settings SET photo_search=%s, photo_search_daily=%s, product_identify_daily=%s WHERE id=1', (bool(data.get('photo_search')), daily, ident))
         con.execute('UPDATE ai_image_settings SET enabled=%s, max_tries=%s, max_tries_subscribed=%s, max_prompt=%s, features=%s::jsonb, updated_at=NOW() WHERE id=1',
                     (enabled, tries, tries_sub, plen, json.dumps(features)))
     return jsonify(settings={'enabled': enabled, 'max_tries': tries, 'max_tries_subscribed': tries_sub, 'max_prompt': plen, 'features': features})
