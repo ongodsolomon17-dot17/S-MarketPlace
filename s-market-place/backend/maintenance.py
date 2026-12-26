@@ -50,12 +50,15 @@ def run_periodically(force=False, background=True):
                 _last_prune = now
                 prune_old_records(con)
             pictures_waiting = con.execute('SELECT 1 FROM image_cleanup LIMIT 1').fetchone() is not None
+            fingerprints_waiting = _fingerprints_waiting(con)
         
         subscription_service.send_pending_subscription_notice_emails(
             current_app.logger
         )
         if pictures_waiting:
             run_image_cleanup(current_app._get_current_object(), background)
+        if fingerprints_waiting:
+            run_fingerprinting(current_app._get_current_object(), fingerprints_waiting, background)
     except Exception:    # noqa: BLE001 - housekeeping must never break a customer's request
         current_app.logger.exception('Maintenance failed')
 
@@ -75,6 +78,39 @@ def prune_old_records(con):
     con.execute("DELETE FROM route_cache WHERE created_at < NOW() - INTERVAL '30 days'")
     con.execute("DELETE FROM discovery_daily WHERE day < CURRENT_DATE - 180")
     con.execute("DELETE FROM discovery_products WHERE day < CURRENT_DATE - 180")
+
+
+def _fingerprints_waiting(con):
+    """The active look-alike engine's name when it is switched on, connected and has pictures still to fingerprint, else None."""
+    import visual_search_service as vs
+    row = con.execute('SELECT photo_search, photo_search_engine FROM ai_image_settings WHERE id=1').fetchone()
+    if not row or not row['photo_search'] or row['photo_search_engine'] not in vs.ENGINES or not vs.ready(row['photo_search_engine']):
+        return None
+    if not vs.pgvector_ready(con) or not vs.has_work(con, row['photo_search_engine']):
+        return None
+    return row['photo_search_engine']
+
+
+_fingerprint_lock = threading.Lock()
+
+
+def run_fingerprinting(app, engine, background=True):
+    """New and changed product pictures get their fingerprint a few at a time, in a separate thread (a slow engine never makes a shopper wait)."""
+    def work():
+        if not _fingerprint_lock.acquire(blocking=False):
+            return
+        try:
+            import visual_search_service as vs
+            with app.app_context():
+                vs.index_batch(engine, 5)
+        except Exception:    # noqa: BLE001
+            app.logger.exception('Fingerprinting failed')
+        finally:
+            _fingerprint_lock.release()
+    if background:
+        threading.Thread(target=work, daemon=True).start()
+    else:
+        work()
 
 
 def run_image_cleanup(app, background=True):

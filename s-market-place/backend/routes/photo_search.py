@@ -4,6 +4,7 @@ import io
 from flask import Blueprint, current_app, g, jsonify, request
 
 import photo_search_service as ps
+import visual_search_service as vs
 from auth import require_login, require_role
 from categories import list_categories
 from database import db
@@ -34,11 +35,24 @@ def _settings(con):
     return (bool(row['photo_search']), int(row['photo_search_daily'])) if row else (False, 15)
 
 
+def engine_settings(con):
+    """(engine, min_similarity) - engine is 'vision' (names the product), 'roboflow' or 'siglip' (finds look-alikes)."""
+    row = con.execute('SELECT photo_search_engine, visual_min_similarity FROM ai_image_settings WHERE id=1').fetchone()
+    engine = row['photo_search_engine'] if row and row['photo_search_engine'] in ('vision',) + vs.ENGINES else 'vision'
+    return engine, float(row['visual_min_similarity']) if row else 0.6
+
+
+def engine_ready(con, engine):
+    return ps.ready() if engine == 'vision' else bool(vs.ready(engine) and vs.pgvector_ready(con))
+
+
 @bp.get('/api/photo-search/config')
 def config():
     with db() as con:
         on, daily = _settings(con)
-    return jsonify(enabled=bool(on and ps.ready()), daily=daily)
+        engine, _ = engine_settings(con)
+        live = bool(on and engine_ready(con, engine))
+    return jsonify(enabled=live, daily=daily)
 
 
 @bp.get('/api/photo-search/identify/config')
@@ -64,19 +78,39 @@ def search_by_photo():
     user = g.user['id']
     with db() as con:
         on, daily = _settings(con)
-        if not on or not ps.ready():
+        engine, min_similarity = engine_settings(con)
+        if not on or not engine_ready(con, engine):
             return jsonify(error='Photo search is coming soon.'), 403
         if not ps.take(con, user, daily):
             return jsonify(error=f'You have used your {daily} photo searches for today. Try again tomorrow, or type what you are looking for.'), 429
-        categories = [c['name'] for c in list_categories(con, used_only=True)]   # only where something is for sale
+        categories = [c['name'] for c in list_categories(con, used_only=True)] if engine == 'vision' else []
     try:
-        result = ps.identify(image, 'image/jpeg', categories)
+        if engine == 'vision':
+            return jsonify(result=ps.identify(image, 'image/jpeg', categories))
+        vector = vs.embed(engine, image)
+        with db() as con:
+            found = vs.similar_ids(con, engine, vector, min_similarity)
+            products = _products_by_id(con, [pid for pid, _ in found])
+        sim = dict(found)
+        for item in products:
+            item['similarity'] = round(sim[item['id']], 3)
+        return jsonify(result={'mode': 'visual', 'products': products})
     except Exception as error:      # noqa: BLE001  the provider's fault never costs a search
         current_app.logger.warning('Photo search failed: %s', error)
         with db() as con:
             ps.give_back(con, user)
         return jsonify(error='We could not look at that photo. Please try again.'), 502
-    return jsonify(result=result)
+
+
+def _products_by_id(con, ids):
+    """Product cards for these ids in the same order, only what this shopper may see (country rules, in stock)."""
+    if not ids:
+        return []
+    import countries
+    from helpers import public_product_dict
+    from routes.shop import PRODUCT_SELECT
+    rows = {r['id']: r for r in con.execute(countries.scoped(PRODUCT_SELECT) + ' AND p.stock > 0 AND p.id = ANY(%s)', (ids,)).fetchall()}
+    return [public_product_dict(rows[i]) for i in ids if i in rows]
 
 
 @bp.post('/api/photo-search/identify')

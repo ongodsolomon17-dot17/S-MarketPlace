@@ -10,7 +10,7 @@
    ============================================================================ */
 
 const SL_RECENT_KEY = "stechRecentSearches";
-const SL = { q: "", tab: "products", ticket: 0, offset: 0, products: [], hasMore: false, data: null, mode: "start", photo: null, category: "" };
+const SL = { q: "", tab: "products", ticket: 0, offset: 0, products: [], hasMore: false, data: null, mode: "start", photo: null, category: "", visual: null };
 const SL_TABS = [["products", "Products"], ["categories", "Categories"], ["shops", "Shops"], ["nearby", "Nearby"]];
 
 function slRecent() { try { return JSON.parse(localStorage.getItem(SL_RECENT_KEY) || "[]").filter(Boolean).slice(0, 8); } catch (_) { return []; } }
@@ -77,6 +77,12 @@ async function slRun(append) {
   if (!append) body.innerHTML = '<p class="muted sl-pad">Searching…</p>';
   try {
     if (SL.tab === "categories") { await slCategories(); return; }
+    if (SL.tab === "products" && SL.visual) {                       // look-alikes of a photo: already found, nothing to fetch
+      body.innerHTML = `<div class="sl-photo"><p class="sl-sub">📷 Products that look like your photo</p></div>` + (SL.visual.products.length
+        ? `<div class="product-grid">${SL.visual.products.map(productCardHTML).join("")}</div>`
+        : '<p class="muted sl-pad">No look-alikes yet. Try a closer, clearer picture, or type what you are looking for.</p>');
+      return;
+    }
     if (SL.tab === "shops" && !SL.q) {
       const t = ++SL.ticket;
       const shops = await apiRequest("/api/traders?q=");
@@ -165,7 +171,7 @@ async function photoSearchStart(file) {
   return (await apiRequest("/api/photo-search", { method: "POST", body: form })).result;
 }
 function slSubmit(q, keepPhoto) {
-  if (!keepPhoto) { SL.photo = null; SL.category = ""; }
+  if (!keepPhoto) { SL.photo = null; SL.category = ""; SL.visual = null; }
   q = String(q || "").trim();
   document.getElementById("sl-input").value = q;
   if (q) slRemember(q);
@@ -184,7 +190,7 @@ document.addEventListener("click", event => {
   if (!document.getElementById("search-layer").hidden && t.closest("[data-open-product], [data-open-store]") && !t.closest("[data-add-to-cart]")) closeSearchLayer();
   if (t.closest("#sl-back")) { closeSearchLayer(); return; }
   if (t.closest("#sl-go")) { slSubmit(document.getElementById("sl-input").value); return; }
-  if (t.closest("#sl-clear")) { const i = document.getElementById("sl-input"); i.value = ""; SL.mode = "start"; slRender(); i.focus(); return; }
+  if (t.closest("#sl-clear")) { const i = document.getElementById("sl-input"); i.value = ""; SL.mode = "start"; SL.visual = null; SL.photo = null; slRender(); i.focus(); return; }
   if ((el = t.closest("[data-sl-photo-q]"))) { SL.category = ""; slSubmit(el.dataset.slPhotoQ, true); return; }
   if ((el = t.closest("[data-sl-photo-cat]"))) { SL.category = SL.category ? "" : el.dataset.slPhotoCat; slRun(); return; }
   if ((el = t.closest("[data-sl-q]"))) { slSubmit(el.dataset.slQ); return; }
@@ -271,6 +277,10 @@ document.addEventListener("DOMContentLoaded", () => { if (window.Staff) window.S
     showToast("Looking at your photo…");
     try {
       const r = await photoSearchStart(file);
+      if (r.mode === "visual") {                                      // the shop's look-alike engine answered with products
+        SL.photo = null; SL.category = ""; SL.visual = { products: r.products || [] };
+        openSearchLayer("products", ""); return;
+      }
       if (!r.is_product) { showToast("We could not see a product in that photo. Try a closer, clearer picture."); return; }
       const words = [r.name, ...r.keywords.filter(w => w.toLowerCase() !== r.name.toLowerCase())];
       openSearchLayer("products", r.name);

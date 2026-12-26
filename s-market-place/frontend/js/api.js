@@ -7,6 +7,7 @@
 let currentUser = null;
 
 const TOKEN_KEY = "smpAuthToken";     // the login token is kept in this browser's local storage
+try { if (localStorage.getItem(TOKEN_KEY)) document.body.classList.add("is-member"); } catch (_) { /* private window: guests see the intros, that is fine */ }   // set early so a returning member never sees the guest intros flash
 const VISITOR_KEY = "smpVisitorId";   // a random id so the "For you" feed can learn a guest's taste
 
 /** A random id for this browser (created once). It never contains personal information. */

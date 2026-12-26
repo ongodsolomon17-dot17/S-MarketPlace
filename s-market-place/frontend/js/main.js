@@ -70,7 +70,9 @@ document.addEventListener("click", async event => {
   if (closest("[data-close-checkout]")) { document.getElementById("checkout-overlay").hidden = true; return; }
 
   /* ---- home screen: chips, search, refresh, load more ---- */
-  const chip = closest(".chip");
+  const chip = closest("#category-chips .chip");               // only the home category row (other chips, like the photo-search words, are not categories)
+  const viewChip = closest("#category-chips [data-home-view]");
+  if (viewChip) { selectHomeView(viewChip.dataset.homeView); return; }
   if (chip) { selectCategory(chip.dataset.category); return; }
   if (target.id === "search-button") { if (typeof openSearchLayer === "function") openSearchLayer(); else runSearch(); return; }
   if (target.id === "refresh-feed-button") { refreshFeed(); return; }

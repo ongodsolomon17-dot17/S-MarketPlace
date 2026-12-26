@@ -22,6 +22,7 @@ function productCardHTML(product) {
     <article class="product-card">
       <div class="product-image-wrap" data-open-product="${product.id}" role="button" tabindex="0" aria-label="View ${escapeHTML(product.name)}">
         <span class="availability ${available ? "" : "sold-out"}">${vacation ? "On vacation" : stockLabel(product)}</span>
+        ${product.is_hot ? '<span class="hot-badge" title="Hot right now">🔥 Hot</span>' : ""}
         ${ribbonHTML(product)}
         ${image
           ? `<img class="product-image" src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" loading="lazy" data-hide-broken>`
@@ -52,6 +53,8 @@ const home = {
   seed: newSeed(),   // a new seed reshuffles the feed; the same seed keeps "Load more" consistent
   offset: 0,         // how many products are already on screen
   category: "",      // "" = no category chosen
+  view: "",          // "" = the usual feed/categories, "hot" = the Hot tab, "communities" = the Communities tab (coming soon)
+  lastScope: "",     // which Hot heading (city / state / country) the grid ended on, so "Load more" continues under the right one
   query: "",         // text in the search box
   sort: "random",    // "random" (the default mix) or "new" (newest first)
   ticket: 0          // lets us ignore slow answers to outdated requests
@@ -62,14 +65,18 @@ function newSeed() {
 }
 
 function isFeedMode() {
-  return !home.category && !home.query;
+  return !home.category && !home.query && !home.view;
 }
 
 /** Update the heading above the grid and the highlighted category chip. */
 function updateHomeHeading() {
   const eyebrow = document.getElementById("feed-eyebrow");
   const title = document.getElementById("feed-title");
-  if (isFeedMode()) {
+  if (home.view === "hot" && !home.query) {
+    eyebrow.textContent = "TRENDING NOW"; title.textContent = "Hot";
+  } else if (home.view === "communities" && !home.query) {
+    eyebrow.textContent = "COMING SOON"; title.textContent = "Communities";
+  } else if (isFeedMode()) {
     eyebrow.textContent = home.sort === "new" ? "JUST LISTED" : "PICKED FOR YOU";
     title.textContent = home.sort === "new" ? "New arrivals" : "For you";
   } else if (home.query) {
@@ -79,7 +86,9 @@ function updateHomeHeading() {
     eyebrow.textContent = "CATEGORY";
     title.textContent = home.category;
   }
-  document.getElementById("refresh-feed-button").hidden = Boolean(home.query);
+  const specialView = Boolean(home.view) && !home.query;       // Hot and Communities have their own order: no Random/New, no reshuffle
+  document.getElementById("refresh-feed-button").hidden = Boolean(home.query) || specialView;
+  document.querySelector(".home-sort").hidden = specialView;
   document.getElementById("home-sort-label").textContent = home.sort === "new" ? "New" : "Random";
   document.querySelectorAll("[data-home-sort]").forEach(option => {
     const active = option.dataset.homeSort === home.sort;
@@ -87,7 +96,9 @@ function updateHomeHeading() {
     option.setAttribute("aria-checked", String(active));
   });
   document.querySelectorAll("#category-chips .chip").forEach(chip => {
-    chip.classList.toggle("is-active", chip.dataset.category === home.category);
+    const active = chip.dataset.homeView !== undefined ? chip.dataset.homeView === home.view && !home.category
+      : !home.view && chip.dataset.category === home.category;
+    chip.classList.toggle("is-active", active);
   });
 }
 
@@ -162,8 +173,20 @@ async function loadHome(appendMode) {
     updateHomeHeading();
   }
 
+  if (home.view === "communities" && !home.query) { grid.innerHTML = communitiesSoonHTML(); renderSearchShops(null); return; }
   try {
     let data;
+    if (home.view === "hot" && !home.query) {
+      data = await apiRequest(`/api/hot?limit=${PAGE_SIZE}&offset=${home.offset}`);
+      if (ticket !== home.ticket) return;
+      if (!append) { renderSearchShops(null); home.lastScope = ""; }
+      const html = hotGridHTML(data);
+      if (append) grid.insertAdjacentHTML("beforeend", html);
+      else grid.innerHTML = html || '<div class="empty-state"><h2>Nothing is hot yet.</h2><p>When people start looking at, liking and buying products, the hottest ones show up here. Check back soon.</p></div>';
+      home.offset += data.products.length;
+      moreButton.hidden = !data.has_more;
+      return;
+    }
     if (home.query) {
       // A search: understands what AND where (shops near the shopper first); the position goes in the body, never in the URL.
       data = await apiRequest("/api/search", { method: "POST", body: JSON.stringify({
@@ -197,6 +220,32 @@ async function loadHome(appendMode) {
     if (append) showToast(error.message);
     else grid.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`;
   }
+}
+
+/** Hot products under "Hot in <your city>", then "<your state>", then "<your country>" headings (the server sends them in that order). */
+function hotGridHTML(data) {
+  const places = data.places || {};
+  const heading = scope => ({ city: `🔥 Hot in ${places.city || "your city"}`, state: `🔥 Hot in ${places.state || "your state"}`, country: places.city || places.state ? `🔥 Hot across ${places.country || "your country"}` : `🔥 Hot in ${places.country || "your country"}` })[scope];
+  let html = "";
+  data.products.forEach(product => {
+    const scope = product.hot_scope || "country";
+    if (scope !== home.lastScope) { html += `<h3 class="hot-scope">${escapeHTML(heading(scope))}</h3>`; home.lastScope = scope; }
+    html += productCardHTML(product);
+  });
+  return html;
+}
+
+function communitiesSoonHTML() {
+  return `<div class="soon-card communities-soon"><span class="soon-badge">COMING SOON</span><h2>Communities</h2>
+    <p>Find traders by category, right where you are: state, city and neighbourhood. Browse shops and products from your own area. We are building it now.</p>
+    <div class="soon-grid"><div><span>🏘</span>Your state &amp; city</div><div><span>🧴</span>Perfumes, fashion, electronics…</div><div><span>📍</span>Shops near you</div></div></div>`;
+}
+
+/** The Hot / Communities chips. */
+function selectHomeView(view) {
+  home.view = view; home.category = ""; home.query = ""; home.sort = "random";
+  home.seed = newSeed();
+  loadHome();
 }
 
 /** The sort button above the products: Random or New. */
@@ -236,7 +285,9 @@ async function loadCategoryChips() {
     knownCategories = categories.map(category => category.name);
     const counts = Object.fromEntries(categories.map(category => [category.name, category.product_count]));
     const chip = (name, recent) => `<button class="chip${recent ? " is-recent" : ""}${home.category === name ? " is-active" : ""}" type="button" data-category="${escapeHTML(name)}">${escapeHTML(name)} <small>${Number(counts[name]) || 0}</small></button>`;
-    row.innerHTML = `<button class="chip${home.category ? "" : " is-active"}" type="button" data-category="">✨ For you</button>`
+    row.innerHTML = `<button class="chip${home.category || home.view ? "" : " is-active"}" type="button" data-category="">✨ For you</button>`
+      + `<button class="chip${home.view === "hot" ? " is-active" : ""}" type="button" data-home-view="hot">🔥 Hot</button>`
+      + `<button class="chip${home.view === "communities" ? " is-active" : ""}" type="button" data-home-view="communities">🏘 Communities <small>soon</small></button>`
       + tabs.recent.map(name => chip(name, true)).join("")
       + tabs.popular.map(name => chip(name, false)).join("")
       + (tabs.recent.length ? '<button class="chip-clear" type="button" data-clear-category-tabs aria-label="Clear recently viewed categories" title="Clear recent categories">×</button>' : "");
@@ -263,6 +314,7 @@ document.addEventListener("click", event => {
 
 /** A chip was tapped: filter by that category ("" goes back to the feed). */
 async function selectCategory(name) {
+  home.view = "";
   home.category = name;
   loadHome();
   if (name) {

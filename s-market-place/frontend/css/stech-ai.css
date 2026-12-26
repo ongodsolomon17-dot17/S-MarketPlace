@@ -91,3 +91,4 @@ body .sai-retry { justify-self: center; }
   .sai-left { display: inline; }
 }
 .ai-identify{display:flex;flex-direction:column;gap:6px;align-items:flex-start;margin:6px 0 10px}
+.engine-pick{border:1px solid var(--tl-line);border-radius:12px;padding:8px 12px;margin:8px 0}.engine-pick legend{padding:0 6px;font-weight:600}

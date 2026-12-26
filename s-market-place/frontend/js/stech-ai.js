@@ -244,6 +244,14 @@ async function loadAdminAI(pane) {
         <label>AI edits per trader (free) <input type="number" id="ai-tries" min="0" max="100" value="${s.max_tries}"></label>
         <label>AI edits per trader (subscribed) <input type="number" id="ai-tries-sub" min="0" max="1000" value="${s.max_tries_subscribed}"></label>
         <h3>Search by photo</h3>
+        <fieldset class="engine-pick"><legend>How should photo search work?</legend>
+          ${[["roboflow", "Roboflow (hosted look-alike search)"], ["siglip", "SigLIP (your own service)"], ["vision", "Vision AI (names the product, then normal search)"]].map(([k, label]) => {
+            const e = d.visual.engines[k], on = k === "vision" ? d.vision.ready : e.ready;
+            return `<label class="switch-row"><span><input type="radio" name="ps-engine" value="${k}" ${s.photo_search_engine === k ? "checked" : ""}> ${label} <small class="muted">· ${on ? "connected" : "not connected on Render"}${e ? " · " + e.indexed + " of " + e.eligible + " pictures fingerprinted" + (e.pending ? ", " + e.pending + " waiting" : "") : ""}</small></span></label>`; }).join("")}
+        </fieldset>
+        <p class="muted">${d.visual.pgvector ? "pgvector: on." : "<b>pgvector is not enabled</b> on the database, so look-alike search is off. Run <code>backend/sql/enable_pgvector.sql</code> once (Neon → SQL Editor)."} Roboflow: <code>ROBOFLOW_API_KEY</code>. SigLIP: <code>SIGLIP_URL</code> + <code>SIGLIP_TOKEN</code> (see <code>siglip_service/README.md</code>). Switching engine fingerprints the products again once; new and changed pictures are done automatically a few at a time.</p>
+        <label>Minimum similarity for look-alikes (0.30–0.95) <input type="number" id="ps-minsim" min="0.3" max="0.95" step="0.01" value="${s.visual_min_similarity}"></label>
+        <div class="row-actions"><button type="button" class="outline-button" id="ps-index">Index products now</button> <span class="muted" id="ps-index-out" role="status"></span></div>
         <p class="muted">Vision provider on Render: <code>AI_VISION_PROVIDER</code> (${d.vision.adapters.map(escapeHTML).join(" or ")}) with <code>AI_VISION_KEY_&lt;NAME&gt;</code> (or the same company's <code>AI_IMAGE_KEY_&lt;NAME&gt;</code>). Now: ${d.vision.ready ? "ready (" + escapeHTML(d.vision.provider) + ")" : "not ready (no provider or key)"}. Photos are never stored.</p>
         <label class="switch-row"><span>Photo search</span><input type="checkbox" id="ps-enabled" ${s.photo_search ? "checked" : ""}></label>
         <label>Photo searches per person per day <input type="number" id="ps-daily" min="1" max="500" value="${s.photo_search_daily}"></label>
@@ -253,13 +261,28 @@ async function loadAdminAI(pane) {
         <p class="muted" id="ai-feedback" role="status"></p>
         <p class="muted">Last 30 days: ${used.jobs} requests, ${used.done} done, ${used.failed} failed. Counts only; prompts and pictures are not shown here. An edit that fails on the provider’s side is not counted against the trader.</p>
       </section>`;
-    pane.querySelector("#ai-save").addEventListener("click", async () => {
-      const body = { enabled: pane.querySelector("#ai-enabled").checked, max_tries: pane.querySelector("#ai-tries").value, max_tries_subscribed: pane.querySelector("#ai-tries-sub").value, max_prompt: pane.querySelector("#ai-prompt").value, photo_search: pane.querySelector("#ps-enabled").checked, photo_search_daily: pane.querySelector("#ps-daily").value, product_identify_daily: pane.querySelector("#ps-ident").value,
+    pane.querySelector("#ps-index").addEventListener("click", async event => {      // fingerprint a few at a time until none are waiting
+      const button = event.currentTarget, out = pane.querySelector("#ps-index-out"); button.disabled = true;
+      try {
+        if (!await save()) { out.textContent = pane.querySelector("#ai-feedback").textContent; return; }   // the chosen engine is saved first
+        let done = 0, failed = 0, pending = 1;
+        while (pending > 0 && pane.isConnected) {
+          const r = await apiRequest("/api/admin/ai-image/visual-index", { method: "POST", body: "{}" });
+          done += r.done; failed += r.failed; pending = r.pending; out.textContent = `${r.engine}: ${done} done, ${failed} could not be read, ${pending} waiting…`;
+          if (!r.done && !r.failed) break;
+        }
+        out.textContent = `Finished: ${done} done, ${failed} could not be read.`;
+      } catch (error) { out.textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+    const save = async () => {
+      const body = { enabled: pane.querySelector("#ai-enabled").checked, max_tries: pane.querySelector("#ai-tries").value, max_tries_subscribed: pane.querySelector("#ai-tries-sub").value, max_prompt: pane.querySelector("#ai-prompt").value, photo_search: pane.querySelector("#ps-enabled").checked, photo_search_daily: pane.querySelector("#ps-daily").value, product_identify_daily: pane.querySelector("#ps-ident").value, photo_search_engine: (pane.querySelector("[name=ps-engine]:checked") || {}).value || "vision", visual_min_similarity: pane.querySelector("#ps-minsim").value,
         features: Object.fromEntries([...pane.querySelectorAll("[data-ai-tool]")].map(b => [b.dataset.aiTool, b.checked])) };
       const out = pane.querySelector("#ai-feedback");
-      try { await apiRequest("/api/admin/ai-image", { method: "PUT", body: JSON.stringify(body) }); out.textContent = "Saved."; }
-      catch (error) { out.textContent = error.message; }
-    });
+      try { await apiRequest("/api/admin/ai-image", { method: "PUT", body: JSON.stringify(body) }); out.textContent = "Saved."; return true; }
+      catch (error) { out.textContent = error.message; return false; }
+    };
+    pane.querySelector("#ai-save").addEventListener("click", save);
   } catch (error) { pane.innerHTML = `<p class="muted">${escapeHTML(error.message)}</p>`; }
 }
 document.addEventListener("DOMContentLoaded", () => { if (window.Staff) window.Staff.register("ai", pane => loadAdminAI(pane)); });

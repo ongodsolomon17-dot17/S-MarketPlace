@@ -359,6 +359,8 @@ SCHEMA = [
         used INT NOT NULL DEFAULT 0,
         bonus INT NOT NULL DEFAULT 0)""",
     "ALTER TABLE ai_image_tokens ADD COLUMN IF NOT EXISTS exhausted_at TIMESTAMPTZ",
+    "ALTER TABLE ai_image_settings ADD COLUMN IF NOT EXISTS photo_search_engine VARCHAR(12) NOT NULL DEFAULT 'vision'",
+    "ALTER TABLE ai_image_settings ADD COLUMN IF NOT EXISTS visual_min_similarity REAL NOT NULL DEFAULT 0.6",
     """CREATE TABLE IF NOT EXISTS ai_image_usage (
         trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         product_ref VARCHAR(40) NOT NULL,
@@ -987,6 +989,24 @@ def _ensure_search_indexes(con):
         pass
 
 
+def _ensure_visual_tables(con):
+    """Photo search by look-alike needs the pgvector extension (Neon: allowed). If the database refuses it, everything else
+    keeps working and the admin screen says "pgvector is not enabled" - see backend/sql/enable_pgvector.sql."""
+    try:
+        with con.transaction():
+            con.execute('CREATE EXTENSION IF NOT EXISTS vector')
+            con.execute("""CREATE TABLE IF NOT EXISTS product_embeddings (
+                product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+                model VARCHAR(12) NOT NULL,
+                image_url TEXT NOT NULL,
+                embedding vector,
+                error_at TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY (product_id, model))""")
+    except Exception:    # noqa: BLE001
+        pass
+
+
 def initialize_database():
     """Create the tables and add the starter categories, without touching existing records."""
     with db() as con:
@@ -994,6 +1014,7 @@ def initialize_database():
         for statement in SCHEMA:
             con.execute(statement)
         _ensure_search_indexes(con)
+        _ensure_visual_tables(con)
         merge_duplicate_chats(con)
         for name in config.DEFAULT_CATEGORIES:
             con.execute('INSERT INTO categories(name, match_key) VALUES(%s,%s) ON CONFLICT (match_key) DO NOTHING',

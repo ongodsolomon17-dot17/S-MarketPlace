@@ -7,6 +7,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from PIL import Image, ImageOps
 
 import ai_image_service as ai
+import visual_search_service as vs
 import image_service
 from auth import require_perm, require_role
 from database import db
@@ -106,6 +107,28 @@ def create_job():
 
 
 # ----------------------------------------------------------------------------- admin
+def _visual_status(con, active):
+    """Which look-alike engines are connected, whether pgvector is on, and how many product pictures are fingerprinted (counts only)."""
+    pg = vs.pgvector_ready(con)
+    engines = {}
+    for name in vs.ENGINES:
+        engines[name] = {'ready': vs.ready(name), **(vs.counts(con, name) if pg else {'eligible': 0, 'indexed': 0, 'pending': 0})}
+    return {'active': active, 'pgvector': pg, 'engines': engines}
+
+
+@bp.post('/api/admin/ai-image/visual-index')
+@require_perm('ai.manage')
+def admin_visual_index():
+    """Fingerprint the next few product pictures for the ACTIVE engine (the admin screen calls this until nothing is pending)."""
+    with db() as con:
+        engine = con.execute('SELECT photo_search_engine FROM ai_image_settings WHERE id=1').fetchone()['photo_search_engine']
+        if engine not in vs.ENGINES or not vs.ready(engine):
+            return jsonify(error='Choose Roboflow or SigLIP above, and connect it on Render first.'), 400
+        if not vs.pgvector_ready(con):
+            return jsonify(error='pgvector is not enabled on the database. Run backend/sql/enable_pgvector.sql once.'), 400
+    return jsonify(engine=engine, **vs.index_batch(engine, 8))
+
+
 @bp.get('/api/admin/ai-image')
 @require_perm('ai.manage')
 def admin_get():
@@ -120,10 +143,12 @@ def admin_get():
     import photo_search_service as ps
     row = None
     with db() as con:
-        row = con.execute('SELECT photo_search, photo_search_daily, product_identify_daily FROM ai_image_settings WHERE id=1').fetchone()
+        row = con.execute('SELECT photo_search, photo_search_daily, product_identify_daily, photo_search_engine, visual_min_similarity FROM ai_image_settings WHERE id=1').fetchone()
+        visual = _visual_status(con, row['photo_search_engine'])
     settings['photo_search'] = bool(row['photo_search']); settings['photo_search_daily'] = int(row['photo_search_daily']); settings['product_identify_daily'] = int(row['product_identify_daily'])
+    settings['photo_search_engine'] = row['photo_search_engine']; settings['visual_min_similarity'] = float(row['visual_min_similarity'])
     return jsonify(settings=settings, providers=ai.provider_summary(), adapters=sorted(ai.ADAPTERS),
-                   vision={'provider': ps.provider() or None, 'ready': ps.ready(), 'adapters': sorted(ps.ADAPTERS)},
+                   visual=visual, vision={'provider': ps.provider() or None, 'ready': ps.ready(), 'adapters': sorted(ps.ADAPTERS)},
                    usage={'last_30_days': totals, 'by_tool': [dict(r) for r in by_tool]})     # counts only: no prompts, no pictures
 
 
@@ -159,7 +184,17 @@ def admin_put():
                 return jsonify(error='Numbers only, please.'), 400
             if not 1 <= ident <= 1000:
                 return jsonify(error='AI identifications per trader per day: 1-1000.'), 400
-            con.execute('UPDATE ai_image_settings SET photo_search=%s, photo_search_daily=%s, product_identify_daily=%s WHERE id=1', (bool(data.get('photo_search')), daily, ident))
+            engine = str(data.get('photo_search_engine') or 'vision')
+            if engine not in ('vision',) + vs.ENGINES:
+                return jsonify(error='Choose Roboflow, SigLIP or Vision AI.'), 400
+            try:
+                min_sim = float(data.get('visual_min_similarity', 0.6))
+            except (TypeError, ValueError):
+                return jsonify(error='Numbers only, please.'), 400
+            if not 0.3 <= min_sim <= 0.95:
+                return jsonify(error='Minimum similarity: 0.30-0.95.'), 400
+            con.execute('UPDATE ai_image_settings SET photo_search=%s, photo_search_daily=%s, product_identify_daily=%s, photo_search_engine=%s, visual_min_similarity=%s WHERE id=1',
+                        (bool(data.get('photo_search')), daily, ident, engine, min_sim))
         con.execute('UPDATE ai_image_settings SET enabled=%s, max_tries=%s, max_tries_subscribed=%s, max_prompt=%s, features=%s::jsonb, updated_at=NOW() WHERE id=1',
                     (enabled, tries, tries_sub, plen, json.dumps(features)))
     return jsonify(settings={'enabled': enabled, 'max_tries': tries, 'max_tries_subscribed': tries_sub, 'max_prompt': plen, 'features': features})

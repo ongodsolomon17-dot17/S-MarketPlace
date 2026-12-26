@@ -6,6 +6,7 @@ from flask import Blueprint, jsonify, request
 
 import countries
 import feed
+import hot_service
 import maintenance
 from auth import current_user, visitor_id
 from categories import list_categories
@@ -36,6 +37,27 @@ def for_you_feed():
     with db() as con:
         rows, has_more = feed.feed_page(con, user['id'] if user else None, visitor_id(), seed, offset, limit)
     return jsonify(products=[public_product_dict(row) for row in rows], has_more=has_more, seed=seed)
+
+
+@bp.get('/api/hot')
+def hot_products():
+    """Hot right now, nearest first: the shopper's city, then state, then country (see hot_service)."""
+    limit, offset = int_arg('limit', 24, 1, 48), int_arg('offset', 0, 0, hot_service.MAX_LIST)
+    user = current_user()
+    country = countries.viewer_country(user)
+    with db() as con:
+        city, state = hot_service.viewer_place(con, user)
+        order = hot_service.ranked(hot_service.hot_rows(con), country, city, state)
+        ids = [i for i, _, _ in order]
+        scope = {i: s for i, s, _ in order}
+        rows = {r['id']: r for r in con.execute(countries.scoped(PRODUCT_SELECT) + ' AND p.stock > 0 AND p.id = ANY(%s)', (ids,)).fetchall()} if ids else {}
+    visible = [i for i in ids if i in rows]                      # only shops this shopper may see
+    page = visible[offset:offset + limit]
+    products = []
+    for i in page:
+        item = public_product_dict(rows[i]); item['hot_scope'] = scope[i]; products.append(item)
+    return jsonify(products=products, has_more=offset + limit < len(visible),
+                   places={'city': city.strip(), 'state': state.strip(), 'country': countries.CATALOGUE.get(country, (country.upper(),))[0]})
 
 
 @bp.post('/api/interactions')

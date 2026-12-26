@@ -111,7 +111,7 @@
 
     <!-- ============================== HOME = the "For you" feed ============================== -->
     <section class="page-panel is-active" id="page-home" data-page="home">
-      <section class="hero hero-compact">
+      <section class="hero hero-compact guest-intro">
         <p class="eyebrow">Shop unique products, support independent sellers, and discover more of what you love.</p>
         <h1>Discover more products from <em>independent traders.</em></h1>
         <div class="hero-actions">
@@ -136,6 +136,8 @@
         <!-- Category chips are filled in by products.js from the categories that have products -->
         <div class="chip-row" id="category-chips" aria-label="Browse by category">
           <button class="chip is-active" type="button" data-category="">✨ For you</button>
+          <button class="chip" type="button" data-home-view="hot">🔥 Hot</button>
+          <button class="chip" type="button" data-home-view="communities">🏘 Communities <small>soon</small></button>
         </div>
 
         <div class="section-heading product-heading">
@@ -169,7 +171,7 @@
         </div>
       </section>
 
-      <section class="wide-promo">
+      <section class="wide-promo guest-intro">
         <div>
           <p class="eyebrow">SELL WITH US</p>
           <h2>Your products deserve their own shop.</h2>
@@ -479,7 +481,7 @@
 
     <section class="page-panel trader-management-page" id="page-trader-products" data-page="trader-products" hidden>
       <button class="management-back-button page-back-button" type="button" data-page-link="trader-management" aria-label="Back to trade management">←</button>
-      <section class="page-intro"><p class="eyebrow">MORE · INVENTORY</p><h1>Listed products</h1><p>Search by name, category or product ID (like PRD-101), then edit anything.</p></section>
+      <section class="page-intro"><p class="eyebrow">MORE · INVENTORY</p><h1>Listed products</h1><p class="keep-intro">Search by name, category or product ID (like PRD-101), then edit anything.</p></section>
       <section class="panel-list management-panel" id="trader-management-products-panel" aria-labelledby="management-products-title">
         <div class="panel-title-row"><div><p class="eyebrow">INVENTORY</p><h2 id="management-products-title">Your listed products</h2></div><span class="panel-icon" aria-hidden="true">▣</span></div>
         <div class="list-tools" data-list-scope="products-listed">
@@ -510,7 +512,7 @@
 
     <section class="page-panel trader-management-page" id="page-trader-orders" data-page="trader-orders" hidden>
       <button class="management-back-button page-back-button" type="button" data-page-link="trader-management" aria-label="Back to trade management">←</button>
-      <section class="page-intro"><p class="eyebrow">DELIVERY MANAGEMENT</p><h1>Orders to fulfil</h1><p>Update each order as you prepare and deliver it. Search by product name, product ID, order number or buyer.</p></section>
+      <section class="page-intro"><p class="eyebrow">DELIVERY MANAGEMENT</p><h1>Orders to fulfil</h1><p class="keep-intro">Update each order as you prepare and deliver it. Search by product name, product ID, order number or buyer.</p></section>
       <section class="panel-list management-panel" id="trader-orders-panel" aria-labelledby="trader-orders-title">
         <div class="panel-title-row"><div><p class="eyebrow">WAITING FOR YOU</p><h2 id="trader-orders-title">Orders</h2></div><span class="panel-icon" aria-hidden="true">↗</span></div>
         <div class="list-tools" data-list-scope="orders">

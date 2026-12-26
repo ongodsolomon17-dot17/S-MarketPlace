@@ -1,3 +1,26 @@
+## v9.40 - Hot tab, Communities (soon), quieter pages for signed-in people
+
+- Home category row is now: For you, **Hot**, **Communities** (soon), then the categories.
+- **Hot** (`GET /api/hot`, `backend/hot_service.py`): what people are paying attention to NOW. Signals from the last 7 days - views 1, likes 3, add-to-cart 4, purchases 8 - one count per person per kind of action (refreshing is one view), a trader's own activity on their own product ignored, weight halving every 2 days, minimum score so one stray view never makes a product hot, in-stock only. Order: shops in the shopper's CITY first, then the rest of their STATE, then their COUNTRY (only shops that shopper may see), hottest first inside each step, under headings "Hot in <city>", "Hot in <state>", "Hot across <country>". Place comes from the shopper's saved address; guests and people without one see their country's hottest. Scores are rebuilt at most every 5 minutes and shared.
+- 🔥 Hot badge on the hottest products everywhere in the shop (top 24 overall).
+- **Communities**: the tab shows a "coming soon" card (design is being discussed).
+- Signed-in people no longer see: the big intro card at the top of the marketplace, the "Sell with us" promo, and the explanatory paragraph under page titles (the titles stay). Search hints that are instructions stay. The About page is untouched. Guests see everything as before.
+- Fix: only the home category row reacts as category chips (other chips, like the photo-search words, no longer trigger a category reload).
+- Service worker cache v70.
+
+## v9.39 - Look-alike photo search (Roboflow + SigLIP), admin engine switch
+
+- Photo search can now work three ways; Admin -> Stech AI -> Search by photo has a radio switch (default stays "Vision AI", so nothing changes until you choose):
+  - **Roboflow** (hosted CLIP). Render: `ROBOFLOW_API_KEY` (optional `ROBOFLOW_API_URL` - must be a roboflow.com https address - and `ROBOFLOW_CLIP_VERSION`).
+  - **SigLIP** (your own service, ready for when you move to a paid Render plan). New folder `siglip_service/` (FastAPI + Docker + README). Render backend: `SIGLIP_URL` (https) + `SIGLIP_TOKEN`; the service refuses to start without its token.
+  - **Vision AI** (OpenAI/Gemini names the product, then the normal search) - as in v9.37.
+  An engine without its settings is OFF; a chosen engine never falls back to another one or another company.
+- How look-alike works: every product's main picture gets a fingerprint (embedding), stored in Postgres with pgvector, under its engine's name (fingerprints of different engines are never mixed). A shopper's photo is fingerprinted, never stored, and the closest in-stock products of their country are shown ("Products that look like your photo"). Minimum similarity is an admin setting (default 0.60).
+- Fingerprinting: new and changed pictures are done automatically, a few at a time, in the background; the admin button "Index products now" does the first big run (and a re-run after switching engine). Only our own Cloudinary pictures are fetched (small 512px copies). A picture that cannot be read is marked and retried after a day.
+- pgvector: the app tries `CREATE EXTENSION vector` + the table at start-up; if the database refuses, run `backend/sql/enable_pgvector.sql` once (Neon SQL Editor). The admin screen says when it is off.
+- Trader "Identify with AI" still uses the Vision AI provider (it needs a name, which fingerprints cannot give).
+- DB: `product_embeddings`, `ai_image_settings.photo_search_engine`, `.visual_min_similarity`. Service worker cache v69.
+
 ## v9.38 - AI edits come back after 24 hours, "Identify with AI" in the product editor
 
 - Stech AI edits: when a trader uses the last one, a 24-hour clock starts; after it every trader gets the full number again (earned bonus tokens are spent by then, so they reset too). A failed edit that is given back stops the clock. If the admin lowers the limit below what a trader used, the clock starts the next time it is checked. The AI screen shows "New edits in about N h".

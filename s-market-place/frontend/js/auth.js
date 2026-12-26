@@ -177,6 +177,7 @@ async function submitAuth(event) {
    ---------------------------------------------------------------------------- */
 /** Keep the header button and the bottom-menu label in step with who is signed in. */
 function updateHeaderAccount() {
+  document.body.classList.toggle("is-member", Boolean(currentUser));    // guests get the introductions; signed-in people do not
   if (typeof refreshMyLikes === "function") refreshMyLikes();      // fill in the hearts for this person
   if (typeof refreshNotificationBadge === "function") refreshNotificationBadge();
   const button = document.getElementById("header-account-button");
