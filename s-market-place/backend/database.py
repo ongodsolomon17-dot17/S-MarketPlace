@@ -345,6 +345,13 @@ SCHEMA = [
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
     "INSERT INTO ai_image_settings(id) VALUES (1) ON CONFLICT DO NOTHING",
     "ALTER TABLE ai_image_settings ADD COLUMN IF NOT EXISTS max_tries_subscribed INT NOT NULL DEFAULT 30",
+    "ALTER TABLE ai_image_settings ADD COLUMN IF NOT EXISTS photo_search BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE ai_image_settings ADD COLUMN IF NOT EXISTS photo_search_daily INT NOT NULL DEFAULT 15",
+    """CREATE TABLE IF NOT EXISTS photo_search_usage (
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        day DATE NOT NULL DEFAULT CURRENT_DATE,
+        n INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (user_id, day))""",
     """CREATE TABLE IF NOT EXISTS ai_image_tokens (
         trader_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         used INT NOT NULL DEFAULT 0,

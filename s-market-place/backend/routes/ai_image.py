@@ -117,7 +117,13 @@ def admin_get():
                                 FROM ai_image_jobs WHERE created_at > NOW() - INTERVAL '30 days'""").fetchone()
         by_tool = con.execute("""SELECT tool, COUNT(*)::int AS n FROM ai_image_jobs
                                  WHERE created_at > NOW() - INTERVAL '30 days' GROUP BY tool ORDER BY n DESC""").fetchall()
+    import photo_search_service as ps
+    row = None
+    with db() as con:
+        row = con.execute('SELECT photo_search, photo_search_daily FROM ai_image_settings WHERE id=1').fetchone()
+    settings['photo_search'] = bool(row['photo_search']); settings['photo_search_daily'] = int(row['photo_search_daily'])
     return jsonify(settings=settings, providers=ai.provider_summary(), adapters=sorted(ai.ADAPTERS),
+                   vision={'provider': ps.provider() or None, 'ready': ps.ready(), 'adapters': sorted(ps.ADAPTERS)},
                    usage={'last_30_days': totals, 'by_tool': [dict(r) for r in by_tool]})     # counts only: no prompts, no pictures
 
 
@@ -140,6 +146,14 @@ def admin_put():
             if t in (data.get('features') or {}):
                 features[t] = bool(data['features'][t])
         enabled = bool(data['enabled']) if 'enabled' in data else cur['enabled']
+        if 'photo_search' in data or 'photo_search_daily' in data:
+            try:
+                daily = int(data.get('photo_search_daily', 15))
+            except (TypeError, ValueError):
+                return jsonify(error='Numbers only, please.'), 400
+            if not 1 <= daily <= 500:
+                return jsonify(error='Photo searches per person per day: 1-500.'), 400
+            con.execute('UPDATE ai_image_settings SET photo_search=%s, photo_search_daily=%s WHERE id=1', (bool(data.get('photo_search')), daily))
         con.execute('UPDATE ai_image_settings SET enabled=%s, max_tries=%s, max_tries_subscribed=%s, max_prompt=%s, features=%s::jsonb, updated_at=NOW() WHERE id=1',
                     (enabled, tries, tries_sub, plen, json.dumps(features)))
     return jsonify(settings={'enabled': enabled, 'max_tries': tries, 'max_tries_subscribed': tries_sub, 'max_prompt': plen, 'features': features})

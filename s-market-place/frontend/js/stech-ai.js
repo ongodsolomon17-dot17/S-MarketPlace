@@ -242,13 +242,17 @@ async function loadAdminAI(pane) {
         ${tools.map(t => `<label class="switch-row"><span>${names[t]} <small class="muted">· ${d.providers[t].ready ? "provider: " + escapeHTML(d.providers[t].provider) : d.providers[t].unsupported ? escapeHTML(d.providers[t].provider) + " cannot do this tool" : d.providers[t].provider ? escapeHTML(d.providers[t].provider) + " is not ready (missing key, Cloudinary not set up, or unknown provider)" : "no provider"}</small></span><input type="checkbox" data-ai-tool="${t}" ${s.features[t] ? "checked" : ""}></label>`).join("")}
         <label>AI edits per trader (free) <input type="number" id="ai-tries" min="0" max="100" value="${s.max_tries}"></label>
         <label>AI edits per trader (subscribed) <input type="number" id="ai-tries-sub" min="0" max="1000" value="${s.max_tries_subscribed}"></label>
+        <h3>Search by photo</h3>
+        <p class="muted">Vision provider on Render: <code>AI_VISION_PROVIDER</code> (${d.vision.adapters.map(escapeHTML).join(" or ")}) with <code>AI_VISION_KEY_&lt;NAME&gt;</code> (or the same company's <code>AI_IMAGE_KEY_&lt;NAME&gt;</code>). Now: ${d.vision.ready ? "ready (" + escapeHTML(d.vision.provider) + ")" : "not ready (no provider or key)"}. Photos are never stored.</p>
+        <label class="switch-row"><span>Photo search</span><input type="checkbox" id="ps-enabled" ${s.photo_search ? "checked" : ""}></label>
+        <label>Photo searches per person per day <input type="number" id="ps-daily" min="1" max="500" value="${s.photo_search_daily}"></label>
         <label>Longest prompt (characters) <input type="number" id="ai-prompt" min="20" max="500" value="${s.max_prompt}"></label>
         <button type="button" class="primary-button" id="ai-save">Save</button>
         <p class="muted" id="ai-feedback" role="status"></p>
         <p class="muted">Last 30 days: ${used.jobs} requests, ${used.done} done, ${used.failed} failed. Counts only; prompts and pictures are not shown here. An edit that fails on the provider’s side is not counted against the trader.</p>
       </section>`;
     pane.querySelector("#ai-save").addEventListener("click", async () => {
-      const body = { enabled: pane.querySelector("#ai-enabled").checked, max_tries: pane.querySelector("#ai-tries").value, max_tries_subscribed: pane.querySelector("#ai-tries-sub").value, max_prompt: pane.querySelector("#ai-prompt").value,
+      const body = { enabled: pane.querySelector("#ai-enabled").checked, max_tries: pane.querySelector("#ai-tries").value, max_tries_subscribed: pane.querySelector("#ai-tries-sub").value, max_prompt: pane.querySelector("#ai-prompt").value, photo_search: pane.querySelector("#ps-enabled").checked, photo_search_daily: pane.querySelector("#ps-daily").value,
         features: Object.fromEntries([...pane.querySelectorAll("[data-ai-tool]")].map(b => [b.dataset.aiTool, b.checked])) };
       const out = pane.querySelector("#ai-feedback");
       try { await apiRequest("/api/admin/ai-image", { method: "PUT", body: JSON.stringify(body) }); out.textContent = "Saved."; }

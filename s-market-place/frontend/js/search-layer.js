@@ -10,7 +10,7 @@
    ============================================================================ */
 
 const SL_RECENT_KEY = "stechRecentSearches";
-const SL = { q: "", tab: "products", ticket: 0, offset: 0, products: [], hasMore: false, data: null, mode: "start" };
+const SL = { q: "", tab: "products", ticket: 0, offset: 0, products: [], hasMore: false, data: null, mode: "start", photo: null, category: "" };
 const SL_TABS = [["products", "Products"], ["categories", "Categories"], ["shops", "Shops"], ["nearby", "Nearby"]];
 
 function slRecent() { try { return JSON.parse(localStorage.getItem(SL_RECENT_KEY) || "[]").filter(Boolean).slice(0, 8); } catch (_) { return []; } }
@@ -59,7 +59,7 @@ function closeSearchLayer() {
 async function slFetchSearch(append) {
   const ticket = ++SL.ticket;
   const q = SL.tab === "nearby" && !/near\s*me|nearby/i.test(SL.q) ? `${SL.q} shops near me`.trim() : SL.q;
-  const data = await apiRequest("/api/search", { method: "POST", body: JSON.stringify({ q: q || "shops near me", category: "", limit: PAGE_SIZE, offset: append ? SL.offset : 0, ...(searchGeo || {}) }) });
+  const data = await apiRequest("/api/search", { method: "POST", body: JSON.stringify({ q: q || "shops near me", category: SL.category || "", limit: PAGE_SIZE, offset: append ? SL.offset : 0, ...(searchGeo || {}) }) });
   if (ticket !== SL.ticket) return null;
   return data;
 }
@@ -91,9 +91,12 @@ async function slRun(append) {
       if (!append) { SL.products = []; SL.offset = 0; }
       SL.products = SL.products.concat(data.products);
       SL.offset += data.products.length; SL.hasMore = data.has_more;
-      body.innerHTML = SL.products.length
+      if (!SL.products.length && !append && SL.photo && SL.photo.spare.length) {   // nothing for the full name: try the next, broader word
+        SL.q = SL.photo.spare.shift(); document.getElementById("sl-input").value = SL.q; SL.category = ""; slRun(); return;
+      }
+      body.innerHTML = slPhotoBanner() + (SL.products.length
         ? `<p class="sl-sub">Results for “${escapeHTML(SL.q || "everything")}”</p><div class="product-grid">${SL.products.map(productCardHTML).join("")}</div>${SL.hasMore ? '<div class="load-more-wrap"><button class="outline-button" type="button" id="sl-more">Load more</button></div>' : ""}`
-        : `<p class="muted sl-pad">Nothing matched “${escapeHTML(SL.q)}”. Try different words, or look in <button class="link-button" type="button" data-sl-tab="shops">Shops</button>.</p>`;
+        : `<p class="muted sl-pad">Nothing matched “${escapeHTML(SL.q)}”. Try different words, or look in <button class="link-button" type="button" data-sl-tab="shops">Shops</button>.</p>`);
     } else if (SL.tab === "shops") {
       const shops = slShopsFrom(data);
       body.innerHTML = shops.length ? `<p class="sl-sub">${shops.length} shops for “${escapeHTML(SL.q)}”</p><div class="shop-list">${shops.map(shopRowHTML).join("")}</div>` : '<p class="muted sl-pad">No shops matched. Try fewer words.</p>';
@@ -145,7 +148,24 @@ async function slRender() {
     <div class="sl-chips"><button type="button" class="chip" data-sl-tab="categories">▦ Categories</button><button type="button" class="chip" data-sl-tab="shops">▤ Shops</button><button type="button" class="chip" data-sl-tab="nearby">⌖ Nearby</button></div>
     ${cats.length ? `<h4 class="sl-h">Categories</h4><div class="sl-chips">${cats.map(c => `<button type="button" class="chip" data-sl-category="${escapeHTML(c)}">${escapeHTML(c)}</button>`).join("")}</div>` : ""}`;
 }
-function slSubmit(q) {
+function slPhotoBanner() {
+  const p = SL.photo; if (!p) return "";
+  const chip = (w, on) => `<button type="button" class="chip${on ? " active" : ""}" data-sl-photo-q="${escapeHTML(w)}">${escapeHTML(w)}</button>`;
+  const cat = p.category ? `<button type="button" class="chip${SL.category ? " active" : ""}" data-sl-photo-cat="${escapeHTML(p.category)}">In ${escapeHTML(p.category)}${SL.category ? " ✓" : ""}</button>` : "";
+  return `<div class="sl-photo"><p class="sl-sub">📷 Identified as <b>${escapeHTML(p.name)}</b></p><div class="sl-chips">${cat}${p.keywords.map(w => chip(w, w === SL.q)).join("")}</div></div>`;
+}
+let photoConfig = null;
+async function photoSearchStart(file) {
+  const bitmap = await new Promise((ok, no) => { const url = URL.createObjectURL(file), img = new Image(); img.onload = () => { URL.revokeObjectURL(url); ok(img); }; img.onerror = () => { URL.revokeObjectURL(url); no(new Error("That file is not a picture.")); }; img.src = url; });
+  const k = Math.min(1, 768 / Math.max(bitmap.naturalWidth, bitmap.naturalHeight)), c = document.createElement("canvas");
+  c.width = Math.round(bitmap.naturalWidth * k); c.height = Math.round(bitmap.naturalHeight * k);
+  c.getContext("2d").drawImage(bitmap, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+  const form = new FormData(); form.append("image", blob, "photo.jpg");
+  return (await apiRequest("/api/photo-search", { method: "POST", body: form })).result;
+}
+function slSubmit(q, keepPhoto) {
+  if (!keepPhoto) { SL.photo = null; SL.category = ""; }
   q = String(q || "").trim();
   document.getElementById("sl-input").value = q;
   if (q) slRemember(q);
@@ -165,6 +185,8 @@ document.addEventListener("click", event => {
   if (t.closest("#sl-back")) { closeSearchLayer(); return; }
   if (t.closest("#sl-go")) { slSubmit(document.getElementById("sl-input").value); return; }
   if (t.closest("#sl-clear")) { const i = document.getElementById("sl-input"); i.value = ""; SL.mode = "start"; slRender(); i.focus(); return; }
+  if ((el = t.closest("[data-sl-photo-q]"))) { SL.category = ""; slSubmit(el.dataset.slPhotoQ, true); return; }
+  if ((el = t.closest("[data-sl-photo-cat]"))) { SL.category = SL.category ? "" : el.dataset.slPhotoCat; slRun(); return; }
   if ((el = t.closest("[data-sl-q]"))) { slSubmit(el.dataset.slQ); return; }
   if ((el = t.closest("[data-sl-tab]"))) { SL.tab = el.dataset.slTab; SL.mode = "results"; slRun(); return; }
   if ((el = t.closest("[data-sl-category]"))) { closeSearchLayer(); showPage("home"); selectCategory(el.dataset.slCategory); document.getElementById("marketplace")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
@@ -235,9 +257,26 @@ document.addEventListener("DOMContentLoaded", () => { if (window.Staff) window.S
 /* Icon buttons: if the PNG exists it replaces the built-in drawing; if not, the drawing stays. */
 (function () {
   const settle = img => { const b = img.closest(".icon-btn"); if (!b) return; if (img.complete && img.naturalWidth > 0) b.classList.add("has-img"); else if (img.complete) img.remove(); };
-    document.addEventListener("click", e => {          // photo search is not built yet; count the interest so we know when to build it
-    if (!e.target.closest?.("#photo-search-button")) return;
-    showToast("Photo search is coming soon. You will be able to snap or choose a picture to find similar products.");
+  const photoInput = document.createElement("input");
+  photoInput.type = "file"; photoInput.accept = "image/*"; photoInput.hidden = true; document.body.appendChild(photoInput);
+  document.addEventListener("click", async e => {
+    const button = e.target.closest?.("#photo-search-button"); if (!button) return;
+    try { photoConfig = await apiRequest("/api/photo-search/config"); } catch (error) { photoConfig = { enabled: false }; }
+    if (!photoConfig.enabled) { showToast("Photo search is coming soon. You will be able to snap or choose a picture to find similar products."); return; }
+    if (typeof currentUser === "undefined" || !currentUser) { showToast("Please sign in to search by photo."); return; }
+    photoInput.value = ""; photoInput.click();
+  });
+  photoInput.addEventListener("change", async () => {
+    const file = photoInput.files && photoInput.files[0]; if (!file) return;
+    showToast("Looking at your photo…");
+    try {
+      const r = await photoSearchStart(file);
+      if (!r.is_product) { showToast("We could not see a product in that photo. Try a closer, clearer picture."); return; }
+      const words = [r.name, ...r.keywords.filter(w => w.toLowerCase() !== r.name.toLowerCase())];
+      openSearchLayer("products", r.name);
+      SL.photo = { name: r.name, category: r.category, keywords: words.slice(0, 5), spare: words.slice(1, 4) };
+      SL.category = ""; slRun();
+    } catch (error) { showToast(error.message); }
   });
   document.addEventListener("load", e => { if (e.target.matches?.("img[data-icon-img]")) settle(e.target); }, true);
   document.addEventListener("error", e => { if (e.target.matches?.("img[data-icon-img]")) e.target.remove(); }, true);

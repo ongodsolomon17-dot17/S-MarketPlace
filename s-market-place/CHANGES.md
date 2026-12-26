@@ -1,3 +1,12 @@
+## v9.37 - Search by photo
+
+- The marketplace photo button now works once switched on: choose or take a picture, a vision model names the product, picks one of your shop's own categories and gives 3-5 search words, and the normal search opens with an "Identified as ..." banner. Tap a word to re-search, or "In <category>" to narrow it. If the full name finds nothing, broader words are tried automatically. Typing your own search clears the banner.
+- Until it is live the button keeps saying "coming soon".
+- Render: `AI_VISION_PROVIDER` = `openai` or `gemini`; key `AI_VISION_KEY_<NAME>` (or the same company's `AI_IMAGE_KEY_<NAME>`); optional `AI_VISION_MODEL_OPENAI` (default gpt-4o-mini) / `AI_VISION_MODEL_GEMINI` (default gemini-2.5-flash). A provider without a key is off; no fallback to another company.
+- Admin -> Stech AI -> "Search by photo": on/off switch and searches per person per day (default 15).
+- Safety: signed-in only; per-person daily limit counted atomically and given back if the provider fails; photo is re-encoded, shrunk, never stored; the model is told not to identify people; its answer is validated (category must be one of your used categories, words are plain short text, shown escaped).
+- DB: `ai_image_settings.photo_search`, `.photo_search_daily`, table `photo_search_usage`. Service worker cache v67.
+
 ## v9.36 — five more AI image providers
 
 - Stech AI now has adapters for **stability**, **replicate**, **photoroom**, **claid** and **cloudinary**, besides **openai** and **gemini**. Pick them on Render exactly as before: `AI_IMAGE_PROVIDER=<name>` (all tools) and/or `AI_IMAGE_PROVIDER_REBRAND|UPSCALE|BACKGROUND|EFFECTS=<name>`, key in `AI_IMAGE_KEY_<NAME>`.

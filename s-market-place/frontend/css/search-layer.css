@@ -144,3 +144,5 @@ label.sh-search button { flex: none; }
 #photo-search-button .soon-dot { position: absolute; top: -7px; right: -6px; padding: 1px 6px; border-radius: 99px; background: var(--tl-gold, #f5b400); color: #1a1a1a; font: 700 9px/1.4 inherit; letter-spacing: .02em; }
 body.trader-layout .search-row { flex-wrap: nowrap; }
 body.trader-layout .search-row .search-field input { flex: 1 1 auto; }
+.sl-photo { margin-bottom: 10px; }
+.sl-photo .chip.active { background: var(--tl-ink); color: var(--tl-surface); }
