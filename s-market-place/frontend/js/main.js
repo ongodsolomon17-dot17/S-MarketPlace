@@ -82,6 +82,14 @@ document.addEventListener("click", async event => {
   /* ---- sign up / log in ---- */
   const roleButton = closest("[data-auth-role]");
   if (roleButton) { showAuthForm("signup", roleButton.dataset.authRole); return; }
+  if (closest("[data-start-shopping]")) {                      // signed-in people go to the products; guests are invited to join
+    if (currentUser) { showPage("home"); document.getElementById("marketplace")?.scrollIntoView({ behavior: "smooth", block: "start" }); } else openAuth("buyer");
+    return;
+  }
+  if (closest("[data-open-trader-shop]")) {                    // a trader already has their shop: take them there
+    if (currentUser && currentUser.role === "trader") showPage("trader-dashboard"); else openAuth("trader");
+    return;
+  }
   const authOpener = closest("[data-open-auth]");
   if (authOpener) { openAuth(authOpener.dataset.openAuth); return; }
   if (closest("[data-close-auth]")) { closeAuth(); return; }

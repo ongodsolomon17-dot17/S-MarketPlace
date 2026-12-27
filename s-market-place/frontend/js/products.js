@@ -13,6 +13,14 @@ const PAGE_SIZE = 24;   // products loaded per page ("Load more" fetches the nex
    Product card
    Tapping the picture, name or description opens the full product block.
    ---------------------------------------------------------------------------- */
+/** One slim row: the delivery icon first (paid or free), then the price-slash percentage. Details are in the tooltip and for screen readers. */
+function deliveryFlagsHTML(product) {
+  const fee = Number(product.delivery_fee) > 0;
+  const text = fee ? (product.delivery_kind === "per_km" ? formatPrice(product.delivery_per_km) + " per km (your location)" : product.dynamic_delivery ? "Paid delivery" : (Number(product.delivery_fee) < 1 ? "Paid delivery" : formatPrice(product.delivery_fee) + " delivery")) : "Free delivery";
+  const off = product.original_price && Number(product.original_price) > Number(product.price) ? (product.discount_percent || discountPercent(product.original_price, product.price)) : 0;
+  return `<span class="delivery-flags ${fee ? "has-fee" : "is-free"}"><span class="delivery-tag ${fee ? "has-fee" : "is-free"}" title="${escapeHTML(text)}"><img class="delivery-icon" src="icons/delivery-${fee ? "paid" : "free"}.png" alt="" width="40" height="18"><span class="vh">${escapeHTML(text)}</span></span>${off ? `<span class="off-chip" title="Price cut">-${off}%</span>` : ""}</span>`;
+}
+
 function productCardHTML(product) {
   const vacation = Boolean(product.on_vacation);
   const available = Boolean(product.available) && !vacation;
@@ -22,8 +30,7 @@ function productCardHTML(product) {
     <article class="product-card">
       <div class="product-image-wrap" data-open-product="${product.id}" role="button" tabindex="0" aria-label="View ${escapeHTML(product.name)}">
         <span class="availability ${available ? "" : "sold-out"}">${vacation ? "On vacation" : stockLabel(product)}</span>
-        ${product.is_hot ? '<span class="hot-badge" title="Hot right now">🔥 Hot</span>' : ""}
-        ${ribbonHTML(product)}
+        ${product.is_hot ? '<img class="hot-badge" src="icons/hot-fire.png" alt="Hot" title="Hot right now" width="16" height="19">' : ""}
         ${image
           ? `<img class="product-image" src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" loading="lazy" data-hide-broken>`
           : '<div class="image-placeholder">✦<small>No photo</small></div>'}
@@ -35,7 +42,7 @@ function productCardHTML(product) {
         <p class="product-description" data-open-product="${product.id}">${escapeHTML(product.description || "Tap to see the details.")}</p>
         <div class="product-bottom">
           ${priceHTML(product)}
-          <small class="delivery-tag ${Number(product.delivery_fee) > 0 ? "has-fee" : "is-free"}">${Number(product.delivery_fee) > 0 ? (product.delivery_kind === "per_km" ? "🚚 " + formatPrice(product.delivery_per_km) + " per km (your location)" : product.dynamic_delivery ? "🚚 Paid delivery" : (Number(product.delivery_fee) < 1 ? "🚚 Paid delivery" : "🚚 " + formatPrice(product.delivery_fee))) : "🚚 Free delivery"}</small>
+          ${deliveryFlagsHTML(product)}
           <button class="small-add" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : vacation ? "On vacation" : "Sold out"}</button>
         </div>
         <div class="product-social">${likeButtonHTML(product)}${saveButtonHTML(product)}${shareButtonHTML(product)}</div>

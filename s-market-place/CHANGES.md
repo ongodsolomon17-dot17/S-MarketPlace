@@ -1,3 +1,9 @@
+## v9.41 - Slimmer product cards, About buttons
+
+- Product card: the Hot badge is now only the fire icon (about the size of the emoji, no text). The price-cut percentage moved off the picture into the delivery row, which now reads: delivery icon first, then "-20%". Delivery uses the new PAID / FREE truck icons (`icons/delivery-paid.png`, `icons/delivery-free.png`, backgrounds made transparent) instead of text; the exact fee ("1,500 delivery", "per km", "Paid delivery", "Free delivery") is in the tooltip and read out by screen readers. Same card height as before; the product grid is 2px wider on each side so each card gains about 2px of width.
+- About page: "Start shopping" takes signed-in people to the products (guests are still invited to join). "Open a trader shop" takes a signed-in trader to their shop; buyers and guests still get the sign-up.
+- Service worker cache v71.
+
 ## v9.40 - Hot tab, Communities (soon), quieter pages for signed-in people
 
 - Home category row is now: For you, **Hot**, **Communities** (soon), then the categories.

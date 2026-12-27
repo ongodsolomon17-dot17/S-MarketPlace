@@ -591,3 +591,14 @@ body.is-member .guest-intro{display:none !important}
 body.is-member .page-intro:not(.about-hero) > p:not(.eyebrow):not(.keep-intro),
 body.is-member .trader-intro-copy,
 body.is-member .finance-section-heading p:not(.eyebrow){display:none !important}
+
+/* ---- product card: fire icon, delivery icon + price-cut chip on ONE slim row ---------------- */
+.hot-badge{background:none;box-shadow:none;padding:0;width:17px;height:auto;left:8px;bottom:8px;border-radius:0;filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.delivery-flags{display:inline-flex;align-items:center;gap:6px;margin:.15rem 0;min-height:18px}
+.delivery-flags .delivery-tag{display:inline-flex;align-items:center;margin:0}
+.delivery-icon{height:18px;width:auto;display:block}
+.off-chip{display:inline-block;padding:2px 6px;border-radius:30px;background:var(--market-gold,#f5c451);color:#24102d;font-size:10.5px;font-weight:800;line-height:1.2}
+/* two pixels more width per card: the grid reaches 2px past the page margin on each side (safe: the margin is 14px or more) */
+.product-grid{margin-inline:-2px}
+.product-card .product-image-wrap img.hot-badge{position:absolute !important;left:8px !important;bottom:8px !important;top:auto !important;width:17px !important;height:auto !important;max-width:17px !important;padding:0 !important;object-fit:contain !important}
