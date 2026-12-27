@@ -1,3 +1,10 @@
+## v9.42 - Shop by Category tiles, card polish
+
+- Search screen (before typing): **Shop by Category** picture tiles replace the plain category chips. The top categories (most products first) fill three rows - 3 across on a phone, 4 on a tablet, 5 on a computer - and **View All** opens the Categories tab, which now shows every category as the same tiles.
+- Category pictures: `frontend/images/categories/<name>.png` (name in lower case, "&" -> "and", other symbols -> "-", e.g. `perfumes-and-fragrances.png`). The exact file names for the 19 starter categories are in `frontend/images/categories/README.txt`. A category without a picture shows an emoji chosen from its name, so nothing looks broken.
+- Product card: the picture is inset with rounded corners, bigger roundness at the bottom (like your reference); price starts at the left with the old price right beside it (not below); the product name is one line and ends with "..." when it is longer. Card height is unchanged or smaller.
+- Service worker cache v72.
+
 ## v9.41 - Slimmer product cards, About buttons
 
 - Product card: the Hot badge is now only the fire icon (about the size of the emoji, no text). The price-cut percentage moved off the picture into the delivery row, which now reads: delivery icon first, then "-20%". Delivery uses the new PAID / FREE truck icons (`icons/delivery-paid.png`, `icons/delivery-free.png`, backgrounds made transparent) instead of text; the exact fee ("1,500 delivery", "per km", "Paid delivery", "Free delivery") is in the tooltip and read out by screen readers. Same card height as before; the product grid is 2px wider on each side so each card gains about 2px of width.

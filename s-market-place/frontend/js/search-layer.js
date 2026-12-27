@@ -119,6 +119,25 @@ async function slRun(append) {
   }
 }
 
+/* ---- "Shop by Category" picture tiles ----------------------------------------------------------------------
+   Picture for a category: images/categories/<slug>.png  (slug = the name in lower case, "&" -> "and", other symbols -> "-",
+   e.g. "Fashion & Apparel" -> fashion-and-apparel.png). No picture yet? the tile shows an emoji instead. */
+const CAT_EMOJI = [[/fashion|cloth|apparel|wear|dress|shoe|bag/, "👗"], [/electronic|computer|laptop|gadget/, "💻"], [/beauty|care|cosmetic|makeup|perfume|fragrance/, "💄"], [/home|living|furniture|kitchen|decor/, "🛋️"],
+  [/phone|mobile|accessor/, "📱"], [/food|grocer|drink|snack/, "🍎"], [/baby|kid|toy|child/, "🧸"], [/sport|fitness|gym/, "🏀"], [/book|stationery|school|office/, "📚"], [/health|pharma|medic/, "💊"], [/car|auto|vehicle|motor/, "🚗"], [/art|craft|gift/, "🎁"], [/jewel|watch/, "⌚"]];
+function categorySlug(name) { return String(name).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
+function categoryEmoji(name) { const n = String(name).toLowerCase(); const hit = CAT_EMOJI.find(([re]) => re.test(n)); return hit ? hit[1] : "🛍️"; }
+function categoryTileHTML(c) {
+  const name = c.name || c;
+  return `<button type="button" class="cat-tile" data-sl-category="${escapeHTML(name)}"><span class="cat-art"><i class="cat-emoji" aria-hidden="true">${categoryEmoji(name)}</i><img src="images/categories/${categorySlug(name)}.png" alt="" loading="lazy" data-hide-broken></span><b>${escapeHTML(name)}</b></button>`;
+}
+/** Three rows of tiles: 3 across on a phone, 4 on a tablet, 5 on a computer. */
+function categoryTopCount() { const w = (document.getElementById("sl-body") || document.body).clientWidth || innerWidth; return (w < 560 ? 3 : w < 900 ? 4 : 5) * 3; }
+let slCategoryList = null;
+async function slLoadCategories() {
+  if (!slCategoryList) { try { slCategoryList = ((await apiRequest("/api/categories?used=1")).categories || []).slice().sort((a, b) => (Number(b.product_count) || 0) - (Number(a.product_count) || 0)); } catch (_) { slCategoryList = []; } setTimeout(() => { slCategoryList = null; }, 120000); }
+  return slCategoryList;
+}
+
 async function slCategories() {
   const body = document.getElementById("sl-body");
   const { categories } = await apiRequest("/api/categories?used=1");
@@ -126,9 +145,8 @@ async function slCategories() {
   const list = categories.filter(c => !want || want.split(/\s+/).every(w => c.name.toLowerCase().includes(w)));
   const all = list.length ? list : categories;
   body.innerHTML = `<p class="sl-sub">${list.length || !SL.q ? "Pick a category to see its products" : `No category matches “${escapeHTML(SL.q)}”. Showing all.`}</p>
-    <div class="sl-cats">${all.map(c => `<button type="button" class="sl-cat" data-sl-category="${escapeHTML(c.name)}"><strong>${escapeHTML(c.name)}</strong><small>${Number(c.product_count) || 0} ${Number(c.product_count) === 1 ? "product" : "products"}</small></button>`).join("")}</div>`;
+    <div class="cat-grid">${all.map(categoryTileHTML).join("")}</div>`;
 }
-
 /* ---------------------------------------------------------------- views */
 function slTabs() {
   const tabs = document.getElementById("sl-tabs");
@@ -152,7 +170,13 @@ async function slRender() {
   body.innerHTML = `${recent.length ? `<h4 class="sl-h">Recent <button type="button" id="sl-clear-recent">Clear all</button></h4>${recent.map(r => `<div class="sl-line sl-recent"><button type="button" data-sl-q="${escapeHTML(r)}"><span>🕘</span><span>${escapeHTML(r)}</span></button><button type="button" class="sl-x" data-sl-forget="${escapeHTML(r)}" aria-label="Remove ${escapeHTML(r)}">×</button></div>`).join("")}<p class="sl-sub">Recent searches are kept on this device only.</p>` : ""}
     <h4 class="sl-h">Jump to</h4>
     <div class="sl-chips"><button type="button" class="chip" data-sl-tab="categories">▦ Categories</button><button type="button" class="chip" data-sl-tab="shops">▤ Shops</button><button type="button" class="chip" data-sl-tab="nearby">⌖ Nearby</button></div>
-    ${cats.length ? `<h4 class="sl-h">Categories</h4><div class="sl-chips">${cats.map(c => `<button type="button" class="chip" data-sl-category="${escapeHTML(c)}">${escapeHTML(c)}</button>`).join("")}</div>` : ""}`;
+    <div id="sl-shop-cats"></div>`;
+  const top = await slLoadCategories();
+  const holder = document.getElementById("sl-shop-cats");
+  if (holder && top.length && !document.getElementById("sl-input").value.trim()) {
+    holder.innerHTML = `<div class="cat-head"><h4>▦ Shop by Category</h4><button type="button" class="cat-viewall" data-sl-tab="categories">View All →</button></div>
+      <div class="cat-grid">${top.slice(0, categoryTopCount()).map(categoryTileHTML).join("")}</div>`;
+  }
 }
 function slPhotoBanner() {
   const p = SL.photo; if (!p) return "";
