@@ -17,8 +17,18 @@ const PAGE_SIZE = 24;   // products loaded per page ("Load more" fetches the nex
 function deliveryFlagsHTML(product) {
   const fee = Number(product.delivery_fee) > 0;
   const text = fee ? (product.delivery_kind === "per_km" ? formatPrice(product.delivery_per_km) + " per km (your location)" : product.dynamic_delivery ? "Paid delivery" : (Number(product.delivery_fee) < 1 ? "Paid delivery" : formatPrice(product.delivery_fee) + " delivery")) : "Free delivery";
+  return `<span class="delivery-flags ${fee ? "has-fee" : "is-free"}"><span class="delivery-tag ${fee ? "has-fee" : "is-free"}" title="${escapeHTML(text)}"><img class="delivery-icon" src="icons/delivery-${fee ? "paid" : "free"}.png" alt="" width="40" height="18"><span class="vh">${escapeHTML(text)}</span></span>${availabilityHTML(product)}</span>`;
+}
+
+function offChipHTML(product) {
   const off = product.original_price && Number(product.original_price) > Number(product.price) ? (product.discount_percent || discountPercent(product.original_price, product.price)) : 0;
-  return `<span class="delivery-flags ${fee ? "has-fee" : "is-free"}"><span class="delivery-tag ${fee ? "has-fee" : "is-free"}" title="${escapeHTML(text)}"><img class="delivery-icon" src="icons/delivery-${fee ? "paid" : "free"}.png" alt="" width="40" height="18"><span class="vh">${escapeHTML(text)}</span></span>${off ? `<span class="off-chip" title="Price cut">-${off}%</span>` : ""}</span>`;
+  return off ? `<span class="off-chip" title="Price cut">-${off}%</span>` : "";
+}
+
+function availabilityHTML(product) {
+  const vacation = Boolean(product.on_vacation);
+  const available = Boolean(product.available) && !vacation;
+  return `<span class="availability ${available ? "" : "sold-out"}">${vacation ? "On vacation" : stockLabel(product)}</span>`;
 }
 
 function productCardHTML(product) {
@@ -29,7 +39,7 @@ function productCardHTML(product) {
   return `
     <article class="product-card">
       <div class="product-image-wrap" data-open-product="${product.id}" role="button" tabindex="0" aria-label="View ${escapeHTML(product.name)}">
-        <span class="availability ${available ? "" : "sold-out"}">${vacation ? "On vacation" : stockLabel(product)}</span>
+        ${offChipHTML(product)}
         ${product.is_hot ? '<img class="hot-badge" src="icons/hot-fire.png" alt="Hot" title="Hot right now" width="16" height="19">' : ""}
         ${image
           ? `<img class="product-image" src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" loading="lazy" data-hide-broken>`

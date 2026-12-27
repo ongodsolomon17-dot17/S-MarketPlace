@@ -1,3 +1,8 @@
+## v9.43
+- Product card: the stock label ("Available · 3 left") now sits in the delivery row right after the delivery icon; the price-cut chip (-N%) moved onto the picture, top-left.
+- The picture now touches the card edges (top and sides, rounded bottom), and is about 3px taller; the card itself does not get taller.
+- Service worker cache bumped to v73.
+
 ## v9.42 - Shop by Category tiles, card polish
 
 - Search screen (before typing): **Shop by Category** picture tiles replace the plain category chips. The top categories (most products first) fill three rows - 3 across on a phone, 4 on a tablet, 5 on a computer - and **View All** opens the Categories tab, which now shows every category as the same tiles.
