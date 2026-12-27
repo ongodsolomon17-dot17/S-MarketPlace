@@ -604,7 +604,7 @@ body.is-member .finance-section-heading p:not(.eyebrow){display:none !important}
 .product-card .product-image-wrap img.hot-badge{position:absolute !important;left:8px !important;bottom:8px !important;top:auto !important;width:17px !important;height:auto !important;max-width:17px !important;padding:0 !important;object-fit:contain !important}
 
 /* ---- product card v2: rounded picture like the reference, price on the left with the old price beside it, one-line name ---- */
-.product-card .product-image-wrap{margin:0 !important;border-radius:0 0 28px 28px !important;overflow:hidden;height:calc(clamp(190px,24vw,280px) + 3px)}
+.product-card .product-image-wrap{margin:0 !important;border-radius:0 0 14px 14px !important;overflow:hidden;height:calc(clamp(190px,24vw,280px) + 3px)}
 @media(max-width:1000px){.product-card .product-image-wrap{height:238px}}
 @media(max-width:380px){.product-card .product-image-wrap{height:153px}}
 .product-card .product-details{padding-top:10px !important}
@@ -635,3 +635,4 @@ body.is-member .finance-section-heading p:not(.eyebrow){display:none !important}
 .product-card .product-image-wrap .off-chip{position:absolute;top:8px;left:8px;z-index:2;padding:3px 8px;font-size:11px}
 .product-card .delivery-flags{max-width:100%;min-width:0}
 .product-card .delivery-flags .availability{position:static !important;display:inline-block;margin:0;padding:2px 7px !important;font-size:9.5px !important;line-height:1.3;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.product-card, body.trader-layout .product-card, body.trader-layout #store-products .product-card{border-radius:22px !important}

@@ -45,6 +45,7 @@ PERMISSIONS = {
     'corridor.decide': 'Approve, decline, pause or revoke cross-border selling into the country',
     'rates.manage': 'Set the cross-border delivery prices into the country',
     'ai.manage': 'Switch the AI image studio on or off and set its limits',
+    'community.manage': 'Approve or decline requests to join more than two communities',
 }
 # only the super admin has these and they can never be granted
 SUPER_ONLY = {'staff.manage', 'audit.view_all'}
@@ -56,7 +57,7 @@ ROLE_PERMS = {
     'finance': {'overview.view', 'trader.view', 'payout.manage', 'plan.manage', 'dispute.manage', 'corridor.view', 'rates.manage'},
     'lead': {'overview.view', 'report.view', 'report.act', 'product.remove', 'trader.view', 'trader.suspend', 'trader.verify', 'notice.send',
              'appeal.review', 'dispute.manage', 'chat.moderate', 'delivery.manage', 'audit.view_country', 'action.reverse_others',
-             'corridor.view', 'corridor.decide', 'rates.manage'},
+             'corridor.view', 'corridor.decide', 'rates.manage', 'community.manage'},
 }
 ROLE_LABELS = {'moderator': 'Moderator', 'support': 'Support', 'finance': 'Finance', 'lead': 'Lead'}
 LEGACY_PERMS = set(PERMISSIONS) | {'audit.view_country'}          # older admins keep every working tool, but not staff management

@@ -1,3 +1,12 @@
+## v9.44 - Communities
+- New Communities tab (home chip): choose a state, search (forgives typos), see area communities near you, communities still opening (with progress to 20), and every shop type in the state. Shop-type page and area-community page (Shops / Products / Hot here, each with its own search).
+- Area communities open by themselves when 20 real shops (verified, not suspended, at least one product) in one area share one category. The system names them from area + category ("Garrison Perfume Community").
+- Traders: "Your communities" panel, Join form (with "Fill in with my details"; optional private pin; no error when no map provider), leave, 2 communities each, ask an admin for more. Admin tab "Communities" approves or declines requests (new permission `community.manage`, granted to leads and the super admin).
+- Privacy: shoppers only see a shop's area. Address and pin are stored for the trader only and never returned. Each shopper only sees communities of their own country. No group chat.
+- DB (created automatically at start): community_members, communities, community_requests.
+- Product card: the picture now fills the card's rounded top corners; its bottom corners are less round (14px).
+- Service worker cache v74.
+
 ## v9.43
 - Product card: the stock label ("Available · 3 left") now sits in the delivery row right after the delivery icon; the price-cut chip (-N%) moved onto the picture, top-left.
 - The picture now touches the card edges (top and sides, rounded bottom), and is about 3px taller; the card itself does not get taller.

@@ -92,7 +92,7 @@ function updateHomeHeading() {
   if (home.view === "hot" && !home.query) {
     eyebrow.textContent = "TRENDING NOW"; title.textContent = "Hot";
   } else if (home.view === "communities" && !home.query) {
-    eyebrow.textContent = "COMING SOON"; title.textContent = "Communities";
+    eyebrow.textContent = "BY PLACE AND SHOP TYPE"; title.textContent = "Communities";
   } else if (isFeedMode()) {
     eyebrow.textContent = home.sort === "new" ? "JUST LISTED" : "PICKED FOR YOU";
     title.textContent = home.sort === "new" ? "New arrivals" : "For you";
@@ -190,7 +190,13 @@ async function loadHome(appendMode) {
     updateHomeHeading();
   }
 
-  if (home.view === "communities" && !home.query) { grid.innerHTML = communitiesSoonHTML(); renderSearchShops(null); return; }
+  document.body.classList.toggle("comm-view", home.view === "communities" && !home.query);
+  if (home.view === "communities" && !home.query) {
+    if (append) return;
+    renderSearchShops(null);
+    if (typeof renderCommunities === "function") await renderCommunities(grid); else grid.innerHTML = communitiesSoonHTML();
+    return;
+  }
   try {
     let data;
     if (home.view === "hot" && !home.query) {
@@ -261,6 +267,7 @@ function communitiesSoonHTML() {
 /** The Hot / Communities chips. */
 function selectHomeView(view) {
   home.view = view; home.category = ""; home.query = ""; home.sort = "random";
+  if (view === "communities" && typeof comm !== "undefined") { comm.screen = "main"; comm.q = ""; comm.offset = 0; }
   home.seed = newSeed();
   loadHome();
 }
@@ -304,7 +311,7 @@ async function loadCategoryChips() {
     const chip = (name, recent) => `<button class="chip${recent ? " is-recent" : ""}${home.category === name ? " is-active" : ""}" type="button" data-category="${escapeHTML(name)}">${escapeHTML(name)} <small>${Number(counts[name]) || 0}</small></button>`;
     row.innerHTML = `<button class="chip${home.category || home.view ? "" : " is-active"}" type="button" data-category="">✨ For you</button>`
       + `<button class="chip${home.view === "hot" ? " is-active" : ""}" type="button" data-home-view="hot">🔥 Hot</button>`
-      + `<button class="chip${home.view === "communities" ? " is-active" : ""}" type="button" data-home-view="communities">🏘 Communities <small>soon</small></button>`
+      + `<button class="chip${home.view === "communities" ? " is-active" : ""}" type="button" data-home-view="communities">🏘 Communities</button>`
       + tabs.recent.map(name => chip(name, true)).join("")
       + tabs.popular.map(name => chip(name, false)).join("")
       + (tabs.recent.length ? '<button class="chip-clear" type="button" data-clear-category-tabs aria-label="Clear recently viewed categories" title="Clear recent categories">×</button>' : "");

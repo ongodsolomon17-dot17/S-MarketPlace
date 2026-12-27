@@ -781,6 +781,23 @@ SCHEMA = [
         action VARCHAR(60) NOT NULL, target VARCHAR(80) NOT NULL DEFAULT '', details JSONB NOT NULL DEFAULT '{}'::jsonb,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
     "CREATE INDEX IF NOT EXISTS idx_delivery_audit_created ON delivery_audit_log(created_at DESC)",
+    # ---- Communities: shop-type communities per state, area communities that open at 20 verified traders
+    """CREATE TABLE IF NOT EXISTS community_members (
+        id BIGSERIAL PRIMARY KEY, trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        country VARCHAR(2) NOT NULL DEFAULT 'ng', state VARCHAR(80) NOT NULL, city VARCHAR(80) NOT NULL, area VARCHAR(120) NOT NULL,
+        category VARCHAR(60) NOT NULL, shop_name VARCHAR(120) NOT NULL DEFAULT '',
+        address VARCHAR(300) NOT NULL DEFAULT '', latitude DOUBLE PRECISION, longitude DOUBLE PRECISION,   -- address and pin are PRIVATE: never sent to shoppers
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (trader_id, category))""",
+    "CREATE INDEX IF NOT EXISTS idx_community_members_place ON community_members (country, lower(state), lower(category))",
+    """CREATE TABLE IF NOT EXISTS communities (
+        id BIGSERIAL PRIMARY KEY, slug VARCHAR(160) NOT NULL UNIQUE, country VARCHAR(2) NOT NULL DEFAULT 'ng',
+        state VARCHAR(80) NOT NULL, city VARCHAR(80) NOT NULL, area VARCHAR(120) NOT NULL, category VARCHAR(60) NOT NULL,
+        name VARCHAR(220) NOT NULL, area_key VARCHAR(200) NOT NULL UNIQUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS community_requests (
+        id BIGSERIAL PRIMARY KEY, trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        reason VARCHAR(400) NOT NULL DEFAULT '', status VARCHAR(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+        decided_by BIGINT REFERENCES users(id) ON DELETE SET NULL, decided_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS community_one_pending ON community_requests (trader_id) WHERE status = 'pending'",
     # ---- smart discovery: hashtags
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS hashtags TEXT[] NOT NULL DEFAULT '{}'",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS shop_hashtags TEXT[] NOT NULL DEFAULT '{}'",
