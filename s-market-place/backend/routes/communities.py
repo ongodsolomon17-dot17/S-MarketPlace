@@ -22,10 +22,11 @@ from routes.shop import PRODUCT_SELECT
 
 
 bp = Blueprint('communities', __name__)
-TARGET = 20                       # verified shops in one area and category before the area community opens
+TARGET = 20                       # default: verified shops in one area and category before the area community opens (admin can change it)
+DEFAULT_UNVERIFIED = 0
 BASE_JOINS = 2
 # a member counts only if the shop is real: verified, not suspended, with at least one live product
-REAL = ("u.role='trader' AND u.is_verified AND u.country = m.country "
+REAL = ("u.role='trader' AND u.country = m.country "
         "AND (u.suspended_at IS NULL OR (u.suspended_until IS NOT NULL AND u.suspended_until < NOW())) "
         "AND EXISTS (SELECT 1 FROM products p WHERE p.trader_id = u.id AND p.is_active)")
 FROM_REAL = f"FROM community_members m JOIN users u ON u.id = m.trader_id WHERE {REAL}"
@@ -57,15 +58,22 @@ def community_name(area, category):
     return f'{area} {short_type(category)} Community'
 
 
+def thresholds(con):
+    """(verified shops needed, not-yet-verified shops needed) before an area community opens. Set by an admin."""
+    r = con.execute('SELECT min_verified, min_unverified FROM community_settings WHERE id=1').fetchone()
+    return (r['min_verified'], r['min_unverified']) if r else (TARGET, DEFAULT_UNVERIFIED)
+
+
 def form_areas(con):
-    """Open every area community that reached TARGET real shops. Once opened it stays (so its link never breaks)."""
-    rows = con.execute(f"""SELECT m.country, MIN(m.state) AS state, MIN(m.city) AS city, MIN(m.area) AS area, MIN(m.category) AS category,
-                              lower(regexp_replace(m.state,'[^A-Za-z0-9]+',' ','g')) AS ks
+    """Open every area community that has enough verified AND enough not-yet-verified real shops. Once opened it stays (so its link never breaks)."""
+    mv, mu = thresholds(con)
+    rows = con.execute(f"""SELECT m.country, MIN(m.state) AS state, MIN(m.city) AS city, MIN(m.area) AS area, MIN(m.category) AS category
                            {FROM_REAL}
                            GROUP BY m.country, lower(regexp_replace(m.state,'[^A-Za-z0-9]+',' ','g')),
                                     lower(regexp_replace(m.city,'[^A-Za-z0-9]+',' ','g')), lower(regexp_replace(m.area,'[^A-Za-z0-9]+',' ','g')),
                                     lower(regexp_replace(m.category,'[^A-Za-z0-9]+',' ','g'))
-                           HAVING COUNT(DISTINCT m.trader_id) >= %s""", (TARGET,)).fetchall()
+                           HAVING COUNT(DISTINCT m.trader_id) FILTER (WHERE u.is_verified) >= %s
+                              AND COUNT(DISTINCT m.trader_id) FILTER (WHERE NOT u.is_verified) >= %s""", (mv, mu)).fetchall()
     for r in rows:
         key = area_key(r['country'], r['state'], r['city'], r['area'], r['category'])
         if con.execute('SELECT 1 FROM communities WHERE area_key=%s', (key,)).fetchone():
@@ -116,15 +124,23 @@ def _pick_state(want, states, home):
 
 
 def _forming(con, country, state, city):
-    """Areas that have real shops but have not reached TARGET yet (so a trader or shopper sees how close they are)."""
-    rows = con.execute(f"""SELECT MIN(m.area) AS area, MIN(m.city) AS city, MIN(m.category) AS category, COUNT(DISTINCT m.trader_id)::int AS traders
+    """Areas that have real shops but have not opened yet (so a trader or shopper sees how close they are)."""
+    mv, mu = thresholds(con)
+    rows = con.execute(f"""SELECT MIN(m.area) AS area, MIN(m.city) AS city, MIN(m.category) AS category, COUNT(DISTINCT m.trader_id)::int AS traders,
+                             COUNT(DISTINCT m.trader_id) FILTER (WHERE u.is_verified)::int AS verified,
+                             COUNT(DISTINCT m.trader_id) FILTER (WHERE NOT u.is_verified)::int AS unverified
                            {FROM_REAL} AND m.country=%s AND lower(m.state)=lower(%s)
                            GROUP BY lower(regexp_replace(m.city,'[^A-Za-z0-9]+',' ','g')), lower(regexp_replace(m.area,'[^A-Za-z0-9]+',' ','g')), lower(m.category)
-                           HAVING COUNT(DISTINCT m.trader_id) < %s ORDER BY traders DESC LIMIT 12""", (country, state, TARGET)).fetchall()
-    out = [{'name': community_name(r['area'], r['category']), 'area': r['area'], 'city': r['city'], 'category': r['category'],
-            'traders': r['traders'], 'target': TARGET} for r in rows]
-    out.sort(key=lambda x: (norm(x['city']) != norm(city), -x['traders']))
-    return out[:6]
+                           HAVING NOT (COUNT(DISTINCT m.trader_id) FILTER (WHERE u.is_verified) >= %s AND COUNT(DISTINCT m.trader_id) FILTER (WHERE NOT u.is_verified) >= %s)
+                           ORDER BY traders DESC LIMIT 12""", (country, state, mv, mu)).fetchall()
+    out = []
+    for r in rows:
+        parts = [min(1, r['verified'] / mv) if mv else 1, min(1, r['unverified'] / mu) if mu else 1]
+        out.append({'name': community_name(r['area'], r['category']), 'area': r['area'], 'city': r['city'], 'category': r['category'],
+                    'traders': r['traders'], 'verified': r['verified'], 'unverified': r['unverified'], 'need_verified': mv, 'need_unverified': mu,
+                    'progress': round(100 * min(parts)), 'target': mv})
+    out.sort(key=lambda x: (norm(x['city']) != norm(city), -x['progress']))
+    return out[:12]
 
 
 @bp.get('/api/communities')
@@ -156,32 +172,53 @@ def overview():
             item['near'] = bool(city) and norm(c['city']) == norm(city)
             near.append(item)
         forming = _forming(con, country, state, city)
-    return jsonify(state=state, states=states, city=city, types=types, areas=near[:12], forming=forming, target=TARGET,
+        tmv, tmu = thresholds(con)
+    return jsonify(state=state, states=states, city=city, types=types, areas=near[:12], forming=forming, target=tmv, need_unverified=tmu,
                    is_trader=bool(user and user['role'] == 'trader'))
 
 
 @bp.get('/api/communities/type')
 def type_page():
-    """One shop type in one state: its cities, area communities, forming areas and shops."""
+    """One shop type in one state: its cities, area communities, forming areas, and tabs for shops, products and what is hot."""
     category = clean(request.args.get('category'), 60); state = clean(request.args.get('state'), 80)
+    tab = request.args.get('tab', 'shops')
     if not category or not state:
         return jsonify(error='Choose a state and a shop type.'), 400
     limit, offset = int_arg('limit', 20, 1, 40), int_arg('offset', 0, 0, 2000)
+    tokens = norm(clean(request.args.get('q'), 60)).split()[:5]
     with db() as con:
         user, country, city, _ = _viewer(con)
         form_areas(con)
-        shops = con.execute(f"""SELECT u.username, u.store_name, u.profile_image, u.is_verified, m.city, m.area,
-                                  (SELECT COUNT(*) FROM products p WHERE p.trader_id=u.id AND p.is_active)::int AS items
-                                {FROM_REAL} AND m.country=%s AND lower(m.state)=lower(%s) AND lower(m.category)=lower(%s)
-                                ORDER BY (lower(m.city)=lower(%s)) DESC, items DESC, u.store_name LIMIT %s OFFSET %s""",
-                            (country, state, category, city, limit + 1, offset)).fetchall()
-        cities = con.execute(f"""SELECT MIN(m.city) AS city, COUNT(DISTINCT m.trader_id)::int AS traders {FROM_REAL} AND m.country=%s AND lower(m.state)=lower(%s)
-                                 AND lower(m.category)=lower(%s) GROUP BY lower(m.city) ORDER BY traders DESC LIMIT 30""", (country, state, category)).fetchall()
+        where = f"{FROM_REAL} AND m.country=%s AND lower(m.state)=lower(%s) AND lower(m.category)=lower(%s)"
+        cities = con.execute(f"""SELECT MIN(m.city) AS city, COUNT(DISTINCT m.trader_id)::int AS traders {where} GROUP BY lower(m.city) ORDER BY traders DESC LIMIT 30""", (country, state, category)).fetchall()
         areas = [card(con, c)[0] for c in con.execute("SELECT * FROM communities WHERE country=%s AND lower(state)=lower(%s) AND lower(category)=lower(%s) ORDER BY created_at", (country, state, category)).fetchall()]
         forming = [f for f in _forming(con, country, state, city) if norm(f['category']) == norm(category)]
-    traders = sum(c['traders'] for c in cities)
-    return jsonify(category=category, state=state, traders=traders, cities=[dict(c) for c in cities], areas=areas, forming=forming, target=TARGET,
-                   shops=[_shop(r) for r in shops[:limit]], has_more=len(shops) > limit)
+        out = dict(category=category, state=state, traders=sum(c['traders'] for c in cities), cities=[dict(c) for c in cities], areas=areas,
+                   forming=forming, target=thresholds(con)[0], need_unverified=thresholds(con)[1], tab=tab)
+        if tab in ('products', 'hot'):
+            ids = [r['trader_id'] for r in con.execute(f"SELECT DISTINCT m.trader_id {where}", (country, state, category)).fetchall()]
+            if not ids:
+                out.update(products=[], has_more=False)
+            else:
+                rows = {r['id']: r for r in con.execute(countries.scoped(PRODUCT_SELECT) + ' AND p.trader_id = ANY(%s)', (ids,)).fetchall()}
+                if tab == 'hot':
+                    order = [i for i, _, _ in hot_service.ranked(hot_service.hot_rows(con), country, city, state) if i in rows]
+                else:
+                    order = sorted(rows, key=lambda i: (-(rows[i]['like_count'] or 0), -i))
+                if tokens:
+                    scored = [(max(_score(tokens, f"{rows[i]['name']} {rows[i]['category']} {rows[i]['store_name'] or ''}"), _score(tokens, rows[i]['name'])), i) for i in order]
+                    order = [i for sc, i in sorted((x for x in scored if x[0]), key=lambda x: -x[0])]
+                out.update(products=[public_product_dict(rows[i]) for i in order[offset:offset + limit]], has_more=offset + limit < len(order))
+        else:
+            shops = con.execute(f"""SELECT u.username, u.store_name, u.profile_image, u.is_verified, m.city, m.area,
+                                      (SELECT COUNT(*) FROM products p WHERE p.trader_id=u.id AND p.is_active)::int AS items
+                                    {where} ORDER BY (lower(m.city)=lower(%s)) DESC, items DESC, u.store_name LIMIT %s OFFSET %s""",
+                                (country, state, category, city, 300 if tokens else limit + 1, 0 if tokens else offset)).fetchall()
+            if tokens:
+                scored = sorted(((_score(tokens, f"{r['store_name']} {r['area']} {r['city']}"), r) for r in shops), key=lambda x: -x[0])
+                shops = [r for sc, r in scored if sc][offset:offset + limit + 1]
+            out.update(shops=[_shop(r) for r in shops[:limit]], has_more=len(shops) > limit)
+    return jsonify(out)
 
 
 def _shop(r):
@@ -230,7 +267,7 @@ def area_page(slug):
         if user and user['role'] == 'trader':
             mine = bool(con.execute('SELECT 1 FROM community_members m, communities c WHERE c.id=%s AND m.trader_id=%s AND ' + _member_match('m'), (c['id'], user['id'])).fetchone())
         out['joined'] = mine
-        out['target'] = TARGET
+        out['target'] = thresholds(con)[0]
     return jsonify(out)
 
 
@@ -306,7 +343,7 @@ def _membership(con, trader_id):
                         (m['country'], m['state'], m['city'], m['area'], m['category'])).fetchone()['n']
         counts = bool(con.execute(f"SELECT 1 {FROM_REAL} AND m.id=%s", (m['id'],)).fetchone())
         out.append({'id': m['id'], 'state': m['state'], 'city': m['city'], 'area': m['area'], 'category': m['category'], 'shop_name': m['shop_name'],
-                    'counts': counts, 'traders_in_area': n, 'target': TARGET, 'community': dict(row) if row else None,
+                    'counts': counts, 'traders_in_area': n, 'target': thresholds(con)[0], 'community': dict(row) if row else None,
                     'has_pin': m['latitude'] is not None})
     return out
 
@@ -433,3 +470,29 @@ def admin_decide(rid):
     if not row:
         return jsonify(error='That request was already decided.'), 404
     return jsonify(ok=True)
+
+
+@bp.get('/api/admin/communities/settings')
+@require_perm('community.manage')
+def admin_settings():
+    with db() as con:
+        mv, mu = thresholds(con)
+        opened = con.execute('SELECT COUNT(*)::int AS n FROM communities').fetchone()['n']
+    return jsonify(min_verified=mv, min_unverified=mu, opened=opened)
+
+
+@bp.put('/api/admin/communities/settings')
+@require_perm('community.manage')
+def admin_save_settings():
+    data = json_body()
+    try:
+        mv, mu = int(data.get('min_verified')), int(data.get('min_unverified'))
+    except (TypeError, ValueError):
+        return jsonify(error='Enter whole numbers.'), 400
+    if not (0 <= mv <= 500 and 0 <= mu <= 500) or mv + mu < 1:
+        return jsonify(error='Use numbers from 0 to 500, and at least 1 shop in total.'), 400
+    with db() as con:
+        con.execute("""INSERT INTO community_settings (id, min_verified, min_unverified) VALUES (1,%s,%s)
+                       ON CONFLICT (id) DO UPDATE SET min_verified=EXCLUDED.min_verified, min_unverified=EXCLUDED.min_unverified""", (mv, mu))
+        form_areas(con)                      # a lower number may open communities that were waiting
+    return jsonify(ok=True, min_verified=mv, min_unverified=mu)

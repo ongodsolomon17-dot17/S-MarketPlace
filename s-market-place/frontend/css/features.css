@@ -604,9 +604,10 @@ body.is-member .finance-section-heading p:not(.eyebrow){display:none !important}
 .product-card .product-image-wrap img.hot-badge{position:absolute !important;left:8px !important;bottom:8px !important;top:auto !important;width:17px !important;height:auto !important;max-width:17px !important;padding:0 !important;object-fit:contain !important}
 
 /* ---- product card v2: rounded picture like the reference, price on the left with the old price beside it, one-line name ---- */
-.product-card .product-image-wrap{margin:0 !important;border-radius:0 0 14px 14px !important;overflow:hidden;height:calc(clamp(190px,24vw,280px) + 3px)}
-@media(max-width:1000px){.product-card .product-image-wrap{height:238px}}
-@media(max-width:380px){.product-card .product-image-wrap{height:153px}}
+.product-card .product-image-wrap{margin:0 !important;border-radius:0 0 14px 14px !important;overflow:hidden}
+/* the picture is about half of the card: a phone card is ~290px tall with ~157px of text, so the picture gets 150px; wider cards keep 4:3 (already >= half) */
+@media(max-width:700px){body.trader-layout .product-card .product-image-wrap, .product-card .product-image-wrap{aspect-ratio:auto !important;height:150px !important}}
+@media(max-width:380px){body.trader-layout .product-card .product-image-wrap, .product-card .product-image-wrap{height:142px !important}}
 .product-card .product-details{padding-top:10px !important}
 .product-card .product-details h3{display:block !important;white-space:nowrap !important;overflow:hidden !important;text-overflow:ellipsis !important;-webkit-line-clamp:unset !important;line-clamp:unset !important;min-height:0 !important;max-width:100%}
 .product-card .product-bottom{align-items:flex-start !important;text-align:left !important}
@@ -636,3 +637,16 @@ body.is-member .finance-section-heading p:not(.eyebrow){display:none !important}
 .product-card .delivery-flags{max-width:100%;min-width:0}
 .product-card .delivery-flags .availability{position:static !important;display:inline-block;margin:0;padding:2px 7px !important;font-size:9.5px !important;line-height:1.3;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .product-card, body.trader-layout .product-card, body.trader-layout #store-products .product-card{border-radius:22px !important}
+
+/* ---- v9.45: like, collect and share use the supplied icon pictures (outline icons are masks so they follow the theme colour) ---- */
+.social-button .si{display:inline-block;width:19px;height:19px;flex:none;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+.social-button .si-like{--ic:url(../icons/social/like.png)}
+.social-button .si-collect{--ic:url(../icons/social/collect.png)}
+.like-button.is-on .si-like{--ic:url(../icons/social/like-on.png);background:#e5334b}
+.save-button.is-on .si-collect{--ic:url(../icons/social/collect-on.png);background:#2f55d4}
+.social-button .si-share{width:20px;height:20px;flex:none;object-fit:contain}
+.social-button{display:inline-flex;align-items:center;gap:5px}
+.product-card .social-button .si-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.product-social.is-detail .social-button .si-text{position:static;width:auto;height:auto;clip:auto}
+
+body.comm-view .search-panel, body.comm-view #trader-finder, body.comm-view .load-more-wrap{display:none !important}

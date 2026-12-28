@@ -91,6 +91,8 @@
     });
     if (!ADMIN_TABS.some(([k]) => k === adminTab)) adminTab = "overview";
     await originalRenderAdmin.apply(this, arguments);
+    const tabBar = document.querySelector(".admin-tabs");     // a search box to find an admin tab fast
+    if (tabBar && !document.getElementById("admin-tab-search")) tabBar.insertAdjacentHTML("beforebegin", '<label class="list-search admin-tab-search"><span aria-hidden="true">⌕</span><input id="admin-tab-search" type="search" placeholder="Search admin tabs" autocomplete="off" aria-label="Search admin tabs"></label><p class="muted admin-tab-none" id="admin-tab-none" hidden>No tab matches that.</p>');
     if (me) {
       const bar = document.querySelector(".admin-tabs");
       if (bar) bar.insertAdjacentHTML("beforebegin", `<p class="st-who">${esc(me.name)} · <b>${esc(me.role_label)}</b>${me.country ? " · " + esc(me.country.toUpperCase()) : me.kind === "super" ? " · all countries" : ""}${me.extras.length ? ` · ${tag("+" + me.extras.length + " extra permission" + (me.extras.length === 1 ? "" : "s"), "warn")}` : ""}${me.pin_set ? "" : ` · <a href="#" data-st-goto="mysec">Set your action PIN</a>`}</p>`);
@@ -297,4 +299,22 @@
   }
   const inviteToken = new URLSearchParams(location.search).get("staff-invite");
   if (inviteToken) window.addEventListener("load", () => setTimeout(() => startInvite(inviteToken), 600));
+})();
+
+/* admin tab search: type part of a tab's name (or a keyword); matching tabs stay, Enter opens the first one */
+(() => {
+  const keywords = { traders: "sellers shops verify", payouts: "money withdraw", delivery: "shipping", subs: "plans subscription", ai: "image photo", communities: "community places areas", chat: "support messages", reports: "flag" };
+  const match = () => {
+    const q = (document.getElementById("admin-tab-search")?.value || "").trim().toLowerCase();
+    let shown = 0, first = null;
+    document.querySelectorAll(".admin-tabs [data-admin-tab]").forEach(b => {
+      const hay = `${b.textContent} ${keywords[b.dataset.adminTab] || ""}`.toLowerCase();
+      const hit = !q || q.split(/\s+/).every(w => hay.includes(w));
+      b.hidden = !hit; if (hit) { shown++; first = first || b; }
+    });
+    const none = document.getElementById("admin-tab-none"); if (none) none.hidden = shown > 0;
+    return first;
+  };
+  document.addEventListener("input", e => { if (e.target.id === "admin-tab-search") match(); });
+  document.addEventListener("keydown", e => { if (e.target.id === "admin-tab-search" && e.key === "Enter") { e.preventDefault(); const b = match(); if (b) b.click(); } });
 })();

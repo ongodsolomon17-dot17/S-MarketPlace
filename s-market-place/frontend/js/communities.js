@@ -11,6 +11,11 @@ const commIcon = {
   down: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
 };
 
+const commNeed = d => `needs ${d.target} verified${d.need_unverified ? ` + ${d.need_unverified} not yet verified` : ""} shops`;
+function commFormingHTML(list) {
+  return `<div class="comm-forming">${list.map(f => `<div class="comm-form"><div><b>${commEsc(f.name)}</b><small>${commEsc(f.city)}</small></div><div class="comm-bar" role="img" aria-label="${f.progress}% there"><i style="width:${f.progress}%"></i></div><small>${f.verified} of ${f.need_verified} verified${f.need_unverified ? ` · ${f.unverified} of ${f.need_unverified} not yet verified` : ""}</small></div>`).join("")}</div>`;
+}
+
 function commSearchBox(placeholder, value, area) {
   return `<div class="comm-search ${area ? "on-blue" : ""}">${commIcon.search}<input type="search" id="comm-search" autocomplete="off" maxlength="60" placeholder="${commEsc(placeholder)}" value="${commEsc(value)}" aria-label="${commEsc(placeholder)}"><div class="comm-suggest" id="comm-suggest" hidden></div></div>`;
 }
@@ -53,7 +58,7 @@ function commMainHTML() {
     ${commSearchBox("Search communities, areas, shops", comm.q, false)}
     ${mine ? commMineHTML(mine) : ""}
     ${d.areas.length ? `<div class="comm-row"><b>${near.length ? "Near you" : "Area communities"}</b>${near.length && d.city ? `<span>${commEsc(d.city)}</span>` : ""}</div>${(near.length ? near : d.areas).map(commAreaCardHTML).join("")}${near.length && other.length ? `<div class="comm-row"><b>More in ${commEsc(d.state)}</b></div>${other.map(commAreaCardHTML).join("")}` : ""}` : ""}
-    ${d.forming.length ? `<div class="comm-row"><b>Opening soon</b><span>at ${d.target} verified shops</span></div><div class="comm-forming">${d.forming.map(f => `<div class="comm-form"><div><b>${commEsc(f.name)}</b><small>${commEsc(f.city)}</small></div><div class="comm-bar" role="img" aria-label="${f.traders} of ${f.target} shops"><i style="width:${Math.round(100 * f.traders / f.target)}%"></i></div><small>${f.traders} of ${f.target} shops</small></div>`).join("")}</div>` : ""}
+    ${d.forming.length ? `<div class="comm-row"><b>Opening soon</b><span>${commNeed(d)}</span></div>${commFormingHTML(d.forming.slice(0, 6))}` : ""}
     <div class="comm-row"><b>All shop types in ${commEsc(d.state || "your state")}</b></div>
     <div class="comm-types">${types.map(t => `<button type="button" class="comm-type" data-comm-type="${commEsc(t.category)}"><b>${commEsc(t.category)}</b><span>${t.traders ? `${t.traders} ${t.traders === 1 ? "trader" : "traders"} in ${t.cities} ${t.cities === 1 ? "city" : "cities"}` : "Be the first here"}</span><em>${t.areas ? `${t.areas} area ${t.areas === 1 ? "community" : "communities"}` : "Growing"}</em></button>`).join("")}</div>
     ${d.types.length > 4 ? `<button type="button" class="comm-wide" data-comm-more-types>${comm.allTypes ? "Show fewer" : "See all shop types"}</button>` : ""}
@@ -61,7 +66,7 @@ function commMainHTML() {
 }
 
 function commMineHTML(m) {
-  const items = m.memberships.map(x => `<li><div><b>${commEsc(x.category)}</b><small>${commEsc(x.area)}, ${commEsc(x.city)} · ${x.counts ? (x.community ? `<a href="#" data-comm-area="${commEsc(x.community.slug)}">${commEsc(x.community.name)}</a>` : `${x.traders_in_area} of ${x.target} shops`) : "Not counted yet: needs a verified shop with a product"}</small></div><button type="button" class="comm-link" data-comm-leave="${x.id}">Leave</button></li>`).join("");
+  const items = m.memberships.map(x => `<li><div><b>${commEsc(x.category)}</b><small>${commEsc(x.area)}, ${commEsc(x.city)} · ${x.counts ? (x.community ? `<a href="#" data-comm-area="${commEsc(x.community.slug)}">${commEsc(x.community.name)}</a>` : `${x.traders_in_area} of ${x.target} shops`) : "Not counted yet: add at least one product"}</small></div><button type="button" class="comm-link" data-comm-leave="${x.id}">Leave</button></li>`).join("");
   let ask = "";
   if (m.pending_request) ask = '<p class="comm-note">Your request to join more is waiting for approval.</p>';
   else if (m.can_request) ask = `<button type="button" class="comm-wide" data-comm-request>Ask for approval to join more</button>${m.last_request === "rejected" ? '<p class="comm-note">Your last request was declined.</p>' : ""}`;
@@ -79,16 +84,23 @@ function commHeader(kind, title, crumb, stats) {
 }
 
 async function commShowType(grid, ticket) {
-  const t = comm.type;
-  const d = await apiRequest(`/api/communities/type?state=${encodeURIComponent(t.state)}&category=${encodeURIComponent(t.category)}&limit=20&offset=${comm.offset}`);
+  const t = comm.type, tab = comm.tab;
+  const d = await apiRequest(`/api/communities/type?state=${encodeURIComponent(t.state)}&category=${encodeURIComponent(t.category)}&tab=${tab}&limit=20&offset=${comm.offset}${comm.q ? `&q=${encodeURIComponent(comm.q)}` : ""}`);
   if (ticket !== comm.ticket) return;
-  const q = comm.q ? commFuzzyFilter(d.shops, comm.q, s => `${s.store_name} ${s.area} ${s.city}`) : d.shops;
+  let body;
+  if (tab === "shops") body = `<div class="comm-row"><b>Shops</b><span>${commEsc(d.state)}</span></div>${commShopsHTML(d.shops)}`;
+  else body = `<div class="comm-row"><b>${tab === "hot" ? "Hot in " : "Products in "}${commEsc(d.state)}</b></div>${d.products.length ? `<div class="product-grid comm-products">${d.products.map(productCardHTML).join("")}</div>` : `<div class="empty-state"><h3>${comm.q ? "Nothing matches that." : tab === "hot" ? "Nothing is hot here yet." : "No products yet."}</h3></div>`}`;
+  const more = d.has_more ? '<button type="button" class="comm-wide" data-comm-page>Show more</button>' : "";
+  const tabs = [["shops", "Shops"], ["products", "Products"], ["hot", "Hot here"]].map(([k, l]) => `<button type="button" class="${tab === k ? "is-active" : ""}" data-comm-tab="${k}">${l}</button>`).join("");
   const joinBtn = commIsTrader() ? `<div class="comm-join-bar"><span>Own a ${commEsc(t.category)} shop in ${commEsc(t.state)}?</span><button type="button" class="comm-cta" data-comm-join="${commEsc(t.category)}">Join community</button></div>` : "";
   grid.innerHTML = `<div class="comm">${commHeader("SHOP TYPE", `${t.category} in ${t.state}`, `${t.state} › ${t.category}`, `<span><b>${d.traders}</b> traders</span><span><b>${d.cities.length}</b> cities</span><span><b>${d.areas.length}</b> area communities</span>`)}
-    ${d.areas.length ? `<div class="comm-row"><b>Area communities</b></div>${d.areas.map(commAreaCardHTML).join("")}` : ""}
-    ${d.forming.length ? `<div class="comm-row"><b>Opening soon</b></div><div class="comm-forming">${d.forming.map(f => `<div class="comm-form"><div><b>${commEsc(f.name)}</b><small>${commEsc(f.city)}</small></div><div class="comm-bar"><i style="width:${Math.round(100 * f.traders / f.target)}%"></i></div><small>${f.traders} of ${f.target} shops</small></div>`).join("")}</div>` : ""}
-    ${d.cities.length ? `<div class="comm-row"><b>Cities</b></div><div class="comm-chips">${d.cities.map(c => `<span>${commEsc(c.city)} <small>${c.traders}</small></span>`).join("")}</div>` : ""}
-    <div class="comm-row"><b>Shops</b><span>${commEsc(d.state)}</span></div>${commShopsHTML(q)}${joinBtn}</div>`;
+    <div class="comm-tabs">${tabs}</div>
+    ${tab === "shops" && !comm.q ? `${d.areas.length ? `<div class="comm-row"><b>Area communities</b></div>${d.areas.map(commAreaCardHTML).join("")}` : ""}
+    ${d.forming.length ? `<div class="comm-row"><b>Opening soon</b><span>${commNeed(d)}</span></div>${commFormingHTML(d.forming)}` : ""}
+    ${d.cities.length ? `<div class="comm-row"><b>Cities</b></div><div class="comm-chips">${d.cities.map(c => `<span>${commEsc(c.city)} <small>${c.traders}</small></span>`).join("")}</div>` : ""}` : ""}
+    <div id="comm-body">${body}${more}</div>${joinBtn}</div>`;
+  const input = document.getElementById("comm-search");
+  if (comm.q && input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
 }
 
 function commShopsHTML(shops) {
@@ -181,7 +193,8 @@ document.addEventListener("click", async event => {
 
 async function commAppend() {
   const body = document.getElementById("comm-body"); if (!body) return;
-  const d = await apiRequest(`/api/communities/area/${encodeURIComponent(comm.area)}?tab=${comm.tab}&limit=20&offset=${comm.offset}${comm.q ? `&q=${encodeURIComponent(comm.q)}` : ""}`);
+  const url = comm.screen === "type" ? `/api/communities/type?state=${encodeURIComponent(comm.type.state)}&category=${encodeURIComponent(comm.type.category)}` : `/api/communities/area/${encodeURIComponent(comm.area)}?`;
+  const d = await apiRequest(`${url}${comm.screen === "type" ? "&" : ""}tab=${comm.tab}&limit=20&offset=${comm.offset}${comm.q ? `&q=${encodeURIComponent(comm.q)}` : ""}`);
   body.querySelector("[data-comm-page]")?.remove();
   if (comm.tab === "shops") body.querySelector(".comm-shops")?.insertAdjacentHTML("beforeend", commShopsHTML(d.shops).replace(/^<div class="comm-shops">|<\/div>$/g, ""));
   else body.querySelector(".comm-products")?.insertAdjacentHTML("beforeend", d.products.map(productCardHTML).join(""));
@@ -247,9 +260,20 @@ async function commOpenJoin(preset = {}) {
 async function loadAdminCommunities(pane) {
   pane.innerHTML = '<p class="muted">Loading…</p>';
   try {
-    const d = await apiRequest("/api/admin/communities/requests");
-    pane.innerHTML = `<section class="panel-form"><h3>Community requests</h3><p class="muted">Traders can join 2 communities. These ask for more.</p>${d.requests.length ? d.requests.map(r => `<div class="comm-req"><div><b>${commEsc(r.store_name || r.username)}</b> <small>@${commEsc(r.username)} · in ${r.joined} communities</small><p>${commEsc(r.reason)}</p></div><div><button type="button" class="outline-button" data-comm-decide="approved" data-id="${r.id}">Approve</button> <button type="button" class="outline-button" data-comm-decide="rejected" data-id="${r.id}">Decline</button></div></div>`).join("") : '<p class="muted">No requests waiting.</p>'}</section>`;
+    const [d, st] = await Promise.all([apiRequest("/api/admin/communities/requests"), apiRequest("/api/admin/communities/settings")]);
+    pane.innerHTML = `<section class="panel-form"><h3>When a community opens</h3>
+      <p class="muted">An area community opens when one area and shop type has at least these many shops. Communities already open stay open. ${st.opened} open now.</p>
+      <div class="comm-two"><label>Verified shops needed<input id="cs-v" type="number" min="0" max="500" value="${st.min_verified}"></label><label>Not-yet-verified shops needed<input id="cs-u" type="number" min="0" max="500" value="${st.min_unverified}"></label></div>
+      <p class="muted">Set the second number to 0 to count verified shops only. Shops must be real: not suspended and with at least one product.</p>
+      <button type="button" class="primary-button" id="cs-save">Save</button> <span id="cs-msg" class="muted"></span></section>
+      <section class="panel-form"><h3>Join requests</h3><p class="muted">Traders can join 2 communities. These ask for more.</p>${d.requests.length ? d.requests.map(r => `<div class="comm-req"><div><b>${commEsc(r.store_name || r.username)}</b> <small>@${commEsc(r.username)} · in ${r.joined} communities</small><p>${commEsc(r.reason)}</p></div><div><button type="button" class="outline-button" data-comm-decide="approved" data-id="${r.id}">Approve</button> <button type="button" class="outline-button" data-comm-decide="rejected" data-id="${r.id}">Decline</button></div></div>`).join("") : '<p class="muted">No requests waiting.</p>'}</section>`;
     pane.onclick = async event => {
+      if (event.target.id === "cs-save") {
+        const msg = pane.querySelector("#cs-msg"); msg.textContent = "Saving…";
+        try { await apiRequest("/api/admin/communities/settings", { method: "PUT", body: JSON.stringify({ min_verified: Number(pane.querySelector("#cs-v").value), min_unverified: Number(pane.querySelector("#cs-u").value) }) }); msg.textContent = "Saved."; showToast("Saved."); }
+        catch (error) { msg.textContent = error.message; }
+        return;
+      }
       const b = event.target.closest("[data-comm-decide]"); if (!b) return;
       b.disabled = true;
       try { await apiRequest(`/api/admin/communities/requests/${b.dataset.id}`, { method: "POST", body: JSON.stringify({ decision: b.dataset.commDecide }) }); showToast("Done."); loadAdminCommunities(pane); }

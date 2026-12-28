@@ -111,8 +111,5 @@ function showPage(name, options = {}) {
   else window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-/* Wishlist and Collection open from Account (buyers) or from the More tab (traders): Back returns to where the person came from. */
-document.addEventListener("click", event => {
-  if (!event.target.closest?.("[data-back-account]")) return;
-  showPage(typeof currentUser !== "undefined" && currentUser && currentUser.role === "trader" ? "trader-management" : "account");
-});
+/* Wishlist and Collection open from Account (buyers) or from the More tab (traders). Their Back arrow uses goBack() like every other
+   screen (main.js), with Account / More as the fallback. It used to run a second handler too, which opened the same screen again. */

@@ -33,7 +33,6 @@ function paintSaved() {
     const on = savedIds.has(Number(button.dataset.save));
     button.classList.toggle("is-on", on);
     button.setAttribute("aria-pressed", String(on));
-    const icon = button.querySelector("[data-save-icon]"); if (icon) icon.textContent = on ? "🔖" : "🏷";
     const label = button.querySelector("[data-save-label]"); if (label) label.textContent = on ? "Collected" : "Collect";
   });
 }
@@ -41,7 +40,7 @@ function paintSaved() {
 function saveButtonHTML(product) {
   const on = savedIds.has(Number(product.id));
   return `<button type="button" class="social-button save-button${on ? " is-on" : ""}" data-save="${Number(product.id)}" aria-pressed="${on}" aria-label="Collect ${escapeHTML(product.name)}">
-    <span data-save-icon aria-hidden="true">${on ? "🔖" : "🏷"}</span> <span data-save-label>${on ? "Collected" : "Collect"}</span></button>`;
+    <span class="si si-collect" data-save-icon aria-hidden="true"></span><span class="si-text" data-save-label>${on ? "Collected" : "Collect"}</span></button>`;
 }
 
 async function toggleSave(button) {
@@ -61,18 +60,17 @@ function paintLikes() {
     const on = likedIds.has(Number(button.dataset.like));
     button.classList.toggle("is-on", on);
     button.setAttribute("aria-pressed", String(on));
-    button.querySelector("[data-heart]").textContent = on ? "♥" : "♡";
   });
 }
 
 function likeButtonHTML(product) {
   const on = likedIds.has(Number(product.id));
   return `<button type="button" class="social-button like-button${on ? " is-on" : ""}" data-like="${Number(product.id)}" aria-pressed="${on}" aria-label="Like ${escapeHTML(product.name)}">
-    <span data-heart aria-hidden="true">${on ? "♥" : "♡"}</span> <span data-like-count>${Number(product.like_count) || 0}</span></button>`;
+    <span class="si si-like" data-heart aria-hidden="true"></span><span data-like-count>${Number(product.like_count) || 0}</span></button>`;
 }
 
 function shareButtonHTML(product) {
-  return `<button type="button" class="social-button" data-share-link="${Number(product.id)}" data-share-name="${escapeHTML(product.name)}" aria-label="Share ${escapeHTML(product.name)}"><span aria-hidden="true">↗</span> Share</button>`;
+  return `<button type="button" class="social-button" data-share-link="${Number(product.id)}" data-share-name="${escapeHTML(product.name)}" aria-label="Share ${escapeHTML(product.name)}"><img class="si-share" src="icons/social/share.png" alt="" aria-hidden="true"><span class="si-text">Share</span></button>`;
 }
 
 async function toggleLike(button) {

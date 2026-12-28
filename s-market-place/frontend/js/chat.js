@@ -663,9 +663,9 @@
   }
   async function menuAction(action, id) {
     const m = S.messages.find((x) => x.id === id); if (!m) return;
-    if (action === "reply") { S.replyTo = m; S.editing = null; renderReplyBar(); focusIfDesktop($("chat-input")); }
+    if (action === "reply") { S.replyTo = m; S.editing = null; renderReplyBar(); focusChatInput($("chat-input")); }
     else if (action === "copy") { try { await navigator.clipboard.writeText(m.body); toast("Copied."); } catch (_) { toast("Could not copy."); } }
-    else if (action === "edit") { S.editing = m; S.replyTo = null; $("chat-input").value = m.body; autosize(); renderReplyBar(); focusIfDesktop($("chat-input")); }
+    else if (action === "edit") { S.editing = m; S.replyTo = null; $("chat-input").value = m.body; autosize(); renderReplyBar(); focusChatInput($("chat-input")); }
     else if (action === "translate") translateOne(id, (S.settings && S.settings.translate_to) || "en");
     else if (action === "delete") { if (await confirmDanger({ title: "Delete this message?", message: "It will be deleted for everyone in this chat." })) { try { await api(`/api/chat/messages/${id}`, { method: "DELETE" }); await syncNow(); } catch (error) { toast(error.message); } } }
     else if (action === "report") reportDialog(id);
@@ -701,8 +701,17 @@
     else if (action === "delete") { if (await confirmDanger({ title: "Delete this chat?", message: "It is removed from your list only. The other person keeps their copy." })) { try { await api(`/api/chat/conversations/${c.id}`, { method: "DELETE" }); closeThread(); await loadConversations(); renderList(); } catch (e) { toast(e.message); } } }
   }
 
+  /* Replying (menu or swipe) opens the keyboard right away, on phones too. It is called inside the tap/swipe itself, which is what
+     lets iOS and Android show the keyboard. */
+  function focusChatInput(input) {
+    if (!input) return;
+    try { input.focus({ preventScroll: true }); } catch (_) { input.focus(); }
+    setTimeout(() => { if (document.activeElement !== input) { try { input.focus({ preventScroll: true }); } catch (_) {} } }, 80);
+  }
+
   /* ---------------------------------------------------------------- settings + AI assistant */
   async function openSettings() {
+    openUiSheet("Chat settings", "Privacy and controls", '<p class="muted" style="padding:16px">Loading…</p>');   // show the sheet on the first tap, fill it when the data arrives
     await Promise.all([loadConfig(), loadSettings()]);
     let blocked = []; try { blocked = (await api("/api/chat/blocks")).blocked; } catch (_) { /* ignore */ }
     const s = S.settings, langs = (S.config && S.config.languages) || {};
@@ -831,7 +840,7 @@
       const m = S.messages.find((x) => x.id === g.id);
       if (m && !m.deleted && m.id > 0 && !(S.active && S.active.blocked)) {
         S.replyTo = m; S.editing = null; renderReplyBar(); try { navigator.vibrate && navigator.vibrate(12); } catch (_) {}
-        focusIfDesktop($("chat-input"));
+        focusChatInput($("chat-input"));
       }
     } else if (!g.row && Math.abs(g.dx) >= 90) clearContext(g.kind);
   }

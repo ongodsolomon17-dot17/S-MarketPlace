@@ -30,7 +30,7 @@ document.addEventListener("click", async event => {
   /* ---- page navigation ---- */
   // Back arrows go to the screen the person really came from (see goBack in navigation.js); the page they name is only a fallback.
   const backButton = closest(".page-back-button, [data-back]");
-  if (backButton) { event.preventDefault(); goBack(backButton.dataset.pageLink || "home"); return; }
+  if (backButton) { event.preventDefault(); goBack(backButton.dataset.pageLink || (backButton.hasAttribute("data-back-account") ? (currentUser && currentUser.role === "trader" ? "trader-management" : "account") : "home")); return; }
   const navLink = closest("[data-page-link]");
   if (navLink) {
     event.preventDefault();
@@ -74,8 +74,8 @@ document.addEventListener("click", async event => {
   const viewChip = closest("#category-chips [data-home-view]");
   if (viewChip) { selectHomeView(viewChip.dataset.homeView); return; }
   if (chip) { selectCategory(chip.dataset.category); return; }
-  if (target.id === "search-button") { if (typeof openSearchLayer === "function") openSearchLayer(); else runSearch(); return; }
-  if (target.id === "refresh-feed-button") { refreshFeed(); return; }
+  if (closest("#search-button")) { if (typeof openSearchLayer === "function") openSearchLayer(); else runSearch(); return; }
+  if (closest("#refresh-feed-button")) { refreshFeed(); return; }
   if (target.id === "load-more-button") { target.disabled = true; await loadHome(true); target.disabled = false; return; }
   if (closest("[data-scroll-to]")) { document.getElementById(closest("[data-scroll-to]").dataset.scrollTo)?.scrollIntoView({ behavior: "smooth" }); return; }
 

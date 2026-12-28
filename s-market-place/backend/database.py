@@ -797,6 +797,10 @@ SCHEMA = [
         id BIGSERIAL PRIMARY KEY, trader_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         reason VARCHAR(400) NOT NULL DEFAULT '', status VARCHAR(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
         decided_by BIGINT REFERENCES users(id) ON DELETE SET NULL, decided_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    """CREATE TABLE IF NOT EXISTS community_settings (
+        id SMALLINT PRIMARY KEY CHECK (id = 1), min_verified INT NOT NULL DEFAULT 20 CHECK (min_verified BETWEEN 0 AND 500),
+        min_unverified INT NOT NULL DEFAULT 0 CHECK (min_unverified BETWEEN 0 AND 500))""",
+    "INSERT INTO community_settings (id) VALUES (1) ON CONFLICT DO NOTHING",
     "CREATE UNIQUE INDEX IF NOT EXISTS community_one_pending ON community_requests (trader_id) WHERE status = 'pending'",
     # ---- smart discovery: hashtags
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS hashtags TEXT[] NOT NULL DEFAULT '{}'",

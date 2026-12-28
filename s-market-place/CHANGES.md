@@ -1,3 +1,12 @@
+## v9.45
+- Communities: the main search panel and shop finder are hidden on that tab; the shop-type page now has Shops / Products / Hot here tabs (each searchable).
+- Admin > Communities: set how many verified and how many not-yet-verified shops an area needs before its community opens (default 20 and 0; saving re-checks waiting areas). Opening-soon cards show both counts. Not-yet-verified shops with a product now count toward communities.
+- Admin: a search box above the tabs filters them by name or keyword (Enter opens the first match).
+- Product card: picture is about half the card on phones (150px of ~310px); like, collection and share use the supplied icons (outline icons follow the theme colour, filled red / blue when on).
+- Fixed: Wishlist and Collection back arrows ran two handlers and reopened the same screen; the marketplace Refresh button missed taps that landed on its icon (needed a second tap); Chat settings now opens its sheet at once on the first tap instead of waiting for the network.
+- Chat: replying (menu or swipe) now opens the keyboard on phones too.
+- Service worker cache v75.
+
 ## v9.44 - Communities
 - New Communities tab (home chip): choose a state, search (forgives typos), see area communities near you, communities still opening (with progress to 20), and every shop type in the state. Shop-type page and area-community page (Shops / Products / Hot here, each with its own search).
 - Area communities open by themselves when 20 real shops (verified, not suspended, at least one product) in one area share one category. The system names them from area + category ("Garrison Perfume Community").

@@ -87,3 +87,4 @@ body.comm-view .product-heading, body.comm-view #search-shops { display: none; }
 .comm-form-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .comm-form-actions button:not(.comm-cta) { padding: 11px 16px; border: 0; background: none; color: var(--tl-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .comm-req { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--tl-line); }
+.admin-tab-search{margin:8px 0}.admin-tabs [hidden]{display:none !important}
