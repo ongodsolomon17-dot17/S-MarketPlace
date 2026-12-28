@@ -40,6 +40,7 @@ function productCardHTML(product) {
     <article class="product-card">
       <div class="product-image-wrap" data-open-product="${product.id}" role="button" tabindex="0" aria-label="View ${escapeHTML(product.name)}">
         ${offChipHTML(product)}
+        ${likeButtonHTML(product, true)}
         ${product.is_hot ? '<img class="hot-badge" src="icons/hot-fire.png" alt="Hot" title="Hot right now" width="16" height="19">' : ""}
         ${image
           ? `<img class="product-image" src="${escapeHTML(image)}" alt="${escapeHTML(product.name)}" loading="lazy" data-hide-broken>`
@@ -55,7 +56,7 @@ function productCardHTML(product) {
           ${deliveryFlagsHTML(product)}
           <button class="small-add" type="button" data-add-to-cart="${product.id}" ${available ? "" : "disabled"}>${available ? "Add to bag" : vacation ? "On vacation" : "Sold out"}</button>
         </div>
-        <div class="product-social">${likeButtonHTML(product)}${saveButtonHTML(product)}${shareButtonHTML(product)}</div>
+        <div class="product-social">${ratingChipHTML(product)}${saveButtonHTML(product)}${shareButtonHTML(product)}</div>
       </div>
     </article>`;
 }

@@ -1,3 +1,10 @@
+## v9.46
+- Product card: the heart moved to the top-right of the picture as a round button with no count (the count still shows in the enlarged product view, where the like button stays). Where the heart was, the card now shows the product's own rating: one star and the value ("-" until a buyer who received it rates it). Product rating = average of buyers' stars on that product (`rating`, `rating_count` in product data).
+- Fixed: the liked heart changed shape (its filled picture was taller than the outline). Both now share one outline.
+- Share button is round, and its picture sits 1px inside the border, on the card and in the enlarged view.
+- Communities: typing in the area / shop-type search only replaces the results under the box, so the phone keyboard stays up (no more closing and reopening on each letter).
+- Service worker cache v76.
+
 ## v9.45
 - Communities: the main search panel and shop finder are hidden on that tab; the shop-type page now has Shops / Products / Hot here tabs (each searchable).
 - Admin > Communities: set how many verified and how many not-yet-verified shops an area needs before its community opens (default 20 and 0; saving re-checks waiting areas). Opening-soon cards show both counts. Not-yet-verified shops with a product now count toward communities.

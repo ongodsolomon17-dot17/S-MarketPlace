@@ -83,24 +83,46 @@ function commHeader(kind, title, crumb, stats) {
     <div class="comm-stats">${stats}</div></div>`;
 }
 
+/* the list under the search box: shops, or product cards. Used when a page opens and when the search changes (only this part is replaced,
+   so the search box keeps focus and the phone keyboard stays up). */
+function commBodyHTML(d, kind) {
+  const tab = comm.tab, place = kind === "area" ? d.community.area : d.state;
+  let body;
+  if (tab === "shops") body = `<div class="comm-row"><b>${kind === "area" ? `Shops in ${commEsc(place)}` : "Shops"}</b><span>${kind === "area" ? "Most items first" : commEsc(place)}</span></div>${commShopsHTML(d.shops)}`;
+  else body = `<div class="comm-row"><b>${tab === "hot" ? "Hot in " : "Products in "}${commEsc(place)}</b></div>${d.products.length ? `<div class="product-grid comm-products">${d.products.map(productCardHTML).join("")}</div>` : `<div class="empty-state"><h3>${comm.q ? "Nothing matches that." : tab === "hot" ? "Nothing is hot here yet." : "No products yet."}</h3></div>`}`;
+  return body + (d.has_more ? '<button type="button" class="comm-wide" data-comm-page>Show more</button>' : "");
+}
+
+function commListURL() {
+  const q = comm.q ? `&q=${encodeURIComponent(comm.q)}` : "";
+  if (comm.screen === "type") return `/api/communities/type?state=${encodeURIComponent(comm.type.state)}&category=${encodeURIComponent(comm.type.category)}&tab=${comm.tab}&limit=20&offset=${comm.offset}${q}`;
+  return `/api/communities/area/${encodeURIComponent(comm.area)}?tab=${comm.tab}&limit=20&offset=${comm.offset}${q}`;
+}
+
+let commSearchTicket = 0;
+async function commSearchInPlace() {
+  const body = document.getElementById("comm-body"); if (!body) return loadHome();
+  const mine = ++commSearchTicket, kind = comm.screen;
+  try {
+    const d = await apiRequest(commListURL());
+    if (mine !== commSearchTicket || comm.screen !== kind) return;
+    body.innerHTML = commBodyHTML(d, kind);
+    document.getElementById("comm-extra")?.toggleAttribute("hidden", Boolean(comm.q));
+  } catch (error) { if (mine === commSearchTicket) body.innerHTML = `<p class="muted">${commEsc(error.message)}</p>`; }
+}
+
 async function commShowType(grid, ticket) {
   const t = comm.type, tab = comm.tab;
   const d = await apiRequest(`/api/communities/type?state=${encodeURIComponent(t.state)}&category=${encodeURIComponent(t.category)}&tab=${tab}&limit=20&offset=${comm.offset}${comm.q ? `&q=${encodeURIComponent(comm.q)}` : ""}`);
   if (ticket !== comm.ticket) return;
-  let body;
-  if (tab === "shops") body = `<div class="comm-row"><b>Shops</b><span>${commEsc(d.state)}</span></div>${commShopsHTML(d.shops)}`;
-  else body = `<div class="comm-row"><b>${tab === "hot" ? "Hot in " : "Products in "}${commEsc(d.state)}</b></div>${d.products.length ? `<div class="product-grid comm-products">${d.products.map(productCardHTML).join("")}</div>` : `<div class="empty-state"><h3>${comm.q ? "Nothing matches that." : tab === "hot" ? "Nothing is hot here yet." : "No products yet."}</h3></div>`}`;
-  const more = d.has_more ? '<button type="button" class="comm-wide" data-comm-page>Show more</button>' : "";
   const tabs = [["shops", "Shops"], ["products", "Products"], ["hot", "Hot here"]].map(([k, l]) => `<button type="button" class="${tab === k ? "is-active" : ""}" data-comm-tab="${k}">${l}</button>`).join("");
   const joinBtn = commIsTrader() ? `<div class="comm-join-bar"><span>Own a ${commEsc(t.category)} shop in ${commEsc(t.state)}?</span><button type="button" class="comm-cta" data-comm-join="${commEsc(t.category)}">Join community</button></div>` : "";
   grid.innerHTML = `<div class="comm">${commHeader("SHOP TYPE", `${t.category} in ${t.state}`, `${t.state} › ${t.category}`, `<span><b>${d.traders}</b> traders</span><span><b>${d.cities.length}</b> cities</span><span><b>${d.areas.length}</b> area communities</span>`)}
     <div class="comm-tabs">${tabs}</div>
-    ${tab === "shops" && !comm.q ? `${d.areas.length ? `<div class="comm-row"><b>Area communities</b></div>${d.areas.map(commAreaCardHTML).join("")}` : ""}
+    <div id="comm-extra" ${comm.q ? "hidden" : ""}>${tab === "shops" ? `${d.areas.length ? `<div class="comm-row"><b>Area communities</b></div>${d.areas.map(commAreaCardHTML).join("")}` : ""}
     ${d.forming.length ? `<div class="comm-row"><b>Opening soon</b><span>${commNeed(d)}</span></div>${commFormingHTML(d.forming)}` : ""}
-    ${d.cities.length ? `<div class="comm-row"><b>Cities</b></div><div class="comm-chips">${d.cities.map(c => `<span>${commEsc(c.city)} <small>${c.traders}</small></span>`).join("")}</div>` : ""}` : ""}
-    <div id="comm-body">${body}${more}</div>${joinBtn}</div>`;
-  const input = document.getElementById("comm-search");
-  if (comm.q && input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    ${d.cities.length ? `<div class="comm-row"><b>Cities</b></div><div class="comm-chips">${d.cities.map(c => `<span>${commEsc(c.city)} <small>${c.traders}</small></span>`).join("")}</div>` : ""}` : ""}</div>
+    <div id="comm-body">${commBodyHTML(d, "type")}</div>${joinBtn}</div>`;
 }
 
 function commShopsHTML(shops) {
@@ -113,16 +135,10 @@ async function commShowArea(grid, ticket, append) {
   const d = await apiRequest(`/api/communities/area/${encodeURIComponent(slug)}?tab=${tab}&limit=20&offset=${comm.offset}${comm.q ? `&q=${encodeURIComponent(comm.q)}` : ""}`);
   if (ticket !== comm.ticket) return;
   const c = d.community;
-  let body;
-  if (tab === "shops") body = `<div class="comm-row"><b>Shops in ${commEsc(c.area)}</b><span>Most items first</span></div>${commShopsHTML(d.shops)}`;
-  else body = `<div class="comm-row"><b>${tab === "hot" ? `Hot in ${commEsc(c.area)}` : `Products in ${commEsc(c.area)}`}</b></div>${d.products.length ? `<div class="product-grid comm-products">${d.products.map(productCardHTML).join("")}</div>` : `<div class="empty-state"><h3>${comm.q ? "Nothing matches that." : tab === "hot" ? "Nothing is hot here yet." : "No products yet."}</h3></div>`}`;
-  const more = d.has_more ? '<button type="button" class="comm-wide" data-comm-page>Show more</button>' : "";
   const tabs = [["shops", "Shops"], ["products", "Products"], ["hot", "Hot here"]].map(([k, l]) => `<button type="button" class="${tab === k ? "is-active" : ""}" data-comm-tab="${k}">${l}</button>`).join("");
   const join = commIsTrader() ? (d.joined ? '<span class="comm-note">You are in this community.</span>' : `<button type="button" class="comm-cta" data-comm-join="${commEsc(c.category)}" data-comm-join-area="${commEsc(c.area)}" data-comm-join-city="${commEsc(c.city)}" data-comm-join-state="${commEsc(c.state)}">Join community</button>`) : "";
   grid.innerHTML = `<div class="comm">${commHeader("AREA COMMUNITY", c.name, `${c.state} › ${c.category} › ${c.city} › ${c.area}`, `<span><b>${c.traders}</b> traders</span><span><b>${c.products}</b> products</span>`)}
-    <div class="comm-tabs">${tabs}</div><div id="comm-body">${body}${more}</div>${commIsTrader() ? `<div class="comm-join-bar"><span>Own a ${commEsc(c.category)} shop in ${commEsc(c.area)}?</span>${join}</div>` : ""}</div>`;
-  const input = document.getElementById("comm-search");
-  if (comm.q && input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    <div class="comm-tabs">${tabs}</div><div id="comm-body">${commBodyHTML(d, "area")}</div>${commIsTrader() ? `<div class="comm-join-bar"><span>Own a ${commEsc(c.category)} shop in ${commEsc(c.area)}?</span>${join}</div>` : ""}</div>`;
 }
 
 /* the same forgiving matching as the server, for lists already on the screen */
@@ -161,7 +177,7 @@ document.addEventListener("input", event => {
   const text = event.target.value;
   clearTimeout(comm.timer);
   if (comm.screen === "main") { comm.q = text; comm.timer = setTimeout(() => commSuggest(text), 220); return; }
-  comm.timer = setTimeout(() => { comm.q = text.trim(); comm.offset = 0; loadHome(); }, 350);
+  comm.timer = setTimeout(() => { comm.q = text.trim(); comm.offset = 0; commSearchInPlace(); }, 300);
 });
 
 document.addEventListener("change", event => {
@@ -193,8 +209,7 @@ document.addEventListener("click", async event => {
 
 async function commAppend() {
   const body = document.getElementById("comm-body"); if (!body) return;
-  const url = comm.screen === "type" ? `/api/communities/type?state=${encodeURIComponent(comm.type.state)}&category=${encodeURIComponent(comm.type.category)}` : `/api/communities/area/${encodeURIComponent(comm.area)}?`;
-  const d = await apiRequest(`${url}${comm.screen === "type" ? "&" : ""}tab=${comm.tab}&limit=20&offset=${comm.offset}${comm.q ? `&q=${encodeURIComponent(comm.q)}` : ""}`);
+  const d = await apiRequest(commListURL());
   body.querySelector("[data-comm-page]")?.remove();
   if (comm.tab === "shops") body.querySelector(".comm-shops")?.insertAdjacentHTML("beforeend", commShopsHTML(d.shops).replace(/^<div class="comm-shops">|<\/div>$/g, ""));
   else body.querySelector(".comm-products")?.insertAdjacentHTML("beforeend", d.products.map(productCardHTML).join(""));

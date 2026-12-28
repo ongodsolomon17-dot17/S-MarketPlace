@@ -63,14 +63,21 @@ function paintLikes() {
   });
 }
 
-function likeButtonHTML(product) {
+function likeButtonHTML(product, overlay) {
   const on = likedIds.has(Number(product.id));
-  return `<button type="button" class="social-button like-button${on ? " is-on" : ""}" data-like="${Number(product.id)}" aria-pressed="${on}" aria-label="Like ${escapeHTML(product.name)}">
+  return `<button type="button" class="social-button like-button${overlay ? " like-overlay" : ""}${on ? " is-on" : ""}" data-like="${Number(product.id)}" aria-pressed="${on}" aria-label="Like ${escapeHTML(product.name)}">
     <span class="si si-like" data-heart aria-hidden="true"></span><span data-like-count>${Number(product.like_count) || 0}</span></button>`;
 }
 
+/* one star and the product's own rating (from buyers who received it); "–" until someone rates it */
+function ratingChipHTML(product) {
+  const value = product.rating != null ? Number(product.rating).toFixed(1) : "–";
+  const label = product.rating != null ? `Rated ${value} out of 5 by ${Number(product.rating_count) || 0} buyers` : "Not rated yet";
+  return `<span class="rating-chip${product.rating != null ? "" : " is-unrated"}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4L2.8 9.5l6.4-.8z" fill="currentColor"/></svg><b>${value}</b></span>`;
+}
+
 function shareButtonHTML(product) {
-  return `<button type="button" class="social-button" data-share-link="${Number(product.id)}" data-share-name="${escapeHTML(product.name)}" aria-label="Share ${escapeHTML(product.name)}"><img class="si-share" src="icons/social/share.png" alt="" aria-hidden="true"><span class="si-text">Share</span></button>`;
+  return `<button type="button" class="social-button share-button" data-share-link="${Number(product.id)}" data-share-name="${escapeHTML(product.name)}" aria-label="Share ${escapeHTML(product.name)}"><img class="si-share" src="icons/social/share.png" alt="" aria-hidden="true"><span class="si-text">Share</span></button>`;
 }
 
 async function toggleLike(button) {

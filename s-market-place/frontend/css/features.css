@@ -650,3 +650,18 @@ body.is-member .finance-section-heading p:not(.eyebrow){display:none !important}
 .product-social.is-detail .social-button .si-text{position:static;width:auto;height:auto;clip:auto}
 
 body.comm-view .search-panel, body.comm-view #trader-finder, body.comm-view .load-more-wrap{display:none !important}
+
+/* ---- v9.46: heart on the picture (top right, no count), rating chip in its old place, round share button ---- */
+.product-card .like-overlay{position:absolute !important;top:8px;right:8px;z-index:3;width:34px;height:34px;min-height:34px;padding:0 !important;border:0 !important;border-radius:50% !important;background:rgba(48,54,72,.62) !important;color:#fff !important;backdrop-filter:blur(2px);flex:none}
+.product-card .like-overlay [data-like-count]{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.product-card .like-overlay .si{width:20px;height:20px}
+.like-button.is-on .si-like{background:#ff3b5c}
+.product-card .like-overlay.is-on{color:#fff !important}
+.rating-chip{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 1 0;min-width:0;min-height:32px;padding:4px 8px;border:1px solid var(--tl-line);border-radius:99px;color:#f5b301;font-size:12.5px}
+.rating-chip b{color:var(--tl-ink);font-weight:700}
+.rating-chip.is-unrated{color:var(--tl-muted)}
+/* share: a round button, the picture is 1px from its border */
+body .social-button.share-button, .product-social:not(.is-detail) .social-button.share-button{flex:none !important;width:32px;height:32px;min-width:32px;min-height:32px;padding:1px !important;border-radius:50% !important;overflow:hidden;line-height:0;gap:0 !important;font-size:0 !important}
+.social-button.share-button .si-share{width:28px !important;height:28px !important;max-width:none;border-radius:50%;object-fit:cover}
+.product-social:not(.is-detail){align-items:center;justify-content:space-between}
+.product-social:not(.is-detail) .rating-chip,.product-social:not(.is-detail) .save-button{flex:1 1 0}

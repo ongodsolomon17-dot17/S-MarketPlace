@@ -39,6 +39,8 @@ def product_dict(row):
     for key in ('ship_weight_kg', 'ship_length_cm', 'ship_width_cm', 'ship_height_cm'):
         if product.get(key) is not None:
             product[key] = float(product[key])
+    if product.get('rating') is not None:
+        product['rating'] = float(product['rating'])
     product['available'] = int(product['stock']) > 0
     for key in ('created_at', 'deleted_at', 'purged_at'):
         product[key] = iso(product.get(key))
