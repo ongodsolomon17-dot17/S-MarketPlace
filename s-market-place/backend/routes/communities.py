@@ -9,6 +9,7 @@
 """
 import difflib
 import re
+import time
 
 from flask import Blueprint, g, jsonify, request
 
@@ -64,8 +65,16 @@ def thresholds(con):
     return (r['min_verified'], r['min_unverified']) if r else (TARGET, DEFAULT_UNVERIFIED)
 
 
-def form_areas(con):
-    """Open every area community that has enough verified AND enough not-yet-verified real shops. Once opened it stays (so its link never breaks)."""
+_last_formed = [0.0]
+
+
+def form_areas(con, force=False):
+    """Open every area community that has enough verified AND enough not-yet-verified real shops. Once opened it stays (so its link never breaks).
+    It scans every member, so reading pages only runs it once a minute; joining, leaving and saving the settings run it at once (force)."""
+    now = time.monotonic()
+    if not force and now - _last_formed[0] < 60:
+        return
+    _last_formed[0] = now
     mv, mu = thresholds(con)
     rows = con.execute(f"""SELECT m.country, MIN(m.state) AS state, MIN(m.city) AS city, MIN(m.area) AS area, MIN(m.category) AS category
                            {FROM_REAL}
@@ -292,6 +301,19 @@ def _score(query_tokens, text):
     return total / len(query_tokens)
 
 
+_rows_cache = {}
+
+
+def _search_rows(con, country):
+    """The shops and places the search looks through. Kept for 30 seconds per country, so typing does not hit the database for every letter."""
+    hit = _rows_cache.get(country)
+    if hit and time.monotonic() - hit[0] < 30:
+        return hit[1]
+    rows = [dict(r) for r in con.execute(f"SELECT m.state, m.city, m.area, m.category, u.store_name, u.username {FROM_REAL} AND m.country=%s LIMIT 600", (country,)).fetchall()]
+    _rows_cache[country] = (time.monotonic(), rows)
+    return rows
+
+
 @bp.get('/api/communities/search')
 def search():
     """Search what the Communities screen shows: area communities, shop types, cities and areas, and shops. Forgives typos."""
@@ -313,7 +335,7 @@ def search():
             s = _score(tokens, c['name'])
             if s: results.append((s, {'kind': 'type', 'label': c['name'], 'sub': f'Shops in {state}' if state else 'Shop type', 'category': c['name'], 'state': state}))
         seen = set()
-        for r in con.execute(f"SELECT m.state, m.city, m.area, m.category, u.store_name, u.username {FROM_REAL} AND m.country=%s LIMIT 600", (country,)).fetchall():
+        for r in _search_rows(con, country):
             for label, sub, kind in ((r['area'], f"{r['city']}, {r['state']}", 'place'), (r['city'], r['state'], 'place')):
                 key = (kind, norm(label), norm(sub))
                 if key in seen: continue
@@ -415,7 +437,7 @@ def join():
                        ON CONFLICT (trader_id, category) DO UPDATE SET state=EXCLUDED.state, city=EXCLUDED.city, area=EXCLUDED.area,
                          shop_name=EXCLUDED.shop_name, address=EXCLUDED.address, latitude=EXCLUDED.latitude, longitude=EXCLUDED.longitude""",
                     (user['id'], country, state, city, area, cat['name'], shop_name, address, lat, lng))
-        form_areas(con)
+        form_areas(con, force=True)
         joined = _membership(con, user['id'])
     return jsonify(ok=True, memberships=joined)
 
@@ -494,5 +516,5 @@ def admin_save_settings():
     with db() as con:
         con.execute("""INSERT INTO community_settings (id, min_verified, min_unverified) VALUES (1,%s,%s)
                        ON CONFLICT (id) DO UPDATE SET min_verified=EXCLUDED.min_verified, min_unverified=EXCLUDED.min_unverified""", (mv, mu))
-        form_areas(con)                      # a lower number may open communities that were waiting
+        form_areas(con, force=True)          # a lower number may open communities that were waiting
     return jsonify(ok=True, min_verified=mv, min_unverified=mu)

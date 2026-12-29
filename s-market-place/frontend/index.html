@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="css/subscription.css">
   <link rel="stylesheet" href="css/stech-ai.css">
   <link rel="stylesheet" href="css/communities.css">
+  <link rel="stylesheet" href="css/glass-nav.css">
 
 
   <link rel="manifest" href="manifest.webmanifest">
@@ -42,6 +43,8 @@
   <script src="js/api.js" defer></script>
   <script src="js/stech-ai.js" defer></script>
   <script src="js/communities.js" defer></script>
+  <script src="js/product-ratings.js" defer></script>
+  <script src="js/home-nav.js" defer></script>
   <script src="js/media.js" defer></script>
   <script src="js/navigation.js" defer></script>
   <script src="js/cart.js" defer></script>
@@ -124,6 +127,7 @@
 
       <section class="marketplace-section" id="marketplace">
         <!-- Search: several words must all match a name, description, category or shop -->
+        <div class="home-sticky" id="home-sticky">
         <div class="search-panel">
           <label for="market-search">Search products, categories or traders</label>
           <div class="search-row">
@@ -134,12 +138,19 @@
             <button class="outline-button icon-btn" id="photo-search-button" type="button" aria-label="Search with a photo (coming soon)" title="Search with a photo (coming soon)"><img data-icon-img src="icons/photo-search-icon.png" alt=""><svg class="ic-fallback" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 012-2h2l1.500-2h5L16 6h2a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2z"/><circle cx="12" cy="12.500" r="3.500"/></svg><span class="soon-dot" aria-hidden="true">Soon</span></button>
           </div>
         </div>
+        </div>
 
         <!-- Category chips are filled in by products.js from the categories that have products -->
-        <div class="chip-row" id="category-chips" aria-label="Browse by category">
-          <button class="chip is-active" type="button" data-category="">✨ For you</button>
-          <button class="chip" type="button" data-home-view="hot">🔥 Hot</button>
-          <button class="chip" type="button" data-home-view="communities">🏘 Communities</button>
+        <div class="nav-slot" id="nav-slot">
+          <div class="glass-nav-wrapper" id="glass-nav">
+            <div class="chip-row glass-nav" id="category-chips" role="tablist" aria-label="Browse by category">
+              <button class="chip is-active" type="button" data-category="">✨ For you</button>
+              <button class="chip" type="button" data-home-view="hot">🔥 Hot</button>
+              <button class="chip" type="button" data-home-view="communities">🏘 Communities</button>
+              <button class="chip" type="button" data-home-view="shops">🏪 Shops</button>
+            </div>
+            <button class="glass-refresh" id="refresh-feed-button" type="button" aria-label="Refresh" title="Refresh"><img data-icon-img src="icons/refresh-icon.png" alt=""><svg class="ic-fallback" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 11-2.3-5.7M20 4v5h-5"/></svg></button>
+          </div>
         </div>
 
         <div class="section-heading product-heading">
@@ -153,7 +164,6 @@
                 <button type="button" role="menuitemradio" data-home-sort="new" aria-checked="false">New</button>
               </div>
             </div>
-            <button class="outline-button icon-btn" id="refresh-feed-button" type="button" aria-label="Refresh" title="Refresh"><img data-icon-img src="icons/refresh-icon.png" alt=""><svg class="ic-fallback" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 11-2.3-5.7M20 4v5h-5"/></svg></button>
           </div>
         </div>
         <div id="search-shops" aria-live="polite"></div>

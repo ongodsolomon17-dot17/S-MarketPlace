@@ -51,7 +51,7 @@ document.addEventListener("click", async event => {
   if (storeButton) { await openStore(storeButton.dataset.openStore); return; }
   const dealOpener = closest("[data-open-deal]");
   if (dealOpener) { await openDeal(dealOpener.dataset.openDeal); return; }
-  if (closest("[data-like],[data-save],[data-share-link]")) return;       // handled by social.js (the heart sits on top of the picture)
+  if (closest("[data-like],[data-save],[data-share-link],[data-open-ratings]")) return;       // handled by social.js (the heart sits on top of the picture)
   const productOpener = closest("[data-open-product]");
   if (productOpener) { await openProduct(productOpener.dataset.openProduct); return; }
 

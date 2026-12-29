@@ -8,11 +8,14 @@
 """
 from flask import Blueprint, g, jsonify, request
 
+import re
+
+import countries
 import escrow_service
 from auth import current_user, require_login, require_role
 from database import db
 from routes.discovery import links_for, record_visit
-from helpers import (int_arg, iso, json_body)
+from helpers import (TOO_MANY_MESSAGE, int_arg, iso, json_body, too_many_requests)
 from routes.trader_tools import public_chat_settings, public_vacation
 
 bp = Blueprint('community', __name__)
@@ -196,3 +199,71 @@ def trader_summary():
                    unread=counts['unread'], to_fulfil=counts['to_fulfil'], fulfilled=counts['fulfilled'],
                    rating=float(stats['rating']) if stats['rating'] is not None else None,
                    rating_count=stats['rating_count'], is_verified=bool(verified))
+
+
+# ----------------------------------------------------------------------------- ratings of one product, with replies from anyone signed in
+def _reply_name(r):
+    return (r['store_name'] if r['role'] == 'trader' and r['store_name'] else f"{r['first_name']}".strip()) or 'Shopper'
+
+
+@bp.get('/api/products/<int:product_id>/ratings')
+def product_ratings(product_id):
+    """The latest ratings of a product (3 by default). Each comes with its replies: the shop's and other shoppers'."""
+    limit, offset = int_arg('limit', 3, 1, 30), int_arg('offset', 0, 0, 1000)
+    with db() as con:
+        prod = con.execute('SELECT p.id, p.trader_id FROM products p JOIN users u ON u.id = p.trader_id WHERE p.id=%s AND p.is_active AND ' + countries.visible_sql(countries.viewer_country(current_user())), (product_id,)).fetchone()
+        if not prod:
+            return jsonify(error='This product was not found.'), 404
+        base = con.execute("""SELECT ROUND(AVG(r.stars)::numeric, 1) AS rating, COUNT(*)::int AS n FROM trader_ratings r JOIN order_items oi ON oi.id = r.order_item_id
+                              WHERE oi.product_id=%s""", (product_id,)).fetchone()
+        rows = con.execute("""SELECT r.id, r.stars, r.comment, r.created_at, r.reply, r.replied_at, b.first_name
+                              FROM trader_ratings r JOIN users b ON b.id = r.buyer_id JOIN order_items oi ON oi.id = r.order_item_id
+                              WHERE oi.product_id=%s ORDER BY r.id DESC LIMIT %s OFFSET %s""", (product_id, limit + 1, offset)).fetchall()
+        page = rows[:limit]
+        replies = {}
+        if page:
+            for x in con.execute("""SELECT p.id, p.rating_id, p.user_id, p.body, p.created_at, u.first_name, u.store_name, u.role
+                                    FROM rating_replies p JOIN users u ON u.id = p.user_id WHERE p.rating_id = ANY(%s) ORDER BY p.id""", ([r['id'] for r in page],)).fetchall():
+                replies.setdefault(x['rating_id'], []).append({'id': x['id'], 'name': _reply_name(x), 'text': x['body'], 'created_at': iso(x['created_at']),
+                                                               'is_owner': x['user_id'] == prod['trader_id'], 'mine': bool(current_user() and current_user()['id'] == x['user_id'])})
+        out = []
+        for r in page:
+            thread = []
+            if r['reply']:                                     # the shop's original one-time reply comes first
+                thread.append({'id': None, 'name': 'Shop owner', 'text': r['reply'], 'created_at': iso(r['replied_at']), 'is_owner': True, 'mine': False})
+            out.append({'id': r['id'], 'stars': r['stars'], 'comment': r['comment'], 'buyer': r['first_name'], 'created_at': iso(r['created_at']),
+                        'replies': thread + replies.get(r['id'], [])})
+    return jsonify(rating=float(base['rating']) if base['rating'] is not None else None, count=base['n'], ratings=out, has_more=len(rows) > limit)
+
+
+@bp.post('/api/ratings/<int:rating_id>/replies')
+def add_rating_reply(rating_id):
+    """Any signed-in shopper or trader can reply to a public rating, like the shop owner does."""
+    me = current_user()
+    if not me:
+        return jsonify(error='Please log in to reply.'), 401
+    if too_many_requests('rating_reply', 20, 3600):
+        return jsonify(error=TOO_MANY_MESSAGE), 429
+    text = re.sub(r'\s+', ' ', re.sub(r'[<>]', '', str(json_body().get('text', '')))).strip()
+    if not 2 <= len(text) <= 300:
+        return jsonify(error='Write a reply of 2 to 300 characters.'), 400
+    with db() as con:
+        row = con.execute("""SELECT r.id, r.buyer_id, oi.product_id FROM trader_ratings r JOIN order_items oi ON oi.id = r.order_item_id
+                             JOIN products p ON p.id = oi.product_id JOIN users u ON u.id = p.trader_id
+                             WHERE r.id=%s AND p.is_active AND """ + countries.visible_sql(countries.viewer_country(me)), (rating_id,)).fetchone()
+        if not row:
+            return jsonify(error='This rating was not found.'), 404
+        reply = con.execute('INSERT INTO rating_replies (rating_id, user_id, body) VALUES (%s,%s,%s) RETURNING id', (rating_id, me['id'], text)).fetchone()
+        if row['buyer_id'] != me['id']:
+            escrow_service.notify(con, row['buyer_id'], 'New reply to your rating', text[:120], 'orders')
+    return jsonify(ok=True, id=reply['id'])
+
+
+@bp.delete('/api/ratings/replies/<int:reply_id>')
+def delete_rating_reply(reply_id):
+    me = current_user()
+    if not me:
+        return jsonify(error='Please log in.'), 401
+    with db() as con:
+        gone = con.execute('DELETE FROM rating_replies WHERE id=%s AND user_id=%s RETURNING id', (reply_id, me['id'])).fetchone()
+    return (jsonify(ok=True) if gone else (jsonify(error='Reply not found.'), 404))

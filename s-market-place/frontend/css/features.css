@@ -649,7 +649,7 @@ body.is-member .finance-section-heading p:not(.eyebrow){display:none !important}
 .product-card .social-button .si-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .product-social.is-detail .social-button .si-text{position:static;width:auto;height:auto;clip:auto}
 
-body.comm-view .search-panel, body.comm-view #trader-finder, body.comm-view .load-more-wrap{display:none !important}
+body.comm-view .load-more-wrap, body.comm-view #trader-finder{display:none !important}
 
 /* ---- v9.46: heart on the picture (top right, no count), rating chip in its old place, round share button ---- */
 .product-card .like-overlay{position:absolute !important;top:8px;right:8px;z-index:3;width:34px;height:34px;min-height:34px;padding:0 !important;border:0 !important;border-radius:50% !important;background:rgba(48,54,72,.62) !important;color:#fff !important;backdrop-filter:blur(2px);flex:none}

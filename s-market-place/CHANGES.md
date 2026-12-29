@@ -1,3 +1,12 @@
+## v9.47
+
+- **Glass navigation bar** (home): the chip row (For you, Hot, Communities, **Shops**, categories) is now a full-width glass bar touching both screen edges, with the refresh button inside it. The old "Find a trader's shop" button is now the **Shops** chip (same finder, same data). Active chip keeps the blue style.
+- **Sticky search**: the search box + photo-search camera stay stuck under the site header while scrolling. The nav bar + refresh button hide when scrolling down and glide back in under the search box when scrolling up (smooth fade/slide, no layout jump, reduced-motion respected). Only the home screen has these bars so far.
+- **Ratings on products**: For-you cards now show the rating value (feed query fixed). The enlarged view has a rating button between Collect and Share, e.g. "4.7 (12)"; it opens a pop-up with the latest 3 ratings, **View all**, and an X to close.
+- **Replies**: any signed-in user can reply to a rating (2-300 chars, sanitised, 20/hour limit; buyer is notified; authors can delete their own). New table `rating_replies`; endpoints `GET /api/products/<id>/ratings`, `POST /api/ratings/<id>/replies`, `DELETE /api/ratings/replies/<id>`.
+- **Faster community search**: area formation throttled (60 s), search rows cached (30 s). Free-tier Render cold starts can still add delay.
+- Service worker cache v77.
+
 ## v9.46
 - Product card: the heart moved to the top-right of the picture as a round button with no count (the count still shows in the enlarged product view, where the like button stays). Where the heart was, the card now shows the product's own rating: one star and the value ("-" until a buyer who received it rates it). Product rating = average of buyers' stars on that product (`rating`, `rating_count` in product data).
 - Fixed: the liked heart changed shape (its filled picture was taller than the outline). Both now share one outline.

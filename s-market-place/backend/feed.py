@@ -234,7 +234,9 @@ def feed_page(con, user_id, visitor_id, seed, offset, limit):
     rows = con.execute(
         """SELECT p.*, u.country AS shop_country, u.store_name, u.username AS trader_username, u.is_verified AS trader_verified, (u.vacation_on AND (u.vacation_until IS NULL OR u.vacation_until > NOW())) AS on_vacation, 
                   (u.delivery_mode = 'dynamic' AND COALESCE((SELECT cs.dynamic_delivery_on FROM country_settings cs WHERE cs.country = u.country), FALSE) AND COALESCE(p.delivery_kind, 'dynamic') IN ('dynamic', 'per_km')) AS dynamic_delivery, 
-                  (SELECT COUNT(*) FROM product_likes l WHERE l.product_id = p.id)::int AS like_count
+                  (SELECT COUNT(*) FROM product_likes l WHERE l.product_id = p.id)::int AS like_count,
+                  (SELECT ROUND(AVG(r.stars)::numeric, 1) FROM trader_ratings r JOIN order_items oi ON oi.id = r.order_item_id WHERE oi.product_id = p.id) AS rating,
+                  (SELECT COUNT(*) FROM trader_ratings r JOIN order_items oi ON oi.id = r.order_item_id WHERE oi.product_id = p.id)::int AS rating_count
            FROM products p JOIN users u ON u.id = p.trader_id
            WHERE p.id = ANY(%s) AND p.is_active AND p.stock > 0 AND """ + countries.visible_sql(countries.viewer_country(_viewer())), (page_ids,)).fetchall()
     by_id = {row['id']: row for row in rows}

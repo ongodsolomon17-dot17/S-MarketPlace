@@ -192,6 +192,14 @@ async function loadHome(appendMode) {
   }
 
   document.body.classList.toggle("comm-view", home.view === "communities" && !home.query);
+  document.body.classList.toggle("shops-view", home.view === "shops" && !home.query);
+  if (home.view === "shops" && !home.query) {            // the old "Find a trader's shop" panel, now opened by the Shops chip
+    if (append) return;
+    grid.innerHTML = ""; renderSearchShops(null);
+    traderFinderOpen = true; document.getElementById("trader-finder-panel").hidden = false; traderFinderLimit = 8;
+    loadTraders(); focusIfDesktop(document.getElementById("trader-find-input"));
+    return;
+  }
   if (home.view === "communities" && !home.query) {
     if (append) return;
     renderSearchShops(null);
@@ -313,6 +321,7 @@ async function loadCategoryChips() {
     row.innerHTML = `<button class="chip${home.category || home.view ? "" : " is-active"}" type="button" data-category="">✨ For you</button>`
       + `<button class="chip${home.view === "hot" ? " is-active" : ""}" type="button" data-home-view="hot">🔥 Hot</button>`
       + `<button class="chip${home.view === "communities" ? " is-active" : ""}" type="button" data-home-view="communities">🏘 Communities</button>`
+      + `<button class="chip${home.view === "shops" ? " is-active" : ""}" type="button" data-home-view="shops">🏪 Shops</button>`
       + tabs.recent.map(name => chip(name, true)).join("")
       + tabs.popular.map(name => chip(name, false)).join("")
       + (tabs.recent.length ? '<button class="chip-clear" type="button" data-clear-category-tabs aria-label="Clear recently viewed categories" title="Clear recent categories">×</button>' : "");
@@ -430,7 +439,7 @@ function productDetailHTML(product) {
         ${available || vacation ? "" : `<button class="outline-button" type="button" data-notify-me="${Number(product.id)}">🔔 Tell me when it is back</button>`}
       </div>
       <p class="report-link"><button class="text-button" type="button" data-report-product="${Number(product.id)}">⚑ Report this product</button></p>
-      <div class="product-social is-detail">${likeButtonHTML(product)}${saveButtonHTML(product)}${shareButtonHTML(product)}</div>
+      <div class="product-social is-detail">${likeButtonHTML(product)}${saveButtonHTML(product)}${ratingButtonHTML(product)}${shareButtonHTML(product)}</div>
     </div>`;
 }
 

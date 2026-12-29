@@ -801,6 +801,11 @@ SCHEMA = [
         id SMALLINT PRIMARY KEY CHECK (id = 1), min_verified INT NOT NULL DEFAULT 20 CHECK (min_verified BETWEEN 0 AND 500),
         min_unverified INT NOT NULL DEFAULT 0 CHECK (min_unverified BETWEEN 0 AND 500))""",
     "INSERT INTO community_settings (id) VALUES (1) ON CONFLICT DO NOTHING",
+    """CREATE TABLE IF NOT EXISTS rating_replies (
+        id BIGSERIAL PRIMARY KEY, rating_id BIGINT NOT NULL REFERENCES trader_ratings(id) ON DELETE CASCADE,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, body VARCHAR(300) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_rating_replies_rating ON rating_replies(rating_id, id)",
     "CREATE UNIQUE INDEX IF NOT EXISTS community_one_pending ON community_requests (trader_id) WHERE status = 'pending'",
     # ---- smart discovery: hashtags
     "ALTER TABLE products ADD COLUMN IF NOT EXISTS hashtags TEXT[] NOT NULL DEFAULT '{}'",
