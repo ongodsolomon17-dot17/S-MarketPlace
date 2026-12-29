@@ -76,7 +76,7 @@ document.addEventListener("click", async event => {
   if (viewChip) { selectHomeView(viewChip.dataset.homeView); return; }
   if (chip) { selectCategory(chip.dataset.category); return; }
   if (closest("#search-button")) { if (typeof openSearchLayer === "function") openSearchLayer(); else runSearch(); return; }
-  if (closest("#refresh-feed-button")) { refreshFeed(); return; }
+  if (closest("#refresh-feed-button, #nav-refresh-button")) { refreshFeed(); return; }
   if (target.id === "load-more-button") { target.disabled = true; await loadHome(true); target.disabled = false; return; }
   if (closest("[data-scroll-to]")) { document.getElementById(closest("[data-scroll-to]").dataset.scrollTo)?.scrollIntoView({ behavior: "smooth" }); return; }
 

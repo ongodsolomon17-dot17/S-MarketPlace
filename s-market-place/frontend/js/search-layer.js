@@ -290,7 +290,7 @@ document.addEventListener("DOMContentLoaded", () => { if (window.Staff) window.S
   const photoInput = document.createElement("input");
   photoInput.type = "file"; photoInput.accept = "image/*"; photoInput.hidden = true; document.body.appendChild(photoInput);
   document.addEventListener("click", async e => {
-    const button = e.target.closest?.("#photo-search-button"); if (!button) return;
+    const button = e.target.closest?.("#photo-search-button, #sl-photo"); if (!button) return;
     try { photoConfig = await apiRequest("/api/photo-search/config"); } catch (error) { photoConfig = { enabled: false }; }
     if (!photoConfig.enabled) { showToast("Photo search is coming soon. You will be able to snap or choose a picture to find similar products."); return; }
     if (typeof currentUser === "undefined" || !currentUser) { showToast("Please sign in to search by photo."); return; }

@@ -82,6 +82,16 @@ function newSeed() {
   return Math.random().toString(36).slice(2, 10);
 }
 
+/** On the Shops tab the shop search bar takes the marketplace search box's place (and sticks with it). */
+function placeShopSearch(on) {
+  const label = document.querySelector("#trader-finder .list-search, #home-sticky > .list-search");
+  const sticky = document.getElementById("home-sticky"), panel = document.getElementById("trader-finder-panel");
+  if (!label || !sticky || !panel) return;
+  if (on && label.parentElement !== sticky) sticky.appendChild(label);
+  else if (!on && label.parentElement === sticky) panel.insertBefore(label, panel.firstChild);
+  window.homeNavMeasure?.();
+}
+
 function isFeedMode() {
   return !home.category && !home.query && !home.view;
 }
@@ -92,6 +102,8 @@ function updateHomeHeading() {
   const title = document.getElementById("feed-title");
   if (home.view === "hot" && !home.query) {
     eyebrow.textContent = "TRENDING NOW"; title.textContent = "Hot";
+  } else if (home.view === "shops" && !home.query) {
+    eyebrow.textContent = "FIND A SHOP"; title.textContent = "Shops";
   } else if (home.view === "communities" && !home.query) {
     eyebrow.textContent = "BY PLACE AND SHOP TYPE"; title.textContent = "Communities";
   } else if (isFeedMode()) {
@@ -105,8 +117,9 @@ function updateHomeHeading() {
     title.textContent = home.category;
   }
   const specialView = Boolean(home.view) && !home.query;       // Hot and Communities have their own order: no Random/New, no reshuffle
-  document.getElementById("refresh-feed-button").hidden = Boolean(home.query) || specialView;
+  document.querySelectorAll("#refresh-feed-button, #nav-refresh-button").forEach(b => { b.hidden = Boolean(home.query); });
   document.querySelector(".home-sort").hidden = specialView;
+  document.getElementById("open-categories").hidden = specialView && home.view === "shops";
   document.getElementById("home-sort-label").textContent = home.sort === "new" ? "New" : "Random";
   document.querySelectorAll("[data-home-sort]").forEach(option => {
     const active = option.dataset.homeSort === home.sort;
@@ -192,8 +205,10 @@ async function loadHome(appendMode) {
   }
 
   document.body.classList.toggle("comm-view", home.view === "communities" && !home.query);
-  document.body.classList.toggle("shops-view", home.view === "shops" && !home.query);
-  if (home.view === "shops" && !home.query) {            // the old "Find a trader's shop" panel, now opened by the Shops chip
+  const shopsOn = home.view === "shops" && !home.query;
+  document.body.classList.toggle("shops-view", shopsOn);
+  placeShopSearch(shopsOn);
+  if (shopsOn) {            // the old "Find a trader's shop" panel, now opened by the Shops chip
     if (append) return;
     grid.innerHTML = ""; renderSearchShops(null);
     traderFinderOpen = true; document.getElementById("trader-finder-panel").hidden = false; traderFinderLimit = 8;
@@ -318,10 +333,10 @@ async function loadCategoryChips() {
     knownCategories = categories.map(category => category.name);
     const counts = Object.fromEntries(categories.map(category => [category.name, category.product_count]));
     const chip = (name, recent) => `<button class="chip${recent ? " is-recent" : ""}${home.category === name ? " is-active" : ""}" type="button" data-category="${escapeHTML(name)}">${escapeHTML(name)} <small>${Number(counts[name]) || 0}</small></button>`;
-    row.innerHTML = `<button class="chip${home.category || home.view ? "" : " is-active"}" type="button" data-category="">✨ For you</button>`
-      + `<button class="chip${home.view === "hot" ? " is-active" : ""}" type="button" data-home-view="hot">🔥 Hot</button>`
-      + `<button class="chip${home.view === "communities" ? " is-active" : ""}" type="button" data-home-view="communities">🏘 Communities</button>`
-      + `<button class="chip${home.view === "shops" ? " is-active" : ""}" type="button" data-home-view="shops">🏪 Shops</button>`
+    row.innerHTML = `<button class="chip${home.category || home.view ? "" : " is-active"}" type="button" data-category="">For you</button>`
+      + `<button class="chip${home.view === "hot" ? " is-active" : ""}" type="button" data-home-view="hot">Hot</button>`
+      + `<button class="chip${home.view === "communities" ? " is-active" : ""}" type="button" data-home-view="communities">Communities</button>`
+      + `<button class="chip${home.view === "shops" ? " is-active" : ""}" type="button" data-home-view="shops">Shops</button>`
       + tabs.recent.map(name => chip(name, true)).join("")
       + tabs.popular.map(name => chip(name, false)).join("")
       + (tabs.recent.length ? '<button class="chip-clear" type="button" data-clear-category-tabs aria-label="Clear recently viewed categories" title="Clear recent categories">×</button>' : "");
@@ -370,7 +385,9 @@ function runSearch() {
 
 /** Reshuffle the feed with a fresh seed. */
 function refreshFeed() {
-  home.seed = newSeed();
+  document.querySelectorAll("#refresh-feed-button, #nav-refresh-button").forEach(b => { b.classList.remove("is-spinning"); void b.offsetWidth; b.classList.add("is-spinning"); });
+  if (home.view === "shops" && !home.query) { traderFinderLimit = 8; loadTraders(); return; }
+  if (!home.view) home.seed = newSeed();            // Hot and Communities have their own order: they just reload
   loadHome();
 }
 

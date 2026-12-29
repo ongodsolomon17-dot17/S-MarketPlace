@@ -1,5 +1,7 @@
 /* Communities (see js/communities.js). Colours come from the site's own tokens; the blue header card matches the preview. */
-body.comm-view .product-heading, body.comm-view #search-shops { display: none; }
+body.comm-view #search-shops { display: none; }
+body.comm-view .product-heading { justify-content: flex-end; margin: 0 0 4px; }
+body.comm-view .product-heading > div:first-child, body.comm-view .home-tools #open-categories, body.comm-view .home-tools .home-sort { display: none; }
 .product-grid > .comm { grid-column: 1 / -1; }
 .comm { display: flex; flex-direction: column; gap: 12px; min-width: 0; max-width: 760px; width: 100%; margin: 0 auto; }
 .comm h2, .comm h3 { margin: 0; }

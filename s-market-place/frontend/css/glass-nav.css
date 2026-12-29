@@ -1,7 +1,7 @@
 /* Glass navigation row + sticky search (see js/home-nav.js). */
 :root { --hdr-h: 64px; --srch-h: 0px; }
 body { overflow-x: clip; }
-.home-sticky { position: sticky; top: var(--hdr-h); z-index: 15; margin-left: calc(var(--edge-l, 0px) * -1); margin-right: calc(var(--edge-r, 0px) * -1); padding: 8px var(--edge-r, 0px) 8px var(--edge-l, 0px); background: color-mix(in srgb, var(--tl-bg, #0b1030) 86%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.home-sticky { position: sticky; top: var(--hdr-h); z-index: 15; margin-left: calc(var(--edge-l, 0px) * -1); margin-right: calc(var(--edge-r, 0px) * -1); padding: 2px var(--edge-r, 0px) 2px var(--edge-l, 0px); background: color-mix(in srgb, var(--tl-bg, #0b1030) 86%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .home-sticky .search-panel { margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
 .home-sticky .search-panel > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nav-slot { position: relative; z-index: 14; margin-left: calc(var(--edge-l, 0px) * -1); margin-right: calc(var(--edge-r, 0px) * -1); }
@@ -9,17 +9,20 @@ body { overflow-x: clip; }
 @keyframes home-fade { from { opacity: 0; } to { opacity: 1; } }
 #page-home.page-panel { animation: home-fade .25s ease; }
 /* the glass bar: touches both edges of the screen */
-.glass-nav-wrapper { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px 6px 0; border-block: 1px solid rgba(255, 255, 255, .22); border-radius: 0; background: rgba(255, 255, 255, .12); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 8px 28px rgba(0, 0, 0, .18); transition: opacity .28s ease, transform .28s ease, visibility 0s linear 0s; }
-body.trader-layout .glass-nav-wrapper .glass-nav.chip-row { flex: 1 1 auto; min-width: 0; margin: 0; padding: 4px 28px 4px 14px; gap: 10px; overflow-x: auto; scroll-behavior: smooth; scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%); mask-image: linear-gradient(to right, transparent 0%, #000 6%, #000 94%, transparent 100%); }
+.glass-nav-wrapper { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transition: opacity .28s ease, transform .28s ease, visibility 0s linear 0s; }
+body.trader-layout .glass-nav-wrapper .glass-nav.chip-row { flex: 1 1 auto; min-width: 0; margin: 0; padding: 2px var(--edge-r, 0px) 2px var(--edge-l, 0px); gap: 10px; overflow-x: auto; scroll-behavior: smooth; scrollbar-width: none; scroll-padding-inline: 12px; cursor: grab; }
+body.trader-layout .glass-nav-wrapper .glass-nav.chip-row::-webkit-scrollbar { display: none; }
 body.trader-layout .glass-nav-wrapper .chip { flex: 0 0 auto; padding: 8px 16px; border: 1px solid rgba(255, 255, 255, .26); border-radius: 999px; background: rgba(255, 255, 255, .14); color: var(--tl-ink, #fff); font-size: 14px; font-weight: 500; white-space: nowrap; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: background .2s ease, border-color .2s ease, transform .15s ease, box-shadow .2s ease; }
 body.trader-layout .glass-nav-wrapper .chip:hover { background: rgba(255, 255, 255, .26); transform: translateY(-1px); }
 body.trader-layout .glass-nav-wrapper .chip:active { transform: scale(.97); }
 body.trader-layout .glass-nav-wrapper .chip.is-active { border-color: rgba(255, 255, 255, .55); background: linear-gradient(135deg, #1a2a8f, #2f55d4); color: #fff; font-weight: 600; box-shadow: 0 4px 16px rgba(26, 42, 143, .45), inset 0 1px 0 rgba(255, 255, 255, .4); }
-.glass-refresh { flex: none; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid rgba(255, 255, 255, .3); border-radius: 50%; background: rgba(255, 255, 255, .16); color: var(--tl-ink, #fff); cursor: pointer; transition: background .2s ease, transform .15s ease; }
-.glass-refresh:hover { background: rgba(255, 255, 255, .3); }
-.glass-refresh:active { transform: scale(.94) rotate(40deg); }
-.glass-refresh img { width: 20px; height: 20px; object-fit: contain; }
+.glass-refresh.icon-btn { display: none; width: 38px; min-width: 38px; height: 38px; min-height: 38px; border: 1px solid rgba(255, 255, 255, .3); border-radius: 50%; background: rgba(255, 255, 255, .16); color: var(--tl-ink, #fff); cursor: pointer; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); margin-right: 2px; transition: background .2s ease, transform .15s ease; }
+.glass-nav-wrapper.is-docked .glass-refresh.icon-btn:not([hidden]) { display: inline-flex; }
+.glass-refresh.icon-btn:hover { background: rgba(255, 255, 255, .3); }
+.glass-refresh.icon-btn img { width: 20px; height: 20px; }
+.glass-refresh.icon-btn .ic-fallback { width: 20px; height: 20px; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+#refresh-feed-button.is-spinning > *, #nav-refresh-button.is-spinning > * { animation: refresh-spin .6s ease; }
 /* once it has scrolled away it floats under the search box, only while scrolling up */
 .glass-nav-wrapper.is-docked { position: fixed; left: 0; right: 0; top: calc(var(--hdr-h) + var(--srch-h)); z-index: 14; opacity: 0; visibility: hidden; transform: translateY(-14px); pointer-events: none; transition: opacity .28s ease, transform .28s ease, visibility 0s linear .28s; }
 .glass-nav-wrapper.is-docked.is-shown { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity .28s ease, transform .28s ease, visibility 0s; }
@@ -29,5 +32,10 @@ body.trader-layout .glass-nav-wrapper .chip.is-active { border-color: rgba(255, 
 body:not(.shops-view) #trader-finder { display: none; }
 body.shops-view #trader-finder-toggle { display: none; }
 body.shops-view #trader-finder { margin-top: 8px; }
-body.shops-view .product-heading, body.shops-view #market-products, body.shops-view .load-more-wrap { display: none !important; }
+body.shops-view #market-products, body.shops-view .load-more-wrap { display: none !important; }
+body.shops-view .home-sticky .search-panel { display: none; }
+body.shops-view .home-sticky > .list-search { display: flex; margin: 0; min-height: 43px; }
+.home-sticky > .list-search input { padding: 10px 0; }
+body.trader-layout .home-sticky .search-row input { height: 43px; min-height: 43px !important; }
+body.trader-layout .home-sticky .search-row .icon-btn:not(.search-inside) { width: 41px; min-width: 41px; height: 41px; min-height: 41px; }
 body.comm-view .home-sticky { display: none; }

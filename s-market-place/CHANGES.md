@@ -1,3 +1,13 @@
+## v9.48
+
+- Search box container 3px smaller and 2px under the site header; the nav bar's container is now invisible and sits 2px under the search input. Emojis removed from nav buttons.
+- Scroll glitch fixed: the bar now docks at exactly its own position (no jump) and then fades out smoothly; scrolling up brings it back.
+- Chip row: the chosen chip is always scrolled fully into view (For you no longer stuck half off-screen); mouse wheel and click-drag scroll the row on desktop.
+- Shops tab: the marketplace search is replaced by the shop search (sticky); Shops has its own title row.
+- Camera (photo search) added to the full-screen search.
+- Refresh button is back in its original place and only moves into the nav bar once the bar floats; the stray black icon box is gone. Hot, Communities and Shops each have a working refresh.
+- Service worker cache v78.
+
 ## v9.47
 
 - **Glass navigation bar** (home): the chip row (For you, Hot, Communities, **Shops**, categories) is now a full-width glass bar touching both screen edges, with the refresh button inside it. The old "Find a trader's shop" button is now the **Shops** chip (same finder, same data). Active chip keeps the blue style.
