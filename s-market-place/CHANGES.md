@@ -1,3 +1,11 @@
+## v9.49
+
+- **New search bar**: one pill with the field, camera | search button, on the home page and the full-screen search.
+- **Search start screen**: back arrow on its own row; Jump-to pills (Categories, Shops, Nearby) with icons; Recent Searches card with Clear and an x on every chip; categories in two rows (4/5/6 per row by screen width) with View All; a **Nearby Shops** strip with cover photo, area pill and rating (falls back to "Shops to explore" when no location is shared; only the area is shown, never an exact pin).
+- **Results screen**: pill tabs with icons, "Results for ... (N)" count, **Hot / New / Random** sort menu, a **Related Shops** strip with a dismiss X, and a "Show More Products" button.
+- Backend: `/api/search` accepts `sort` (hot, new, random + `seed`) and returns `total`; shop results and `/api/traders` now carry `banner_image`, `rating`, `rating_count` (and area/city on the trader list). No schema change.
+- Service worker cache v79.
+
 ## v9.48
 
 - Search box container 3px smaller and 2px under the site header; the nav bar's container is now invisible and sits 2px under the search input. Emojis removed from nav buttons.

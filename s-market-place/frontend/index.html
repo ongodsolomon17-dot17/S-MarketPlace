@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="css/stech-ai.css">
   <link rel="stylesheet" href="css/communities.css">
   <link rel="stylesheet" href="css/glass-nav.css">
+  <link rel="stylesheet" href="css/search-pill.css">
 
 
   <link rel="manifest" href="manifest.webmanifest">
@@ -131,11 +132,14 @@
         <div class="search-panel">
           <label for="market-search">Search products, categories or traders</label>
           <div class="search-row">
-            <div class="search-field">
-              <input id="market-search" type="search" readonly data-open-search placeholder="Try “red dress”, “cosmetic shops near me” or #skincare">
-              <button class="icon-btn search-inside" id="search-button" type="button" aria-label="Search" title="Search"><img data-icon-img src="icons/search-icon.png" alt=""><svg class="ic-fallback" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
+            <div class="search-pill">
+              <input id="market-search" type="search" readonly data-open-search placeholder="Search products, categories or shops..." aria-label="Search products, categories or shops">
+              <div class="pill-actions">
+                <button class="pill-btn pill-camera" id="photo-search-button" type="button" aria-label="Search by image" title="Search by image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 4h-5L7 7H4a2 2 0 00-2 2v9a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2h-3l-2.500-3z"/><circle cx="12" cy="13" r="3"/></svg></button>
+                <span class="pill-div" aria-hidden="true"></span>
+                <button class="pill-btn pill-submit" id="search-button" type="button" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.650" y2="16.650"/></svg></button>
+              </div>
             </div>
-            <button class="outline-button icon-btn" id="photo-search-button" type="button" aria-label="Search with a photo (coming soon)" title="Search with a photo (coming soon)"><img data-icon-img src="icons/photo-search-icon.png" alt=""><svg class="ic-fallback" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 012-2h2l1.500-2h5L16 6h2a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2z"/><circle cx="12" cy="12.500" r="3.500"/></svg><span class="soon-dot" aria-hidden="true">Soon</span></button>
           </div>
         </div>
         </div>
@@ -719,9 +723,15 @@
   <div class="sl" id="search-layer" role="dialog" aria-modal="true" aria-label="Search" hidden>
     <div class="sl-top">
       <button class="sl-back" id="sl-back" type="button" aria-label="Close search">‹</button>
-      <label class="sl-input"><span aria-hidden="true">⌕</span><input id="sl-input" type="search" autocomplete="off" enterkeyhint="search" placeholder="Search products, shops, #tags…"><button id="sl-clear" type="button" aria-label="Clear" hidden>×</button></label>
-      <button class="outline-button icon-btn sl-photo" id="sl-photo" type="button" aria-label="Search with a photo" title="Search with a photo"><img data-icon-img src="icons/photo-search-icon.png" alt=""><svg class="ic-fallback" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 012-2h2l1.500-2h5L16 6h2a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2z"/><circle cx="12" cy="12.500" r="3.500"/></svg></button>
-      <button class="primary-button icon-btn sl-go" id="sl-go" type="button" aria-label="Search" title="Search"><img data-icon-img src="icons/search-icon.png" alt=""><svg class="ic-fallback" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
+      <div class="search-pill sl-input">
+        <input id="sl-input" type="search" autocomplete="off" enterkeyhint="search" placeholder="Search products, shops or categories..." aria-label="Search products, shops or categories">
+        <button id="sl-clear" type="button" class="pill-clear" aria-label="Clear" hidden>&times;</button>
+        <div class="pill-actions">
+          <button class="pill-btn pill-camera" id="sl-photo" type="button" aria-label="Search by image" title="Search by image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.500 4h-5L7 7H4a2 2 0 00-2 2v9a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2h-3l-2.500-3z"/><circle cx="12" cy="13" r="3"/></svg></button>
+          <span class="pill-div" aria-hidden="true"></span>
+          <button class="pill-btn pill-submit" id="sl-go" type="button" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.650" y2="16.650"/></svg></button>
+        </div>
+      </div>
     </div>
     <div class="sl-tabs" id="sl-tabs" role="tablist" hidden></div>
     <div class="sl-body" id="sl-body"></div>

@@ -10,8 +10,25 @@
    ============================================================================ */
 
 const SL_RECENT_KEY = "stechRecentSearches";
-const SL = { q: "", tab: "products", ticket: 0, offset: 0, products: [], hasMore: false, data: null, mode: "start", photo: null, category: "", visual: null };
-const SL_TABS = [["products", "Products"], ["categories", "Categories"], ["shops", "Shops"], ["nearby", "Nearby"]];
+const SLI = {
+  cat: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>',
+  shop: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l1.4-4.5h13.2L20 9M4 9h16M4 9a2.7 2.7 0 005.3 0 2.7 2.7 0 005.4 0A2.700 2.700 0 0020 9M5.500 12v7.500h13V12M10 19.500v-4.500h4v4.500"/></svg>',
+  pin: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.500-5.700-6.500-11A6.500 6.500 0 0112 3.500 6.500 6.500 0 0118.500 10c0 5.300-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/></svg>',
+  bag: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6L5 8zM9 8V6.500a3 3 0 016 0V8"/></svg>',
+  clock: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 12a8.500 8.500 0 108.500-8.500c-2.600 0-4.900 1.200-6.500 3M3.500 4v3.500H7M12 8v4.500l3 1.800"/></svg>',
+  search: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg>',
+  trash: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10 10.500v6M14 10.500v6"/></svg>',
+  hot: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3.500-2 5-2 8a2 2 0 004 0c1.500 1 3 3 3 5.500A5 5 0 017 17c0-3 1.500-5 3-7 1-1.300 1.800-3.700 2-7z"/></svg>',
+  spark: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l1.800 5 5 1.800-5 1.800-1.800 5-1.800-5-5-1.800 5-1.800z"/></svg>',
+  shuffle: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 7h3.500c4 0 6 10 10 10h3.500M3.500 17H7c1.500 0 2.700-1.500 3.800-3.200M13.200 9.200C14 8 15.300 7 17 7h3.500M18 4.500L20.500 7 18 9.500M18 14.500l2.500 2.500-2.500 2.500"/></svg>',
+  chev: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  x: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></svg>',
+  star: '<svg class="sli sli-fill" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900-4.300-4.100 5.900-.8z"/></svg>',
+  check: '<svg class="sli" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>'
+};
+const SL = { sort: "hot", seed: 1, hideRelated: false, q: "", tab: "products", ticket: 0, offset: 0, products: [], hasMore: false, data: null, mode: "start", photo: null, category: "", visual: null };
+const SL_TABS = [["products", "Products", "bag"], ["categories", "Categories", "cat"], ["shops", "Shops", "shop"], ["nearby", "Nearby", "pin"]];
+const SL_SORTS = [["hot", "Hot", "hot"], ["new", "New", "spark"], ["random", "Random", "shuffle"]];
 
 function slRecent() { try { return JSON.parse(localStorage.getItem(SL_RECENT_KEY) || "[]").filter(Boolean).slice(0, 8); } catch (_) { return []; } }
 function slSaveRecent(list) { try { localStorage.setItem(SL_RECENT_KEY, JSON.stringify(list.slice(0, 8))); } catch (_) { /* private mode: fine */ } }
@@ -59,7 +76,7 @@ function closeSearchLayer() {
 async function slFetchSearch(append) {
   const ticket = ++SL.ticket;
   const q = SL.tab === "nearby" && !/near\s*me|nearby/i.test(SL.q) ? `${SL.q} shops near me`.trim() : SL.q;
-  const data = await apiRequest("/api/search", { method: "POST", body: JSON.stringify({ q: q || "shops near me", category: SL.category || "", limit: PAGE_SIZE, offset: append ? SL.offset : 0, ...(searchGeo || {}) }) });
+  const data = await apiRequest("/api/search", { method: "POST", body: JSON.stringify({ q: q || "shops near me", category: SL.category || "", limit: PAGE_SIZE, offset: append ? SL.offset : 0, sort: SL.tab === "products" ? SL.sort : "", seed: SL.seed, ...(searchGeo || {}) }) });
   if (ticket !== SL.ticket) return null;
   return data;
 }
@@ -73,6 +90,7 @@ async function slRun(append) {
   const body = document.getElementById("sl-body");
   SL.mode = "results";
   slTabs();
+  document.getElementById("search-layer").classList.remove("is-start");
   document.getElementById("sl-clear").hidden = !document.getElementById("sl-input").value;
   if (!append) body.innerHTML = '<p class="muted sl-pad">Searching…</p>';
   try {
@@ -101,7 +119,7 @@ async function slRun(append) {
         SL.q = SL.photo.spare.shift(); document.getElementById("sl-input").value = SL.q; SL.category = ""; slRun(); return;
       }
       body.innerHTML = slPhotoBanner() + (SL.products.length
-        ? `<p class="sl-sub">Results for “${escapeHTML(SL.q || "everything")}”</p><div class="product-grid">${SL.products.map(productCardHTML).join("")}</div>${SL.hasMore ? '<div class="load-more-wrap"><button class="outline-button" type="button" id="sl-more">Load more</button></div>' : ""}`
+        ? `<div class="sl-resbar"><p class="sl-count">Results for <b>“${escapeHTML(SL.q || "everything")}”</b> <small>(${Number(data.total) || SL.products.length})</small></p>${slSortHTML()}</div><div class="product-grid">${SL.products.map(productCardHTML).join("")}</div>${slRelatedHTML(data)}${SL.hasMore ? `<div class="load-more-wrap"><button class="sl-morebtn" type="button" id="sl-more">${SLI.chev}<span>Show More Products</span></button></div>` : ""}`
         : `<p class="muted sl-pad">Nothing matched “${escapeHTML(SL.q)}”. Try different words, or look in <button class="link-button" type="button" data-sl-tab="shops">Shops</button>.</p>`);
     } else if (SL.tab === "shops") {
       const shops = slShopsFrom(data);
@@ -131,7 +149,7 @@ function categoryTileHTML(c) {
   return `<button type="button" class="cat-tile" data-sl-category="${escapeHTML(name)}"><span class="cat-art"><i class="cat-emoji" aria-hidden="true">${categoryEmoji(name)}</i><img src="images/categories/${categorySlug(name)}.png" alt="" loading="lazy" data-hide-broken></span><b>${escapeHTML(name)}</b></button>`;
 }
 /** Three rows of tiles: 3 across on a phone, 4 on a tablet, 5 on a computer. */
-function categoryTopCount() { const w = (document.getElementById("sl-body") || document.body).clientWidth || innerWidth; return (w < 560 ? 3 : w < 900 ? 4 : 5) * 3; }
+function categoryTopCount() { const w = (document.getElementById("sl-body") || document.body).clientWidth || innerWidth; return (w < 560 ? 4 : w < 900 ? 5 : 6) * 2; }
 let slCategoryList = null;
 async function slLoadCategories() {
   if (!slCategoryList) { try { slCategoryList = ((await apiRequest("/api/categories?used=1")).categories || []).slice().sort((a, b) => (Number(b.product_count) || 0) - (Number(a.product_count) || 0)); } catch (_) { slCategoryList = []; } setTimeout(() => { slCategoryList = null; }, 120000); }
@@ -151,13 +169,51 @@ async function slCategories() {
 function slTabs() {
   const tabs = document.getElementById("sl-tabs");
   tabs.hidden = false;
-  tabs.innerHTML = SL_TABS.map(([key, label]) => `<button type="button" role="tab" class="${SL.tab === key ? "is-on" : ""}" aria-selected="${SL.tab === key}" data-sl-tab="${key}">${label}</button>`).join("");
+  tabs.innerHTML = SL_TABS.map(([key, label, icon]) => `<button type="button" role="tab" class="${SL.tab === key ? "is-on" : ""}" aria-selected="${SL.tab === key}" data-sl-tab="${key}">${SLI[icon]}<span>${label}</span></button>`).join("");
+}
+function slStars(shop) {
+  return shop.rating ? `<span class="sl-rate">${SLI.star}<b>${Number(shop.rating).toFixed(1)}</b> <small>(${slShort(shop.rating_count)})</small></span>` : '<span class="sl-rate sl-new">New shop</span>';
+}
+function slShort(n) { n = Number(n) || 0; return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, "")}k` : String(n); }
+function slShopCard(shop) {
+  const name = shop.store_name || shop.first_name || "Shop", place = [shop.area, shop.city].filter(Boolean).join(", ");
+  const cover = shop.banner_image ? `<img src="${escapeHTML(shop.banner_image)}" alt="" loading="lazy" data-hide-broken>` : "";
+  const avatar = shop.profile_image ? `<img src="${escapeHTML(shop.profile_image)}" alt="" loading="lazy" data-hide-broken>` : SLI.shop;
+  return `<button type="button" class="sl-shopcard" data-open-store="${escapeHTML(shop.username || "")}"><span class="sl-cover"><i aria-hidden="true">${escapeHTML(String(name).slice(0, 1).toUpperCase())}</i>${cover}${place ? `<em class="sl-where">${SLI.pin}<span>${escapeHTML(place)}</span></em>` : ""}</span>
+    <span class="sl-shopfoot"><span class="sl-shopav">${avatar}</span><span class="sl-shoptext"><strong>${escapeHTML(name)}${verifiedBadgeHTML(shop.is_verified, true)}</strong>${slStars(shop)}</span></span></button>`;
+}
+async function slNearbyStrip() {
+  const holder = document.getElementById("sl-nearby"); if (!holder) return;
+  let shops = [], title = "Nearby Shops", tab = "nearby";
+  try {
+    if (searchGeo) {
+      const d = await apiRequest("/api/search", { method: "POST", body: JSON.stringify({ q: "shops near me", limit: 1, ...searchGeo }) });
+      shops = slShopsFrom(d).sort((x, y) => (x.distance_km ?? 1e9) - (y.distance_km ?? 1e9));
+    }
+    if (!shops.length) {
+      title = "Shops to explore"; tab = "shops";
+      shops = (await apiRequest("/api/traders?q=")).filter(x => Number(x.product_count) > 0).sort((x, y) => Number(y.product_count) - Number(x.product_count));
+    }
+  } catch (_) { return; }
+  if (!shops.length || document.getElementById("sl-input").value.trim() || !document.getElementById("sl-nearby")) return;
+  holder.innerHTML = `<div class="cat-head"><h4>${SLI.pin}${title}</h4><button type="button" class="cat-viewall" data-sl-tab="${tab}">See All →</button></div><div class="sl-strip">${shops.slice(0, 8).map(slShopCard).join("")}</div>`;
+}
+function slSortHTML() {
+  const cur = SL_SORTS.find(x => x[0] === SL.sort) || SL_SORTS[0];
+  return `<div class="sl-sort"><button type="button" class="sl-sortbtn${SL.sort === "hot" ? " is-hot" : ""}" id="sl-sort-btn" aria-haspopup="true" aria-expanded="false">${SLI[cur[2]]}<span>${cur[1]}</span>${SLI.chev}</button>
+    <div class="sl-sortmenu" id="sl-sort-menu" role="menu" hidden>${SL_SORTS.map(([k, l, i]) => `<button type="button" role="menuitemradio" aria-checked="${k === SL.sort}" class="${k === SL.sort ? "is-on" : ""}" data-sl-sort="${k}">${SLI[i]}<span>${l}</span>${k === SL.sort ? SLI.check : ""}</button>`).join("")}</div></div>`;
+}
+function slRelatedHTML(data) {
+  if (SL.hideRelated) return "";
+  const shops = slShopsFrom(data).slice(0, 8); if (!shops.length) return "";
+  return `<section class="sl-related"><div class="cat-head"><h4>${SLI.shop}Related Shops</h4><button type="button" class="sl-xbtn" data-sl-hide-related aria-label="Hide related shops">${SLI.x}</button></div><div class="sl-strip">${shops.map(slShopCard).join("")}</div></section>`;
 }
 async function slRender() {
   const body = document.getElementById("sl-body");
   const typed = document.getElementById("sl-input").value.trim();
   document.getElementById("sl-clear").hidden = !document.getElementById("sl-input").value;
   document.getElementById("sl-tabs").hidden = true;
+  document.getElementById("search-layer").classList.toggle("is-start", !typed);
   const recent = slRecent();
   const cats = (typeof knownCategories !== "undefined" ? knownCategories : []).slice(0, 12);
   if (typed) {
@@ -167,16 +223,19 @@ async function slRender() {
       + `<button class="sl-line" type="button" data-sl-q="${escapeHTML(typed)} near me"><span>⌖</span><span>${escapeHTML(typed)} <b>near me</b></span></button>`;
     return;
   }
-  body.innerHTML = `${recent.length ? `<h4 class="sl-h">Recent <button type="button" id="sl-clear-recent">Clear all</button></h4>${recent.map(r => `<div class="sl-line sl-recent"><button type="button" data-sl-q="${escapeHTML(r)}"><span>🕘</span><span>${escapeHTML(r)}</span></button><button type="button" class="sl-x" data-sl-forget="${escapeHTML(r)}" aria-label="Remove ${escapeHTML(r)}">×</button></div>`).join("")}<p class="sl-sub">Recent searches are kept on this device only.</p>` : ""}
-    <h4 class="sl-h">Jump to</h4>
-    <div class="sl-chips"><button type="button" class="chip" data-sl-tab="categories">▦ Categories</button><button type="button" class="chip" data-sl-tab="shops">▤ Shops</button><button type="button" class="chip" data-sl-tab="nearby">⌖ Nearby</button></div>
-    <div id="sl-shop-cats"></div>`;
+  document.getElementById("search-layer").classList.add("is-start");
+  body.innerHTML = `<div class="sl-jumpwrap"><h4 class="sl-h">Jump to</h4>
+    <div class="sl-jump"><button type="button" class="is-primary" data-sl-tab="categories">${SLI.cat}<span>Categories</span></button><button type="button" data-sl-tab="shops">${SLI.shop}<span>Shops</span></button><button type="button" data-sl-tab="nearby">${SLI.pin}<span>Nearby</span></button></div></div>
+    ${recent.length ? `<section class="sl-recentcard"><div class="sl-rhead"><h4>${SLI.clock}Recent Searches</h4><button type="button" id="sl-clear-recent">${SLI.trash}<span>Clear</span></button></div>
+      <div class="sl-rchips">${recent.map(r => `<span class="sl-rchip"><button type="button" data-sl-q="${escapeHTML(r)}">${SLI.search}<span>${escapeHTML(r)}</span></button><button type="button" class="sl-x" data-sl-forget="${escapeHTML(r)}" aria-label="Remove ${escapeHTML(r)}">${SLI.x}</button></span>`).join("")}</div></section>` : ""}
+    <div id="sl-shop-cats"></div><div id="sl-nearby"></div>`;
   const top = await slLoadCategories();
   const holder = document.getElementById("sl-shop-cats");
   if (holder && top.length && !document.getElementById("sl-input").value.trim()) {
-    holder.innerHTML = `<div class="cat-head"><h4>▦ Shop by Category</h4><button type="button" class="cat-viewall" data-sl-tab="categories">View All →</button></div>
+    holder.innerHTML = `<div class="cat-head"><h4>${SLI.cat}Categories</h4><button type="button" class="cat-viewall" data-sl-tab="categories">View All →</button></div>
       <div class="cat-grid">${top.slice(0, categoryTopCount()).map(categoryTileHTML).join("")}</div>`;
   }
+  slNearbyStrip();
 }
 function slPhotoBanner() {
   const p = SL.photo; if (!p) return "";
@@ -195,6 +254,7 @@ async function photoSearchStart(file) {
   return (await apiRequest("/api/photo-search", { method: "POST", body: form })).result;
 }
 function slSubmit(q, keepPhoto) {
+  SL.hideRelated = false; SL.seed = 1 + Math.floor(Math.random() * 1e6);
   if (!keepPhoto) { SL.photo = null; SL.category = ""; SL.visual = null; }
   q = String(q || "").trim();
   document.getElementById("sl-input").value = q;
@@ -222,6 +282,10 @@ document.addEventListener("click", event => {
   if ((el = t.closest("[data-sl-category]"))) { closeSearchLayer(); showPage("home"); selectCategory(el.dataset.slCategory); document.getElementById("marketplace")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   if ((el = t.closest("[data-sl-forget]"))) { slSaveRecent(slRecent().filter(x => x !== el.dataset.slForget)); slRender(); return; }
   if (t.closest("#sl-clear-recent")) { slSaveRecent([]); slRender(); return; }
+  if ((el = t.closest("[data-sl-sort]"))) { SL.sort = el.dataset.slSort; SL.seed = 1 + Math.floor(Math.random() * 1e6); slRun(); return; }
+  if (t.closest("#sl-sort-btn")) { const m = document.getElementById("sl-sort-menu"), b = document.getElementById("sl-sort-btn"); m.hidden = !m.hidden; b.setAttribute("aria-expanded", String(!m.hidden)); return; }
+  if (!t.closest(".sl-sort")) { const m = document.getElementById("sl-sort-menu"); if (m && !m.hidden) { m.hidden = true; document.getElementById("sl-sort-btn")?.setAttribute("aria-expanded", "false"); } }
+  if (t.closest("[data-sl-hide-related]")) { SL.hideRelated = true; t.closest(".sl-related")?.remove(); return; }
   if (t.closest("#sl-more")) { t.closest("#sl-more").disabled = true; slRun(true); return; }
   if ((el = t.closest("[data-sl-locate]"))) {
     if (!navigator.geolocation) { showToast("This browser can't share your location."); return; }

@@ -113,6 +113,10 @@ def smart_search_route():
     text = str(data.get('q', '')).strip()[:120]
     limit, offset = max(1, min(60, int(data.get('limit') or 24))), max(0, min(10000, int(data.get('offset') or 0)))
     category = str(data.get('category', '')).strip()
+    sort = str(data.get('sort', '') or '').strip().lower()
+    if sort not in ('hot', 'new', 'random'):
+        sort = ''
+    seed = int(data.get('seed') or 0) % 1000003 if str(data.get('seed') or '0').lstrip('-').isdigit() else 0
     lat, lng = _coordinate(data.get('lat'), -90, 90), _coordinate(data.get('lng'), -180, 180)
     if lat is None or lng is None:
         lat = lng = None
@@ -155,14 +159,21 @@ def smart_search_route():
                 sample[row['trader_id']].append({'id': row['id'], 'name': row['name'], 'image': row['image']})
 
     ranked = []
+    hot = hot_service.hot_ids() if sort == 'hot' else set()
     for row in rows:
         row = dict(row)
         index, d = smart_search.place_section({'area': row['shop_area'], 'city': row['shop_city'], 'state': row['shop_state'],
                                                'latitude': row['shop_lat'], 'longitude': row['shop_lng']}, loc, place) if loc['known'] else (4, None)
         geo = {0: 4, 1: 3, 2: 2, 3: 1, 4: 0}[index] * 1.5            # nearer shops rank higher
-        score = smart_search.relevance(row, terms) + geo
+        score = smart_search.relevance(row, terms) + geo + (4 if row['id'] in hot else 0)      # Hot lifts trending products, relevance still leads
         ranked.append((-score, d if d is not None else 1e9, -row['id'], row, d, index))
-    ranked.sort(key=lambda x: x[:3])
+    if sort == 'new':
+        ranked.sort(key=lambda x: x[2])
+    elif sort == 'random':
+        rng = random.Random(seed)
+        rng.shuffle(ranked)
+    else:
+        ranked.sort(key=lambda x: x[:3])
     page = ranked[offset:offset + limit]
     products = []
     for _, _, _, row, d, index in page:
@@ -180,7 +191,8 @@ def smart_search_route():
         for s in sec['shops'][:smart_search.MAX_SHOPS]:
             d = sec['dist'].get(s['id'])
             shops.append({'id': s['id'], 'username': s['username'], 'store_name': s['store_name'] or s['first_name'], 'profile_image': s['profile_image'],
-                          'is_verified': bool(s['is_verified']), 'area': s['area'] or '', 'city': s['city'] or '', 'state': s['state'] or '',
+                          'is_verified': bool(s['is_verified']), 'banner_image': s.get('banner_image') or '',
+                          'rating': float(s['rating']) if s.get('rating') is not None else None, 'rating_count': s.get('rating_count') or 0, 'area': s['area'] or '', 'city': s['city'] or '', 'state': s['state'] or '',
                           'distance_km': round(d, 1) if d is not None else None, 'matched_products': s['matched'], 'product_count': s['total'],
                           'hashtags': list(s['shop_hashtags'] or [])[:5], 'sample': sample.get(s['id'], [])})
         out_sections.append({'key': sec['key'], 'title': sec['title'], 'shops': shops})
@@ -202,7 +214,7 @@ def smart_search_route():
                'place': {'kind': place[0], 'name': place[1]} if place else None},
         location={'known': loc['known'], 'source': loc['source'], 'area': loc['area'], 'city': loc['city'], 'state': loc['state']},
         needs_location=bool((parsed['near_me'] or parsed['shops_intent']) and not loc['known'] and not place),
-        shop_sections=out_sections, products=products, has_more=len(ranked) > offset + limit)
+        shop_sections=out_sections, products=products, total=len(ranked), sort=sort or 'relevance', has_more=len(ranked) > offset + limit)
 
 
 # ----------------------------------------------------------------------------- products
@@ -371,8 +383,15 @@ def list_traders():
     term = like_term(request.args.get('q', '').strip())
     with db() as con:
         rows = con.execute("""SELECT u.id, u.first_name, u.last_name, u.username, u.store_name, u.store_description,
-                  u.profile_image, u.is_verified, COUNT(p.id)::int AS product_count
+                  u.profile_image, u.banner_image, u.is_verified, COUNT(p.id)::int AS product_count,
+                  (SELECT area FROM trader_pickup_addresses WHERE trader_id = u.id LIMIT 1) AS area,
+                  (SELECT city FROM trader_pickup_addresses WHERE trader_id = u.id LIMIT 1) AS city,
+                  (SELECT ROUND(AVG(stars)::numeric, 1) FROM trader_ratings WHERE trader_id = u.id) AS rating,
+                  (SELECT COUNT(*) FROM trader_ratings WHERE trader_id = u.id)::int AS rating_count
            FROM users u LEFT JOIN products p ON p.trader_id = u.id AND p.is_active AND p.stock > 0
            WHERE u.role = 'trader' AND (u.store_name ILIKE %s OR u.username ILIKE %s OR u.first_name ILIKE %s)
            GROUP BY u.id ORDER BY u.store_name LIMIT 100""", (term, term, term)).fetchall()
-    return jsonify([dict(row) for row in rows])
+    out = [dict(row) for row in rows]
+    for row in out:
+        row['rating'] = float(row['rating']) if row['rating'] is not None else None
+    return jsonify(out)

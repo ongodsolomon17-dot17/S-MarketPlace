@@ -150,7 +150,9 @@ def find_shops(con, terms, place):
     if place:
         column = {'area': 'a.area', 'city': 'a.city', 'state': 'a.state'}[place[0]]
         where_place, wparams = f' AND lower(regexp_replace({column}, \'\\s*state$\', \'\', \'i\')) = lower(%s)', [re.sub(r'\s*state$', '', place[1], flags=re.I)]
-    sql = f"""SELECT u.id, u.username, u.store_name, u.first_name, u.profile_image, u.is_verified, u.shop_hashtags,
+    sql = f"""SELECT u.id, u.username, u.store_name, u.first_name, u.profile_image, u.banner_image, u.is_verified, u.shop_hashtags,
+                     (SELECT ROUND(AVG(stars)::numeric, 1) FROM trader_ratings WHERE trader_id = u.id) AS rating,
+                     (SELECT COUNT(*) FROM trader_ratings WHERE trader_id = u.id)::int AS rating_count,
                      a.area, a.city, a.state, a.latitude, a.longitude,
                      (SELECT COUNT(*) FROM products p WHERE p.trader_id = u.id AND p.is_active AND p.stock > 0 {psql})::int AS matched,
                      (SELECT COUNT(*) FROM products p WHERE p.trader_id = u.id AND p.is_active AND p.stock > 0)::int AS total
