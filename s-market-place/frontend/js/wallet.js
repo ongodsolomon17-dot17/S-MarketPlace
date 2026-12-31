@@ -123,7 +123,7 @@ async function loadEarnings() {
     // One short sentence about what to do next.
     let note;
     if (earnings.requested > 0) note = `A payout of ${formatPrice(earnings.requested)} is waiting to be sent to your bank account.`;
-    else if (!earnings.has_account) note = "Add your bank details in Settings so you can get paid.";
+    else if (!earnings.has_account) note = "Add your bank details in Settings → Payout account so you can get paid.";
     else if (earnings.available < earnings.min_payout) note = `You can request a payout once you have at least ${formatPrice(earnings.min_payout)} available.`;
     else note = "You can request from 40% up to 100% of your available balance.";
     if (earnings.commission_percent > 0) note += ` STECH MART keeps ${earnings.commission_percent}% of each sale; the amounts above are what you receive.`;

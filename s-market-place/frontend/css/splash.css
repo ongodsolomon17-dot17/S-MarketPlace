@@ -1,0 +1,18 @@
+/* First-open splash: the green check draws itself, then the STECH MART mark settles in. Pure CSS/SVG (no video file to download). */
+.splash { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: #0b1020; color: #f8fafc; opacity: 1; transition: opacity .45s ease, transform .45s ease, visibility 0s linear .45s; }
+html[data-theme="light"] .splash, .splash.is-light { background: #fff; color: #0f172a; }
+.splash.is-done { opacity: 0; visibility: hidden; transform: scale(1.04); pointer-events: none; }
+.splash-mark { width: 148px; height: 148px; overflow: visible; }
+.splash-ring { fill: none; stroke: rgba(63, 195, 99, .22); stroke-width: 6; }
+.splash-ring-draw { fill: none; stroke: #3fc363; stroke-width: 6; stroke-linecap: round; stroke-dasharray: 0 400; transform: rotate(-90deg); transform-origin: 60px 60px; animation: sp-ring .7s .05s cubic-bezier(.65, 0, .35, 1) forwards; }
+.splash-check { fill: none; stroke: #3fc363; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 0 200; animation: sp-check .55s .5s cubic-bezier(.65, 0, .35, 1) forwards; }
+.splash-mark { animation: sp-pop .5s .95s ease both; }
+.splash-brand { display: flex; align-items: center; gap: 12px; opacity: 0; transform: translateY(10px); animation: sp-rise .55s .85s cubic-bezier(.22, 1, .36, 1) forwards; }
+.splash-brand img { width: 40px; height: 40px; border-radius: 22%; }
+.splash-brand b { font-size: 1.35rem; letter-spacing: .12em; font-weight: 800; }
+.splash-brand b span { color: #3fc363; }
+@keyframes sp-ring { to { stroke-dasharray: 327 400; } }
+@keyframes sp-check { to { stroke-dasharray: 80 200; } }
+@keyframes sp-pop { 0% { transform: scale(1); } 50% { transform: scale(1.07); } 100% { transform: scale(1); } }
+@keyframes sp-rise { to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .splash *, .splash { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } }

@@ -1,3 +1,10 @@
+## v9.50
+
+- **Opening animation**: the green check from your motion file now draws itself on a ring, then the STECH MART mark settles in. Pure CSS/SVG (no video download), light and dark aware, shown once per visit, leaves as soon as the app has loaded (never later than 4.5 s), respects reduced-motion.
+- **Account setup slides** (new `routes/onboarding.py`, `js/onboarding.js`, `css/onboarding.css`): shown right after sign-up. Only what the account still lacks becomes a slide: photo/logo, bio, shop description, shop banner, pickup address, payout account, email and phone verification (the last two only when email/SMS is configured). Every slide has Skip; Next is blurred and disabled until the slide is filled. Pickup and payout slides link to their Settings card, with "check again". A "Finish setting up" chip on the home page brings back anything skipped. New columns `users.onboarding_pending`, `users.onboarding_skipped`; endpoints `GET /api/onboarding`, `POST /api/onboarding/skip|unskip|finish`.
+- **Direction text is a link** (`js/guide-links.js`): "Settings → Profile / Pickup address / Payout account / Delivery pricing / Account", "bank details in Settings" and plain "Settings" in toasts, messages and notes now open that exact Settings card.
+- Service worker cache v80.
+
 ## v9.49
 
 - **New search bar**: one pill with the field, camera | search button, on the home page and the full-screen search.

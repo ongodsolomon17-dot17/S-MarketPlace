@@ -115,6 +115,7 @@ def google_sign_in():
                 return jsonify(error='That account already exists. Please try again.'), 409
             if role == 'trader':
                 con.execute('INSERT INTO trader_subscriptions(trader_id) VALUES(%s) ON CONFLICT (trader_id) DO NOTHING', (row['id'],))
+            con.execute('UPDATE users SET onboarding_pending = TRUE WHERE id = %s', (row['id'],))
             sec.log_event(con, row['id'], 'login', 'account created with google')
 
         wait = sec.lock_remaining(row)

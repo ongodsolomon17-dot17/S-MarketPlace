@@ -16,6 +16,8 @@
   <link rel="stylesheet" href="css/communities.css">
   <link rel="stylesheet" href="css/glass-nav.css">
   <link rel="stylesheet" href="css/search-pill.css">
+  <link rel="stylesheet" href="css/onboarding.css">
+  <link rel="stylesheet" href="css/splash.css">
 
 
   <link rel="manifest" href="manifest.webmanifest">
@@ -64,6 +66,8 @@
   <script src="js/seller.js" defer></script>
   <script src="js/orders.js" defer></script>
   <script src="js/main.js" defer></script>
+  <script src="js/guide-links.js" defer></script>
+  <script src="js/onboarding.js" defer></script>
   <script src="js/settings-fold.js" defer></script>
   <script src="js/settings-hub.js" defer></script>
   <script src="js/trader-tools.js" defer></script>
@@ -86,6 +90,11 @@
   <script src="js/chat-admin.js" defer></script>
 </head>
 <body class="trader-layout">
+<div class="splash" id="splash" role="status" aria-label="Loading STECH MART">
+  <svg class="splash-mark" viewBox="0 0 120 120" aria-hidden="true"><circle class="splash-ring" cx="60" cy="60" r="52"/><circle class="splash-ring-draw" cx="60" cy="60" r="52"/><path class="splash-check" d="M37 62 Q44 70 51 82 C57 62 74 44 89 36"/></svg>
+  <div class="splash-brand"><img src="images/Stechlogo.png" alt="" width="40" height="40"><b>STECH <span>MART</span></b></div>
+</div>
+<script src="js/splash.js"></script>
 <div class="background-img" aria-hidden="true">
     <video id="page-bg-video" autoplay muted loop playsinline preload="metadata" tabindex="-1">
       <source src="images/marketplace-background.mp4.mp4" type="video/mp4">

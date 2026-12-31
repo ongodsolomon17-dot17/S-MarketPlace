@@ -99,6 +99,7 @@ def register():
                     'ON CONFLICT (trader_id) DO NOTHING',
                     (row['id'],)
                 )
+            con.execute('UPDATE users SET onboarding_pending = TRUE WHERE id = %s', (row['id'],))
             sec.log_event(con, row['id'], 'login', 'account created')
             code = sec.new_code(con, row['id'], 'verify') if email_service.email_ready() else None
         if code:                                  # best effort: a missing email never blocks sign-up
