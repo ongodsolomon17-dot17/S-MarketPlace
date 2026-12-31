@@ -130,8 +130,8 @@
     const stage = $("#ob-stage"); if (!stage) return;
     $(".ob-foot").innerHTML = `<button type="button" class="ob-next" id="ob-done">Start shopping</button>`;
     $("#ob-skip").hidden = true; $("#ob-count").textContent = "All set";
-    stage.innerHTML = `<section class="ob-slide is-in ob-final"><svg class="ob-check" viewBox="0 0 270 270" aria-hidden="true"><path d="M37 177 Q56 205 75 240 C92 165 165 88 235 58"/></svg><h2>You are all set</h2><p class="ob-text">You can finish anything you skipped from the “Finish setting up” button on the home page.</p></section>`;
-    $("#ob-done").addEventListener("click", () => { close(); refreshChip(); });
+    stage.innerHTML = `<section class="ob-slide is-in ob-final"><svg class="ob-check" viewBox="0 0 270 270" aria-hidden="true"><path d="M37 177 Q56 205 75 240 C92 165 165 88 235 58"/></svg><h2>You are all set</h2><p class="ob-text">Anything you skipped can still be finished later: we will remind you now and then, or change it in Settings.</p></section>`;
+    $("#ob-done").addEventListener("click", close);
   }
 
   /* ---- start ---- */
@@ -150,28 +150,44 @@
     document.addEventListener("keydown", function esc(e) { if (!OB.el) { document.removeEventListener("keydown", esc); return; } if (e.key === "Escape") { /* slides are not dismissed by accident: use Skip */ } });
   }
 
-  /* ---- the "Finish setting up" chip on the home page ---- */
-  async function refreshChip() {
-    document.getElementById("ob-chip")?.remove();
-    if (!currentUser) return;
+  /* ---- reminder pop-up: at most twice a day, until "Don't show again" ---- */
+  const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  function shownToday() { try { const r = JSON.parse(localStorage.getItem("stech-ob-nag") || "{}"); return r.u === currentUser.id && r.d === dayKey() ? r.n : 0; } catch (_) { return 0; } }
+  function markShown() { try { localStorage.setItem("stech-ob-nag", JSON.stringify({ u: currentUser.id, d: dayKey(), n: shownToday() + 1 })); } catch (_) { /* fine */ } }
+
+  function closeNag() { const n = document.querySelector(".ob-nag"); n?.classList.remove("is-open"); setTimeout(() => n?.remove(), 250); }
+  function showNag(data) {
+    if (document.querySelector(".ob-nag") || OB.el) return;
+    const wrap = document.createElement("div");
+    wrap.className = "ob-nag"; wrap.setAttribute("role", "dialog"); wrap.setAttribute("aria-modal", "true"); wrap.setAttribute("aria-labelledby", "ob-nag-title");
+    const list = data.titles.map(t => `<li>${escapeHTML(t)}</li>`).join("");
+    wrap.innerHTML = `<div class="ob-nag-card"><div class="ob-ico">${svg("photo")}</div><h3 id="ob-nag-title">Finish setting up your account</h3>
+      <p class="ob-text">${data.remaining} ${data.remaining === 1 ? "thing is" : "things are"} still missing. It only takes a minute.</p>
+      <ul class="ob-nag-list">${list}${data.remaining > data.titles.length ? "<li>and more</li>" : ""}</ul>
+      <button type="button" class="ob-next" id="ob-nag-go">Continue</button>
+      <div class="ob-nag-row"><button type="button" class="ob-secondary" id="ob-nag-cancel">Later</button><button type="button" class="ob-quiet" id="ob-nag-off">Don't show again</button></div></div>`;
+    document.body.appendChild(wrap);
+    requestAnimationFrame(() => wrap.classList.add("is-open"));
+    wrap.addEventListener("click", e => { if (e.target === wrap) closeNag(); });
+    wrap.querySelector("#ob-nag-cancel").addEventListener("click", closeNag);
+    wrap.querySelector("#ob-nag-go").addEventListener("click", () => { closeNag(); start({ manual: true }); });
+    wrap.querySelector("#ob-nag-off").addEventListener("click", async () => { closeNag(); try { await apiRequest("/api/onboarding/nag-off", { method: "POST" }); } catch (_) { /* it will simply ask again */ } showToast("OK, we will not remind you again."); });
+    markShown();
+  }
+  async function maybeNag() {
+    if (!currentUser || OB.el || shownToday() >= 2) return;
     let data; try { data = await apiRequest("/api/onboarding"); } catch (_) { return; }
-    if (!data.remaining) return;
-    const anchor = document.querySelector("#marketplace .product-heading"); if (!anchor) return;
-    const chip = document.createElement("button");
-    chip.type = "button"; chip.id = "ob-chip"; chip.className = "ob-chip";
-    chip.innerHTML = `<span class="ob-chip-ring" aria-hidden="true"></span><span><b>Finish setting up your account</b><small>${data.remaining} ${data.remaining === 1 ? "thing" : "things"} left</small></span><span class="ob-chip-go" aria-hidden="true">→</span>`;
-    chip.addEventListener("click", () => start({ manual: true }));
-    anchor.parentNode.insertBefore(chip, anchor);
+    if (data.remaining && !data.nag_off && !data.auto) showNag(data);
   }
 
   window.openOnboarding = start;
-  window.refreshOnboardingChip = refreshChip;
+  window.maybeShowOnboardingReminder = maybeNag;
 
   /* when the signed-in person changes (sign-up, sign-in, page load) look once per person */
   function check() {
     if (!currentUser || OB.checkedFor === currentUser.id) return;
     OB.checkedFor = currentUser.id;
-    setTimeout(async () => { await start(); refreshChip(); }, 900);
+    setTimeout(async () => { await start(); maybeNag(); }, 1800);
   }
   const base = window.updateHeaderAccount;
   if (typeof base === "function") window.updateHeaderAccount = function () { const r = base.apply(this, arguments); try { check(); } catch (_) { /* never breaks the header */ } return r; };

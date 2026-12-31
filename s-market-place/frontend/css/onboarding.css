@@ -37,12 +37,18 @@ body.ob-open { overflow: hidden; }
 .ob-check { width: 120px; height: 120px; fill: none; stroke: #3fc363; stroke-width: 22; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 420; stroke-dashoffset: 420; animation: ob-draw .7s .15s cubic-bezier(.65, 0, .35, 1) forwards; }
 @keyframes ob-draw { to { stroke-dashoffset: 0; } }
 
-/* "Finish setting up" chip on the home page */
-.ob-chip { display: flex; align-items: center; gap: 12px; width: 100%; margin: 4px 0 12px; padding: 12px 14px; border: 1px solid var(--tl-line, #e2e8f0); border-radius: 18px; background: var(--tl-surface, #fff); color: var(--tl-ink, #0f172a); font: inherit; text-align: left; cursor: pointer; box-shadow: 0 6px 18px rgba(15, 23, 42, .06); }
-.ob-chip > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; }
-.ob-chip small { color: var(--tl-muted, #64748b); }
-.ob-chip-ring { width: 34px; height: 34px; border-radius: 50%; border: 4px solid var(--tl-line, #e2e8f0); border-top-color: var(--tl-blue-bright, #2f55d4); }
-.ob-chip-go { color: var(--tl-blue-bright, #2f55d4); font-weight: 800; font-size: 1.2rem; }
+/* reminder pop-up card */
+.ob-nag { position: fixed; inset: 0; z-index: 390; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(8, 12, 30, .55); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); opacity: 0; transition: opacity .25s ease; }
+.ob-nag.is-open { opacity: 1; }
+.ob-nag-card { width: min(380px, 100%); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 20px 18px; border-radius: 26px; background: var(--tl-surface, #fff); color: var(--tl-ink, #0f172a); text-align: center; box-shadow: 0 30px 70px rgba(0, 0, 0, .35); transform: translateY(18px) scale(.96); transition: transform .35s cubic-bezier(.22, 1, .36, 1); }
+.ob-nag.is-open .ob-nag-card { transform: none; }
+.ob-nag-card h3 { margin: 4px 0 0; font-size: 1.25rem; }
+.ob-nag-card .ob-ico { width: 64px; height: 64px; border-radius: 22px; } .ob-nag-card .ob-ico svg { width: 32px; height: 32px; }
+.ob-nag-list { margin: 0 0 6px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.ob-nag-list li { padding: 5px 12px; border-radius: 999px; background: var(--tl-soft, #eff6ff); color: var(--tl-blue-bright, #2f55d4); font-size: .82rem; font-weight: 700; }
+.ob-nag-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-top: 4px; }
+.ob-quiet { padding: 10px 8px; border: 0; background: none; color: var(--tl-muted, #64748b); font: inherit; font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
 @media (prefers-reduced-motion: reduce) { .ob, .ob-slide, .ob-bar i { transition: none; } .ob-check { animation: none; stroke-dashoffset: 0; } }
 
 /* direction text that is also a link */
