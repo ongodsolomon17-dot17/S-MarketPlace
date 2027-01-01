@@ -508,10 +508,22 @@
     if (!file) return;
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { toast("Only JPEG, PNG or WebP pictures can be sent."); return; }
     if (file.size > 5 * 1024 * 1024) { toast("Pictures can be 5 MB at most."); return; }
-    const url = URL.createObjectURL(file);
-    const caption = await uiDialog(`<h2 id="ui-modal-title">Send this picture?</h2><img class="cm-preview" src="${url}" alt="Preview"><input id="cm-caption" class="cm-caption" maxlength="300" placeholder="Add a caption (optional)" aria-label="Caption"><div class="ui-actions"><button type="button" class="outline-button" data-ui-cancel>Cancel</button><button type="button" class="primary-button" data-ui-ok data-autofocus>Send</button></div>`, () => $("cm-caption").value.trim());
+    let chosen = file, url = URL.createObjectURL(file);
+    const picker = document.createElement("input");                       // "Replace": pick a different picture without leaving this pop-up
+    picker.type = "file"; picker.accept = "image/jpeg,image/png,image/webp"; picker.hidden = true; document.body.appendChild(picker);
+    const onClick = (e) => { if (e.target.closest("#cm-replace")) picker.click(); };
+    picker.addEventListener("change", () => {
+      const f = picker.files[0]; picker.value = ""; if (!f) return;
+      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { toast("Only JPEG, PNG or WebP pictures can be sent."); return; }
+      if (f.size > 5 * 1024 * 1024) { toast("Pictures can be 5 MB at most."); return; }
+      chosen = f; URL.revokeObjectURL(url); url = URL.createObjectURL(f);
+      const img = document.querySelector("#ui-modal .cm-preview"); if (img) img.src = url;
+    });
+    document.addEventListener("click", onClick);
+    const caption = await uiDialog(`<h2 id="ui-modal-title">Send this picture?</h2><div class="cm-preview-wrap"><img class="cm-preview" src="${url}" alt="Preview"><button type="button" class="cm-replace" id="cm-replace">Replace</button></div><input id="cm-caption" class="cm-caption" maxlength="300" placeholder="Add a caption (optional)" aria-label="Caption"><div class="ui-actions"><button type="button" class="outline-button" data-ui-cancel>Cancel</button><button type="button" class="primary-button" data-ui-ok data-autofocus>Send</button></div>`, () => $("cm-caption").value.trim());
+    document.removeEventListener("click", onClick); picker.remove();
     URL.revokeObjectURL(url);
-    if (caption !== null) await sendFile("image", file, { body: caption });
+    if (caption !== null) await sendFile("image", chosen, { body: caption });
   }
 
   /* ---------------------------------------------------------------- voice notes */

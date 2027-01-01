@@ -278,7 +278,23 @@ document.getElementById("checkout-form").addEventListener("submit", submitChecko
 document.getElementById("pe-category").addEventListener("change", toggleCustomCategory);
 document.getElementById("pe-slash-toggle").addEventListener("change", togglePriceSlash);
 
-/* Theme choices in Settings apply immediately and persist on this device. */
+/* Theme: the Settings "Theme" button opens a small chooser (Light / Dark / Auto); the pick applies at once and is saved on this device. */
+document.addEventListener("click", async event => {
+  if (event.target.closest?.("#theme-open")) {
+    const now = themeChoice();
+    const opt = (value, label, hint, icon) => `<button type="button" class="theme-opt${now === value ? " is-on" : ""}" data-theme-pick="${value}" data-ui-cancel role="radio" aria-checked="${now === value}"><span class="theme-opt-ico" aria-hidden="true">${icon}</span><span><b>${label}</b><small>${hint}</small></span><span class="theme-opt-tick" aria-hidden="true">${now === value ? "✓" : ""}</span></button>`;
+    uiDialog(`<h2 id="ui-modal-title">Theme</h2><div class="theme-opts" role="radiogroup" aria-label="Theme">${opt("light", "Light", "Bright screens", "☀")}${opt("dark", "Dark", "Easy on the eyes", "☾")}${opt("auto", "Auto", "Follow this device", "◐")}</div>`);
+    return;
+  }
+  const pick = event.target.closest?.("[data-theme-pick]");
+  if (pick) {
+    saveThemePreference(pick.dataset.themePick);
+    const label = document.getElementById("theme-open-label"); if (label) label.textContent = themeLabel();
+    document.getElementById("theme-open")?.dispatchEvent(new Event("change", { bubbles: true }));
+    showToast(`Theme: ${pick.dataset.themePick === "auto" ? "Auto (follows this device)" : pick.dataset.themePick === "light" ? "Light" : "Dark"}.`);
+  }
+}, true);
+/* (kept for older markup) radio choices apply immediately too. */
 document.addEventListener("change", event => {
   const choice = event.target.closest?.("[data-theme-choice]");
   if (choice && choice.checked) {

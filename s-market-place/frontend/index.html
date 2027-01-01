@@ -17,6 +17,9 @@
   <link rel="stylesheet" href="css/glass-nav.css">
   <link rel="stylesheet" href="css/search-pill.css">
   <link rel="stylesheet" href="css/onboarding.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@1,800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/splash.css">
 
 
@@ -68,6 +71,7 @@
   <script src="js/main.js" defer></script>
   <script src="js/guide-links.js" defer></script>
   <script src="js/onboarding.js" defer></script>
+  <script src="js/file-preview.js" defer></script>
   <script src="js/settings-fold.js" defer></script>
   <script src="js/settings-hub.js" defer></script>
   <script src="js/trader-tools.js" defer></script>
@@ -90,9 +94,40 @@
   <script src="js/chat-admin.js" defer></script>
 </head>
 <body class="trader-layout">
-<div class="splash" id="splash" role="status" aria-label="Loading STECH MART">
-  <svg class="splash-mark" viewBox="0 0 120 120" aria-hidden="true"><circle class="splash-ring" cx="60" cy="60" r="52"/><circle class="splash-ring-draw" cx="60" cy="60" r="52"/><path class="splash-check" d="M37 62 Q44 70 51 82 C57 62 74 44 89 36"/></svg>
-  <div class="splash-brand"><img src="images/Stechlogo.png" alt="" width="40" height="40"><b>STECH <span>MART</span></b></div>
+<div id="stm" role="status" aria-label="Loading STECH Mart">
+<svg viewBox="0 0 400 410">
+<defs>
+ <linearGradient id="stm-s" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#22e0f5"/><stop offset=".55" stop-color="#0587e6"/><stop offset="1" stop-color="#063f9e"/></linearGradient>
+ <linearGradient id="stm-b" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#19c2fb"/><stop offset="1" stop-color="#0763d1"/></linearGradient>
+ <linearGradient id="stm-g"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".65"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <path id="stm-sp" d="M184 130C110 103 52 130 58 175C65 215 150 215 148 248C146 278 95 282 46 252C74 305 182 312 190 250C197 202 100 200 98 170C96 146 130 132 184 130Z"/>
+ <clipPath id="stm-sc"><use href="#stm-sp"/></clipPath>
+ <mask id="stm-m" maskUnits="userSpaceOnUse" x="0" y="60" width="260" height="290"><path class="reveal" pathLength="1" d="M190 128C100 105 60 145 80 178C100 208 172 205 170 250C165 305 90 295 40 248" fill="none" stroke="#fff" stroke-width="72"/></mask>
+</defs>
+<ellipse class="shadow" cx="205" cy="307" rx="135" ry="7" fill="var(--stm-shadow)"/>
+<g class="cart-in">
+ <g class="bag-in"><g class="bag">
+  <path d="M232 112V96a24 24 0 0 1 48 0v20" fill="none" stroke="var(--stm-cart)" stroke-width="9" stroke-linecap="round"/>
+  <path d="M208 103L316 112L305 205H198Z" fill="url(#stm-b)" stroke="url(#stm-b)" stroke-width="6" stroke-linejoin="round"/>
+ </g></g>
+ <g fill="none" stroke="var(--stm-cart)" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M122 140q22-7 29 14L184 265H318" stroke-width="12"/>
+  <path d="M154 166H346L318 244H178" stroke-width="12"/>
+  <path d="M167 205H332M207 169L215 242M254 169V242M301 169L290 242" stroke-width="7"/>
+ </g>
+ <g transform="translate(200 290)"><g class="wheel"><circle r="17" fill="var(--stm-hub)" stroke="var(--stm-rim)" stroke-width="7"/><path d="M-10 0H10M0-10V10" stroke="var(--stm-rim)" stroke-width="3"/></g></g>
+ <g transform="translate(298 290)"><g class="wheel"><circle r="17" fill="var(--stm-hub)" stroke="var(--stm-rim)" stroke-width="7"/><path d="M-10 0H10M0-10V10" stroke="var(--stm-rim)" stroke-width="3"/></g></g>
+</g>
+<g transform="translate(-14 -14)">
+<g mask="url(#stm-m)">
+ <use href="#stm-sp" fill="url(#stm-s)"/>
+ <path d="M46 252C95 282 146 278 148 248C152 292 90 300 46 252Z" fill="#dceaf8"/>
+ <g clip-path="url(#stm-sc)"><g class="sheen"><path d="M-40 90H20L-30 320H-90Z" fill="url(#stm-g)"/></g></g>
+</g>
+</g>
+<g class="word"><text x="202" y="358" text-anchor="middle" textLength="260" lengthAdjust="spacingAndGlyphs" fill="var(--stm-word)">STECH</text></g>
+<g class="mart"><text x="202" y="402" text-anchor="middle" textLength="130" lengthAdjust="spacingAndGlyphs" fill="var(--stm-mart)" style="font-size:44px">Mart</text><path d="M72 388H120M284 388H332" stroke="var(--stm-mart)" stroke-width="5" stroke-linecap="round"/></g>
+</svg>
 </div>
 <script src="js/splash.js"></script>
 <div class="background-img" aria-hidden="true">
@@ -1086,8 +1121,8 @@
         <label for="dispute-details">Tell us what happened</label>
         <textarea id="dispute-details" rows="4" minlength="10" maxlength="1000" required placeholder="Describe the problem (at least 10 characters)"></textarea>
         <div class="photo-pair">
-          <div class="photo-box"><label for="dispute-photo1">Photo 1 (optional)</label><input id="dispute-photo1" type="file" accept="image/png,image/jpeg,image/webp"></div>
-          <div class="photo-box"><label for="dispute-photo2">Photo 2 (optional)</label><input id="dispute-photo2" type="file" accept="image/png,image/jpeg,image/webp"></div>
+          <div class="photo-box"><label for="dispute-photo1">Photo 1 (optional)</label><input id="dispute-photo1" type="file" accept="image/png,image/jpeg,image/webp"><div id="dispute-preview1"></div></div>
+          <div class="photo-box"><label for="dispute-photo2">Photo 2 (optional)</label><input id="dispute-photo2" type="file" accept="image/png,image/jpeg,image/webp"><div id="dispute-preview2"></div></div>
         </div>
         <p class="muted">While we review your report, your payment stays on hold and the seller is not paid.</p>
         <div class="modal-actions">

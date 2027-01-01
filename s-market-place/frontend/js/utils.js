@@ -24,7 +24,13 @@ function applyThemePreference(theme = getThemePreference()) {
   return selectedTheme;
 }
 
+function themeChoice() {                       // what the person picked: "light", "dark" or "auto" (follow the device)
+  try { const saved = localStorage.getItem(THEME_PREFERENCE_KEY); if (saved === "light" || saved === "dark") return saved; } catch (_) { /* auto */ }
+  return "auto";
+}
+
 function saveThemePreference(theme) {
+  if (theme === "auto") { try { localStorage.removeItem(THEME_PREFERENCE_KEY); } catch (_) { /* fine */ } applyThemePreference(); return getThemePreference(); }
   const selectedTheme = theme === "light" ? "light" : "dark";
   try {
     localStorage.setItem(THEME_PREFERENCE_KEY, selectedTheme);

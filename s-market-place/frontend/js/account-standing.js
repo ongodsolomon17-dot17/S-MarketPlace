@@ -86,17 +86,39 @@
       });
     return res;
   }
+  /* Evidence pictures: each one shows as a preview card (tap to enlarge) with Replace and Remove; the list that is sent is window.__apPics */
+  function apRender() {
+    const box = document.getElementById("ap-thumbs"); if (!box) return;
+    box.innerHTML = (window.__apPics || []).map((pic, i) => `<div class="fp-card"><button type="button" class="fp-thumb" data-ap-view="${i}" aria-label="Enlarge picture ${i + 1}"><img src="${esc(pic.src)}" alt="Evidence ${i + 1}"></button>
+      <div class="fp-info"><strong>Picture ${i + 1}</strong><small>${pic.busy ? "Uploading…" : "Ready"}</small><div class="fp-btns"><button type="button" class="fp-replace" data-ap-replace="${i}">Replace</button><button type="button" class="fp-remove" data-ap-remove="${i}">Remove</button></div></div></div>`).join("");
+    const input = document.getElementById("ap-files"); if (input) input.disabled = (window.__apPics || []).length >= 5;
+  }
+  async function apAdd(file, slot) {
+    if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type)) { showToast("Only JPG, PNG or WebP pictures are allowed."); return; }
+    if (file.size > 5 * 1024 * 1024) { showToast("That picture is over 5MB. Choose a smaller one."); return; }
+    const pics = window.__apPics = window.__apPics || [];
+    const entry = { src: URL.createObjectURL(file), url: "", busy: true };
+    if (slot === undefined) pics.push(entry); else { URL.revokeObjectURL(pics[slot].src); pics[slot] = entry; }
+    apRender();
+    const input = document.getElementById("ap-files"); if (input) input.dataset.busy = "1";
+    try { entry.url = await uploadPicture(file); entry.busy = false; }
+    catch (err) { showToast(err.message); const at = pics.indexOf(entry); if (at >= 0) pics.splice(at, 1); }
+    finally { if (!pics.some(x => x.busy) && input) delete input.dataset.busy; apRender(); }
+  }
+  const apSwap = Object.assign(document.createElement("input"), { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
+  document.body.appendChild(apSwap); let apSwapSlot = 0;
+  apSwap.addEventListener("change", () => { const f = apSwap.files[0]; apSwap.value = ""; if (f) apAdd(f, apSwapSlot); });
   document.addEventListener("change", async e => {
     if (e.target.id !== "ap-files") return;
-    const input = e.target, thumbs = document.getElementById("ap-thumbs");
-    input.dataset.busy = "1";
-    try {
-      for (const f of [...input.files].slice(0, 5)) {
-        const url = await uploadPicture(f);
-        (window.__apPics = window.__apPics || []).push(url);
-        thumbs.insertAdjacentHTML("beforeend", `<img src="${esc(url)}" alt="">`);
-      }
-    } catch (err) { showToast(err.message); } finally { delete input.dataset.busy; }
+    const room = 5 - (window.__apPics || []).length;
+    const files = [...e.target.files].slice(0, room); e.target.value = "";
+    for (const f of files) await apAdd(f);
+  });
+  document.addEventListener("click", e => {
+    const r = e.target.closest?.("[data-ap-replace]"), x = e.target.closest?.("[data-ap-remove]"), v = e.target.closest?.("[data-ap-view]");
+    if (r) { apSwapSlot = Number(r.dataset.apReplace); apSwap.click(); }
+    else if (x) { const pics = window.__apPics || [], i = Number(x.dataset.apRemove); if (pics[i]) { URL.revokeObjectURL(pics[i].src); pics.splice(i, 1); apRender(); } }
+    else if (v) { const pics = window.__apPics || []; openViewer(pics.map(p => p.src), Number(v.dataset.apView), "Evidence"); }
   });
 
   document.addEventListener("click", async e => {
@@ -107,7 +129,7 @@
     if (ap) {
       window.__apPics = [];
       const body = await appealForm(ap.dataset.standAppeal); if (!body) return;
-      body.action_id = Number(ap.dataset.standAppeal); body.evidence = (window.__apPics || []).slice(0, 5);
+      body.action_id = Number(ap.dataset.standAppeal); body.evidence = (window.__apPics || []).filter(x => x.url).map(x => x.url).slice(0, 5);
       try { showToast((await apiRequest("/api/trader/appeals", { method: "POST", body: JSON.stringify(body) })).message); refresh(); } catch (err) { showToast(err.message); }
       return;
     }

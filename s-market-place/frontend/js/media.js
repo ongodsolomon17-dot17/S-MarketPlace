@@ -449,7 +449,7 @@ function photoThumbHTML(photo, slot, label) {
         <img src="${escapeHTML(photoSrc(photo))}" alt="${label}" width="40" height="40">
       </button>
       <div class="photo-tools">
-        <button type="button" data-photo-change="${slot}" aria-label="Change ${label}" title="Change">⟳</button>
+        <button type="button" class="photo-replace" data-photo-change="${slot}" aria-label="Replace ${label}" title="Replace this picture">Replace</button>
         <button type="button" data-photo-crop="${slot}" aria-label="Crop ${label}" title="Crop">✂</button>
         <button type="button" data-photo-remove="${slot}" aria-label="Remove ${label}" title="Remove">×</button>
       </div>

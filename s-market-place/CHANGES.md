@@ -1,3 +1,10 @@
+## v9.51
+
+- **New opening loader**: the supplied STECH Mart motion (cart, bag, S mark) replaces the old splash; plays once per visit, follows light/dark, skips on reload, never blocks longer than 5s.
+- **Upload previews with Replace**: chat pictures, product and deal pictures now show a labelled **Replace** button; dispute evidence (2 photos) and account-appeal evidence show preview cards (enlarge, name, size, **Replace**, **Remove**), with type and 5MB checks before anything is sent.
+- **Theme chooser**: Settings → Theme is now a single button that opens a small chooser (Light / Dark / Auto = follow device); the label updates at once and the choice is saved on the device.
+- Service worker cache `stech-mart-v83`. No backend or database changes.
+
 ## v9.50
 
 - **Opening animation**: the green check from your motion file now draws itself on a ring, then the STECH MART mark settles in. Pure CSS/SVG (no video download), light and dark aware, shown once per visit, leaves as soon as the app has loaded (never later than 4.5 s), respects reduced-motion.

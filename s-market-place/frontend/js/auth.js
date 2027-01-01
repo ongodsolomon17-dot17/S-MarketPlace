@@ -233,6 +233,8 @@ function guestPromptHTML() {
     </div>`;
 }
 
+function themeLabel() { const c = themeChoice(); return c === "auto" ? "Auto (device)" : c === "light" ? "Light" : "Dark"; }
+
 function renderAccount() {
   const target = document.getElementById("account-content");
   if (!currentUser) { target.innerHTML = guestPromptHTML(); return; }
@@ -280,17 +282,7 @@ function renderSettings() {
         <h3 id="theme-preferences-title">Theme</h3>
         <p>Choose the look that feels right. Your choice is saved on this device.</p>
       </div>
-      <fieldset class="theme-switcher" role="group" aria-label="Theme switcher">
-        <legend>Choose a theme</legend>
-        <label class="theme-btn" data-tooltip="Light Mode">
-          <input type="radio" name="theme-preference" data-theme-choice value="light" aria-label="Switch to light theme" ${getThemePreference() === "light" ? "checked" : ""}>
-          <img src="icons/lightTheme.png" alt="" width="24" height="24">
-        </label>
-        <label class="theme-btn" data-tooltip="Dark Mode">
-          <input type="radio" name="theme-preference" data-theme-choice value="dark" aria-label="Switch to dark theme" ${getThemePreference() === "dark" ? "checked" : ""}>
-          <img class="theme-icon-dark" src="icons/darkTheme.png" alt="" width="24" height="24">
-        </label>
-      </fieldset>
+      <button type="button" class="theme-open" id="theme-open" aria-haspopup="dialog"><span class="theme-open-label" id="theme-open-label">${themeLabel()}</span><span aria-hidden="true">›</span></button>
     </section>
 
     <form id="profile-edit-form" class="panel-form">

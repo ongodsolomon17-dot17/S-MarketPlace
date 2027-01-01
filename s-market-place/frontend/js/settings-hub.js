@@ -83,7 +83,8 @@
   function statusOf(el) {
     if (el.matches(".theme-preferences")) {
       const chosen = el.querySelector("input[data-theme-choice]:checked");
-      return chosen ? (chosen.value === "light" ? "Light" : "Dark") : "";
+      if (chosen) return chosen.value === "light" ? "Light" : "Dark";
+      return typeof themeLabel === "function" ? themeLabel() : "";
     }
     return "";
   }
@@ -284,7 +285,7 @@
     if (event.target.closest("[data-sh-back]")) showHome();
   });
   /* choosing a theme changes the Display status text */
-  root.addEventListener("change", event => { if (event.target.matches("[data-theme-choice]")) setTimeout(() => { signature = ""; refresh(); }, 0); });
+  root.addEventListener("change", event => { if (event.target.matches("[data-theme-choice], #theme-open")) setTimeout(() => { signature = ""; refresh(); }, 0); });
   /* a fresh Settings visit always starts on the cards */
   document.addEventListener("click", event => { if (event.target.closest("[data-page-link='settings'], button[data-page='settings'], a[data-page='settings']")) openEl = null; }, true);
   /* the round back arrow at the top left (same as the More tab): inside a settings screen it returns to the cards, otherwise it leaves Settings */
