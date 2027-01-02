@@ -449,7 +449,7 @@ def list_payouts():
     page, per = _page_args()
     where, args = [], []
     status = request.args.get('status', '')
-    if status in ('requested', 'paid', 'rejected'):
+    if status in ('requested', 'processing', 'paid', 'rejected'):
         where.append('p.status = %s'); args.append(status)
     q = request.args.get('q', '').strip()
     if q:

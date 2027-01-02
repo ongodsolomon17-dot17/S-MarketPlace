@@ -167,3 +167,69 @@ def paystack_resolve_account(account_number, bank_code):
     if not response.ok or not body.get('status'):
         return None
     return body['data'].get('account_name')
+
+
+# ---------------------------------------------------------------------------- transfers (paying traders out of the provider balance)
+class TransferUnknown(Exception):
+    """We cannot tell whether the provider created the transfer (timeout, 5xx, duplicate reference). Ask it by reference, never send again."""
+
+
+class TransferRefused(Exception):
+    """The provider clearly did not create the transfer. The message is safe to show to admins."""
+
+
+RECIPIENT_TYPES = {'NGN': 'nuban', 'GHS': 'ghipss', 'ZAR': 'basa'}      # Paystack recipient types by currency
+
+
+def _post_json(path, payload):
+    try:
+        response = requests.post(f'{PAYSTACK_API}{path}', json=payload, headers=_headers(), timeout=20)
+    except requests.RequestException as exc:
+        raise TransferUnknown('no answer from the provider') from exc
+    try:
+        body = response.json()
+    except ValueError:
+        body = {}
+    return response, body
+
+
+def paystack_create_recipient(name, account_number, bank_code, currency):
+    """Register the bank account as a transfer recipient. Returns the recipient code."""
+    kind = RECIPIENT_TYPES.get(currency)
+    if not kind:
+        raise TransferRefused(f'Transfers in {currency} are not supported yet.')
+    response, body = _post_json('/transferrecipient', {'type': kind, 'name': name[:100], 'account_number': account_number, 'bank_code': bank_code, 'currency': currency})
+    if response.ok and body.get('status'):
+        return body['data']['recipient_code']
+    if response.status_code >= 500:
+        raise TransferUnknown('provider error')      # no money has moved yet, but stay on the safe side
+    raise TransferRefused(str(body.get('message', 'The provider did not accept the bank account'))[:200])
+
+
+def paystack_transfer(amount_minor, recipient_code, reference, reason, currency):
+    """Send money from the provider balance. Returns {'status': ..., 'transfer_code': ...}."""
+    response, body = _post_json('/transfer', {'source': 'balance', 'amount': int(amount_minor), 'recipient': recipient_code,
+                                              'reference': reference, 'reason': reason[:100], 'currency': currency})
+    message = str(body.get('message', ''))
+    if response.ok and body.get('status'):
+        data = body.get('data') or {}
+        return {'status': data.get('status', ''), 'transfer_code': data.get('transfer_code', '')}
+    if response.status_code >= 500 or 'duplicate' in message.lower():
+        raise TransferUnknown(message or 'provider error')
+    raise TransferRefused(message[:200] or 'The provider refused the transfer')
+
+
+def paystack_transfer_verify(reference):
+    """The provider's view of one transfer: {'status', 'amount_minor', 'currency', 'transfer_code'}, {} when it has no such transfer."""
+    try:
+        response = requests.get(f'{PAYSTACK_API}/transfer/verify/{reference}', headers=_headers(), timeout=15)
+    except requests.RequestException as exc:
+        raise TransferUnknown('no answer from the provider') from exc
+    if response.status_code == 404:
+        return {}
+    body = response.json() if response.content else {}
+    if not response.ok or not body.get('status'):
+        raise TransferUnknown(str(body.get('message', 'provider error')))
+    data = body.get('data') or {}
+    return {'status': data.get('status', ''), 'amount_minor': int(data.get('amount', 0)), 'currency': data.get('currency', ''),
+            'transfer_code': data.get('transfer_code', '')}

@@ -8,6 +8,7 @@ import escrow_service
 import payment_providers
 import payment_service
 import payout_rules
+import payout_transfer_service
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from auth import require_login, require_role
@@ -233,7 +234,7 @@ def request_payout():
         if not rules or not rules['open']:
             return jsonify(error=NOT_OPEN), 503
         sym, min_payout = rules['symbol'], _min_payout(rules)
-        account = con.execute('SELECT bank_name, account_number, account_name, changed_at, name_verified FROM payout_accounts WHERE trader_id=%s',
+        account = con.execute('SELECT bank_code, bank_name, account_number, account_name, changed_at, name_verified FROM payout_accounts WHERE trader_id=%s',
                               (g.user['id'],)).fetchone()
         if not account:
             return jsonify(error='Add your bank details first (Settings → Payout account).'), 400
@@ -265,14 +266,23 @@ def request_payout():
                                   'FROM country_settings WHERE country=%s', (g.user['country'],)).fetchone()
         decision, reasons = payout_rules.evaluate(con, g.user, account, amount, country_row)
         payout = con.execute(
-            'INSERT INTO payouts(trader_id, amount, bank_name, account_number, account_name, name_verified, auto_decision, review_reasons) '
-            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id',
-            (g.user['id'], amount, account['bank_name'], account['account_number'], account['account_name'], account['name_verified'], decision, reasons)).fetchone()
+            'INSERT INTO payouts(trader_id, amount, bank_code, bank_name, account_number, account_name, name_verified, auto_decision, review_reasons) '
+            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id',
+            (g.user['id'], amount, account['bank_code'], account['bank_name'], account['account_number'], account['account_name'], account['name_verified'], decision, reasons)).fetchone()
         payout_rules.log_event(con, payout['id'], 'requested', f"{amount} · decision={decision}" + (f" · {','.join(reasons)}" if reasons else ''))
         escrow_service.notify_admins(con, 'Payout requested',
                                      f"{g.user['store_name'] or g.user['username']} asked for {escrow_service.money(amount, sym)}.", 'admin')
-    return jsonify(message=f"Payout of {escrow_service.money(amount, sym)} requested. It will be sent to {account['account_name']}.",
-                   payout_id=payout['id'])
+    outcome = 'skipped'
+    if decision == 'auto':                       # the request is saved; now (outside that transaction) try to send it
+        try:
+            outcome = payout_transfer_service.send_now(payout['id'])
+        except Exception:    # noqa: BLE001        (never fail the request: the payout is safely recorded and the sweep or an admin will handle it)
+            current_app.logger.exception('Automatic payout send failed')
+    if outcome in ('sent', 'pending'):
+        text = f"Payout of {escrow_service.money(amount, sym)} is on its way to {account['account_name']}. You will be told when it arrives."
+    else:
+        text = f"Payout of {escrow_service.money(amount, sym)} requested. It will be sent to {account['account_name']}."
+    return jsonify(message=text, payout_id=payout['id'], sending=outcome in ('sent', 'pending'))
 
 
 # ----------------------------------------------------------------------------- notifications (everyone)

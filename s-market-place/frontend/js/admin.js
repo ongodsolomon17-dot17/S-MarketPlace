@@ -167,7 +167,7 @@ function payoutRowHTML(payout) {
   const waiting = payout.status === "requested";
   return `<article class="order-card">
     <div class="order-head"><h3>${formatPrice(payout.amount, payout.currency)} · ${escapeHTML(payout.store_name || payout.username)}</h3>
-      <span class="badge ${waiting ? "badge-pending" : payout.status === "paid" ? "badge-paid" : "badge-bad"}">${PAYOUT_LABEL[payout.status]}</span></div>
+      <span class="badge ${waiting || payout.status === "processing" ? "badge-pending" : payout.status === "paid" ? "badge-paid" : "badge-bad"}">${PAYOUT_LABEL[payout.status]}</span></div>
     <p class="order-meta">Send to: <strong>${escapeHTML(payout.account_name)}</strong>${payout.name_verified === false ? ' <span class="badge badge-pending">Name typed by trader, not checked</span>' : ""}<br>${escapeHTML(payout.bank_name)} · ${escapeHTML(payout.account_number)}<br>
       Requested ${escapeHTML(formatDate(payout.created_at))}${payout.reference ? ` · ref ${escapeHTML(payout.reference)}` : ""}${payout.note ? ` · ${escapeHTML(payout.note)}` : ""}</p>
     ${waiting && payout.auto_decision ? (payout.auto_decision === "auto" ? '<p class="payout-auto"><span class="badge badge-paid">All automatic checks passed</span></p>' : `<div class="payout-review"><span class="badge badge-pending">Needs your review</span><ul>${(payout.review_texts || []).map(t => `<li>${escapeHTML(t)}</li>`).join("")}</ul></div>`) : ""}
@@ -313,7 +313,7 @@ document.addEventListener("change", async event => {
 async function loadAdminPayouts() {
   const pane = document.getElementById("admin-pane-payouts"), st = adminState.payouts;
   if (!pane.dataset.ready) {
-    pane.innerHTML = `<section class="panel-list"><h2>Payouts</h2><div class="order-actions"><button class="outline-button" type="button" id="payout-money-check">Money check</button></div><p class="muted" id="payout-money-result" role="status"></p>${adminFilterBarHTML("payouts", st, [["requested", "Waiting"], ["", "All"], ["paid", "Paid"], ["rejected", "Declined"]], "Shop, account name or number, reference")}<div id="admin-list-payouts"></div></section>`;
+    pane.innerHTML = `<section class="panel-list"><h2>Payouts</h2><div class="order-actions"><button class="outline-button" type="button" id="payout-money-check">Money check</button></div><p class="muted" id="payout-money-result" role="status"></p>${adminFilterBarHTML("payouts", st, [["requested", "Waiting"], ["processing", "Sending"], ["", "All"], ["paid", "Paid"], ["rejected", "Declined"]], "Shop, account name or number, reference")}<div id="admin-list-payouts"></div></section>`;
     pane.dataset.ready = "1";
   }
   const check = document.getElementById("payout-money-check");

@@ -72,6 +72,25 @@ def resolve_account(provider, number, bank_code):
     raise RuntimeError('No adapter for this payment provider.')
 
 
+def transfer_supported(provider, currency):
+    """Can we send money out automatically through this provider in this currency?"""
+    return provider == 'paystack' and ready(provider) and currency in payment_service.RECIPIENT_TYPES
+
+
+def create_transfer(provider, *, name, number, bank_code, currency, amount_minor, reference, reason):
+    """Register the recipient and start the transfer. Returns {'status', 'transfer_code'}. Raises payment_service.TransferUnknown / TransferRefused."""
+    if provider == 'paystack':
+        recipient = payment_service.paystack_create_recipient(name, number, bank_code, currency)
+        return payment_service.paystack_transfer(amount_minor, recipient, reference, reason, currency)
+    raise payment_service.TransferRefused('No transfer adapter for this provider.')
+
+
+def transfer_status(provider, reference):
+    if provider == 'paystack':
+        return payment_service.paystack_transfer_verify(reference)
+    raise payment_service.TransferUnknown('No transfer adapter for this provider.')
+
+
 def payout_rules(con, country):
     """What this country's traders can do about payouts: {'open', 'provider', 'currency', 'bank_country', 'min', 'max', 'resolve', 'min_payout'} or None."""
     row = con.execute('SELECT * FROM country_settings WHERE country=%s', (country,)).fetchone()

@@ -215,7 +215,10 @@
           <label>Per day, not verified<input data-l="daily_unverified" type="number" min="1" step="0.01" value="${v("daily_unverified")}" placeholder="${ph("daily_unverified")}"></label>
           <label>Per payout, verified<input data-l="per_verified" type="number" min="1" step="0.01" value="${v("per_verified")}" placeholder="${ph("per_verified")}"></label>
           <label>Per day, verified<input data-l="daily_verified" type="number" min="1" step="0.01" value="${v("daily_verified")}" placeholder="${ph("daily_verified")}"></label></div>
-          <button type="button" class="outline-button" data-limits-save>Save payout limits</button>`; };
+          <button type="button" class="outline-button" data-limits-save>Save payout limits</button>
+          <h5 class="st-sub">Automatic bank transfers ${tag(L.auto_payout ? "ON" : "OFF", L.auto_payout ? "ok" : "warn")}</h5>
+          <p class="muted">${L.transfers_ready ? "When on, payouts that pass every check are sent to the trader's bank straight away. Everything else waits for an admin." : "Not available yet: the provider cannot send transfers here, or AUTO_PAYOUT_ENABLED=1 is not set on Render."}</p>
+          ${L.auto_payout ? '<button type="button" class="outline-button" data-auto-switch="0">Turn automatic payouts OFF</button>' : (L.can_switch_on && L.transfers_ready ? '<button type="button" class="primary-button" data-auto-switch="1">Turn automatic payouts ON</button>' : "")}`; };
         const countryRows = cs.countries.map(c => `<div class="st-rate" data-country="${esc(c.country)}"><h4>${esc(c.name)} <small class="muted">${esc(c.country.toUpperCase())} · ${c.traders} traders</small> ${tag(c.payments_ready ? "Can take payments" : "Payments off", c.payments_ready ? "ok" : "warn")}</h4>
           <div class="st-grid"><label>Currency<input data-f="currency" maxlength="3" value="${esc(c.currency)}" ${c.traders ? "disabled" : ""}></label><label>Symbol<input data-f="symbol" maxlength="6" value="${esc(c.currency_symbol)}"></label>
           <label>Phone code (digits)<input data-f="dial" maxlength="4" value="${esc(c.dial_code)}"></label><label>Payment provider<select data-f="provider">${provOpts(c.payment_provider)}</select></label>
@@ -247,6 +250,10 @@
           const box = btn.closest(".st-rate"), body = {};
           box.querySelectorAll("[data-l]").forEach(i => { body[i.dataset.l] = i.value; });
           try { showToast((await post(`/api/staff/countries/${box.dataset.country}/payout-limits`, body, "PUT")).message); S.refreshTab("payments"); } catch (e) { fail(e); }
+        });
+        pane.querySelectorAll("[data-auto-switch]").forEach(btn => btn.onclick = async () => {
+          const box = btn.closest(".st-rate");
+          try { showToast((await post(`/api/staff/countries/${box.dataset.country}/auto-payout`, { enabled: btn.dataset.autoSwitch === "1" }, "PUT")).message); S.refreshTab("payments"); } catch (e) { fail(e); }
         });
         pane.querySelectorAll("[data-sub-save]").forEach(btn => btn.onclick = async () => {
           const box = btn.closest("[data-sub]"), f = n => box.querySelector(`[data-s=${n}]`);

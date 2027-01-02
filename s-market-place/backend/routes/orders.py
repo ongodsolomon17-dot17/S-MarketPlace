@@ -606,6 +606,10 @@ def paystack_webhook():
                         source='webhook'
                     )
 
+        elif event_name in ('transfer.success', 'transfer.failed', 'transfer.reversed'):
+            import payout_transfer_service
+            payout_transfer_service.handle_webhook(None, event_name, data)
+
         elif event_name == 'subscription.create':
             with db() as con:
                 linked = subscription_service.attach_paystack_subscription(con, data)

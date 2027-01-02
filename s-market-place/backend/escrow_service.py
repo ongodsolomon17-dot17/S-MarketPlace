@@ -179,7 +179,7 @@ def trader_balances(con, trader_id):
            FROM order_items WHERE trader_id = %s""", (trader_id,)).fetchone()
     payouts = con.execute(
         """SELECT COALESCE(SUM(amount) FILTER (WHERE status = 'paid'), 0)      AS paid_out,
-                  COALESCE(SUM(amount) FILTER (WHERE status = 'requested'), 0) AS requested
+                  COALESCE(SUM(amount) FILTER (WHERE status IN ('requested','processing')), 0) AS requested
            FROM payouts WHERE trader_id = %s""", (trader_id,)).fetchone()
     return {
         'in_escrow': sales['in_escrow'],

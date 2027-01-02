@@ -68,6 +68,8 @@ AUTO_RELEASE_WARN_DAYS = int(os.environ.get('AUTO_RELEASE_WARN_DAYS', '5'))
 # They are naira amounts, so they apply to Nigeria only: any other country must have its limits set (in its own money) or every payout there waits for an admin.
 PAYOUT_LIMIT_DEFAULTS = {'per_payout_unverified': Decimal('100000'), 'per_payout_verified': Decimal('100000'),
                          'daily_unverified': Decimal('300000'), 'daily_verified': Decimal('1000000')}
+# Master switch for sending real transfers. Set AUTO_PAYOUT_ENABLED=1 on Render to allow it at all; each country also has its own switch.
+AUTO_PAYOUT_ENABLED = os.environ.get('AUTO_PAYOUT_ENABLED', '') == '1'
 AUTO_PAYOUT_MIN_ACCOUNT_AGE_HOURS = 72     # a bank account changed more recently than this always waits for an admin
 AUTO_PAYOUT_NEW_TRADER_DAYS = 14           # unverified traders need an account this old ...
 AUTO_PAYOUT_NEW_TRADER_ORDERS = 5          # ... and this many completed sales before payouts can be automatic

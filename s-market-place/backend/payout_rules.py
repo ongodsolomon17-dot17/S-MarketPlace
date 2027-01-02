@@ -20,6 +20,12 @@ REASONS = {
     'open_dispute': 'The trader has an open buyer dispute.',
     'active_strike': 'The trader has an active strike.',
     'appeal_pending': 'The trader has an appeal waiting for a decision.',
+    'transfer_failed': 'The automatic bank transfer failed. Nothing was taken from the balance.',
+    'transfer_reversed': 'The bank sent the transfer back.',
+    'transfer_not_found': 'The transfer could not be found at the provider.',
+    'transfer_refused': 'The provider refused the automatic transfer.',
+    'provider_balance_low': 'The provider balance is too low to send this payout.',
+    'provider_needs_otp': 'The provider wants a confirmation code for transfers. Turn the transfer OTP off in its dashboard.',
     'new_trader': 'A new trader who is not verified yet (account age or completed sales too low).',
 }
 
@@ -50,7 +56,7 @@ def evaluate(con, user, account, amount, country_row):
     else:
         if amount > per:
             reasons.append('over_payout_limit')
-        today = con.execute("SELECT COALESCE(SUM(amount), 0) AS s FROM payouts WHERE trader_id=%s AND status IN ('requested','paid') "
+        today = con.execute("SELECT COALESCE(SUM(amount), 0) AS s FROM payouts WHERE trader_id=%s AND status IN ('requested','processing','paid') "
                             "AND created_at > NOW() - INTERVAL '24 hours'", (uid,)).fetchone()['s']
         if Decimal(today) + amount > daily:
             reasons.append('over_daily_limit')
@@ -92,7 +98,7 @@ def reconcile(con):
     for r in con.execute(
         """SELECT u.id, u.username,
                   COALESCE((SELECT SUM(seller_amount) FROM order_items WHERE trader_id=u.id AND escrow_status='released'), 0) AS released,
-                  COALESCE((SELECT SUM(amount) FROM payouts WHERE trader_id=u.id AND status IN ('paid','requested')), 0) AS taken
+                  COALESCE((SELECT SUM(amount) FROM payouts WHERE trader_id=u.id AND status IN ('paid','requested','processing')), 0) AS taken
            FROM users u WHERE u.role='trader' AND EXISTS (SELECT 1 FROM payouts p WHERE p.trader_id=u.id)""").fetchall():
         if Decimal(r['taken']) > Decimal(r['released']):
             problems.append({'kind': 'overdrawn', 'trader_id': r['id'], 'username': r['username'],

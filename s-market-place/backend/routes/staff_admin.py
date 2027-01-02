@@ -433,9 +433,54 @@ def get_payout_limits(code):
     if not ss.can_see_country(g.staff, code):
         return jsonify(error='That country belongs to another team.'), 403
     now = payout_rules.limits_for(row)
-    return jsonify(country=code, currency=row['currency'], symbol=row['currency_symbol'],
+    return jsonify(country=code, currency=row['currency'], symbol=row['currency_symbol'], auto_payout=bool(row['auto_payout']),
+                   transfers_ready=bool(config.AUTO_PAYOUT_ENABLED and payment_providers.transfer_supported(row['payment_provider'], row['currency'])),
+                   can_switch_on=g.staff['country'] is None,
                    saved={k: (float(row[col]) if row[col] is not None else None) for k, col in LIMIT_FIELDS},
                    applies={k: (float(v) if v is not None else None) for k, v in now.items()})
+
+
+@bp.put('/api/staff/countries/<code>/auto-payout')
+@require_perm('payout.limits')
+def switch_auto_payout(code):
+    """Turn automatic bank transfers on or off for a country. Anyone with the limits permission can turn them OFF at once;
+    only the super admin can turn them ON, and only when everything needed is in place."""
+    import payout_rules
+    code = countries.valid_code(code) or ''
+    data = json_body()
+    enable = bool(data.get('enabled'))
+    with db() as con:
+        row = con.execute('SELECT * FROM country_settings WHERE country=%s', (code,)).fetchone()
+        if not row:
+            return jsonify(error='That country is not set up.'), 404
+        if not ss.can_see_country(g.staff, code):
+            return jsonify(error='That country belongs to another team.'), 403
+        if enable:
+            if g.staff['country'] is not None:
+                return jsonify(error='Only the super admin can turn automatic payouts on.'), 403
+            lim = payout_rules.limits_for(row)
+            problems = []
+            if not config.AUTO_PAYOUT_ENABLED:
+                problems.append('AUTO_PAYOUT_ENABLED=1 is not set on Render')
+            if not payment_providers.transfer_supported(row['payment_provider'], row['currency']):
+                problems.append(f"{row['payment_provider'] or 'no provider'} cannot send transfers in {row['currency']}")
+            if not row['payouts_open']:
+                problems.append('payouts are not open in this country')
+            if any(v is None for v in lim.values()):
+                problems.append('the four payout limits are not all set')
+            if not row['resolve_accounts']:
+                problems.append('the provider cannot check account names here')
+            if payout_rules.reconcile(con):
+                problems.append('the money check found a mismatch (Payouts → Money check)')
+            if problems:
+                return jsonify(error='Not ready: ' + '; '.join(problems) + '.'), 409
+        needed = ss.confirm(con, data, password=True)
+        if needed:
+            return needed
+        con.execute('UPDATE country_settings SET auto_payout=%s WHERE country=%s', (enable, code))
+        ss.log(con, g.staff, 'payout.auto_on' if enable else 'payout.auto_off', 'settings', target_type='country', target_label=row['name'], country=code,
+               before={'auto_payout': bool(row['auto_payout'])}, after={'auto_payout': enable}, impact=True)
+    return jsonify(message='Automatic payouts are ON for this country.' if enable else 'Automatic payouts are OFF. Every payout now waits for an admin.')
 
 
 @bp.put('/api/staff/countries/<code>/payout-limits')

@@ -207,6 +207,19 @@ SCHEMA = [
     "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS payout_limit_daily_unverified NUMERIC(14,2)",
     "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS payout_limit_daily_verified NUMERIC(14,2)",
     "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS auto_payout BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE payouts ADD COLUMN IF NOT EXISTS bank_code VARCHAR(20) NOT NULL DEFAULT ''",
+    "ALTER TABLE payouts ADD COLUMN IF NOT EXISTS provider VARCHAR(40) NOT NULL DEFAULT ''",
+    "ALTER TABLE payouts ADD COLUMN IF NOT EXISTS provider_reference VARCHAR(80)",
+    "ALTER TABLE payouts ADD COLUMN IF NOT EXISTS transfer_code VARCHAR(80) NOT NULL DEFAULT ''",
+    "ALTER TABLE payouts ADD COLUMN IF NOT EXISTS attempts SMALLINT NOT NULL DEFAULT 0",
+    "ALTER TABLE payouts ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ",
+    "CREATE UNIQUE INDEX IF NOT EXISTS payouts_provider_reference_idx ON payouts(provider_reference) WHERE provider_reference IS NOT NULL",
+    # 'processing' = handed to the provider, waiting for its answer (an admin cannot mark these paid or declined by hand)
+    """DO $$ BEGIN
+         IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payouts_status_v2') THEN
+           ALTER TABLE payouts DROP CONSTRAINT IF EXISTS payouts_status_check;
+           ALTER TABLE payouts ADD CONSTRAINT payouts_status_v2 CHECK (status IN ('requested','processing','paid','rejected'));
+         END IF; END $$""",
     "ALTER TABLE payouts ADD COLUMN IF NOT EXISTS auto_decision VARCHAR(10) NOT NULL DEFAULT ''",
     "ALTER TABLE payouts ADD COLUMN IF NOT EXISTS review_reasons TEXT[] NOT NULL DEFAULT '{}'",
     """CREATE TABLE IF NOT EXISTS payout_events (

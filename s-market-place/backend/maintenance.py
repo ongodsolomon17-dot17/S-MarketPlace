@@ -59,6 +59,11 @@ def run_periodically(force=False, background=True):
             pictures_waiting = con.execute('SELECT 1 FROM image_cleanup LIMIT 1').fetchone() is not None
             fingerprints_waiting = _fingerprints_waiting(con)
         
+        try:
+            import payout_transfer_service
+            payout_transfer_service.poll()
+        except Exception:    # noqa: BLE001
+            current_app.logger.exception('Payout follow-up failed')
         subscription_service.send_pending_subscription_notice_emails(
             current_app.logger
         )

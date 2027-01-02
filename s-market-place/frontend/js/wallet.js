@@ -15,7 +15,7 @@ function maskAccount(number) {
 /* ----------------------------------------------------------------------------
    Earnings panel (trader screen)
    ---------------------------------------------------------------------------- */
-const PAYOUT_LABEL = { requested: "Waiting to be sent", paid: "Sent", rejected: "Declined" };
+const PAYOUT_LABEL = { requested: "Waiting to be sent", processing: "Being sent", paid: "Sent", rejected: "Declined" };
 let currentFinanceEarnings = null;
 let selectedFinanceBalance = "in_escrow";
 let financeBalancesHidden = false;
