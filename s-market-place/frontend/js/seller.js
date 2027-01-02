@@ -527,6 +527,7 @@ function renderOwnedProducts() {
   const products = Object.values(ownedProducts);
   renderProductScope("products-account", document.getElementById("trader-own-products"), products, ownedProductHTML);
   renderProductScope("products-listed", document.getElementById("trader-management-products"), products, listedProductRowHTML);
+  if (window.decoratePostingCards) window.decoratePostingCards();
   if (window.refreshBulkBar) window.refreshBulkBar();
 }
 
@@ -761,6 +762,13 @@ async function saveProduct(event) {
     description: byId("pe-description").value.trim(),
     hashtags: byId("pe-hashtags").value.trim()
   };
+
+  if (!editingProductId && window.startProductPosting) {      // new product: post in the background and show it in My products with a progress ring
+    const picked = [productPhotos.state.main, ...productPhotos.state.extras].filter(Boolean).map(p => ({ blob: p.blob || null, url: p.url || "" }));
+    closeProductEditor();
+    window.startProductPosting(data, picked);
+    return;
+  }
 
   saveButton.disabled = true;
   try {

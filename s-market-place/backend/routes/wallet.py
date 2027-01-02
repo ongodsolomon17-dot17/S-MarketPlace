@@ -63,6 +63,42 @@ def get_payout_account():
                    digits_min=rules['min'] if rules else 10, digits_max=rules['max'] if rules else 10, verifies_name=bool(rules and rules['resolve']))
 
 
+@bp.post('/api/trader/payout-account/verify')
+@require_role('trader')
+def verify_payout_account():
+    """Look the account up and show it back BEFORE anything is saved. Nothing is stored here."""
+    if too_many_requests('bank-verify', 20, 3600):
+        return jsonify(error=TOO_MANY_MESSAGE), 429
+    data = json_body()
+    with db() as con:
+        rules = my_rules(con)
+    if not rules or not rules['open']:
+        return jsonify(error=NOT_OPEN), 503
+    bank_code, number = str(data.get('bank_code', '')).strip(), str(data.get('account_number', '')).strip()
+    if not (number.isdigit() and rules['min'] <= len(number) <= rules['max']):
+        wanted = str(rules['min']) if rules['min'] == rules['max'] else f"{rules['min']} to {rules['max']}"
+        return jsonify(error=f'An account number in your country has {wanted} digits.'), 400
+    try:
+        bank = next((b for b in get_banks(rules['provider'], rules['bank_country']) if b['code'] == bank_code), None)
+        if not bank:
+            return jsonify(error='Choose your bank from the list.'), 400
+        if not rules['resolve']:                          # this country cannot look names up: the trader confirms what they typed
+            name = ' '.join(str(data.get('account_name', '')).split())[:120]
+            if len(name) < 3:
+                return jsonify(error='Type the account name exactly as your bank shows it.'), 400
+            return jsonify(bank_name=bank['name'], account_number=number, account_name=name, name_verified=False, name_match=None)
+        name = payment_providers.resolve_account(rules['provider'], number, bank_code)
+    except Exception:    # noqa: BLE001
+        current_app.logger.exception('Bank verify failed')
+        return jsonify(error='We could not check that account right now. Please try again.'), 502
+    if not name:
+        return jsonify(error='We could not find that account. Check the bank and the account number.'), 400
+    mine = {w for w in f"{g.user.get('first_name') or ''} {g.user.get('last_name') or ''}".lower().split() if len(w) > 1}
+    theirs = set(name.lower().replace(',', ' ').split())
+    return jsonify(bank_name=bank['name'], account_number=number, account_name=name, name_verified=True,
+                   name_match=(bool(mine & theirs) if mine else None))
+
+
 @bp.post('/api/trader/payout-account')
 @require_role('trader')
 def save_payout_account():

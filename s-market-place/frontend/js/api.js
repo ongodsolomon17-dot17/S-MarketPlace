@@ -38,7 +38,25 @@ async function apiRequest(url, options = {}) {
 
   const base = String(window.SMP_API_BASE_URL || "").replace(/\/$/, "");
   let response;
-  try {
+  if (typeof options.onUploadProgress === "function" && options.body instanceof FormData) {      // uploads that report how much has been sent
+    const { onUploadProgress, signalHolder, ...rest } = options;
+    try {
+      response = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        if (signalHolder) signalHolder.abort = () => xhr.abort();
+        xhr.open(rest.method || "POST", `${base}${url}`);
+        Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+        xhr.upload.onprogress = e => { if (e.lengthComputable) onUploadProgress(e.loaded, e.total); };
+        xhr.onload = () => resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, json: async () => JSON.parse(xhr.responseText || "{}") });
+        xhr.onerror = () => reject(new Error("network"));
+        xhr.onabort = () => reject(Object.assign(new Error("cancelled"), { cancelled: true }));
+        xhr.send(rest.body);
+      });
+    } catch (e) {
+      if (e.cancelled) throw e;
+      throw new Error("Could not reach the server. Check your connection and try again. (The server can take up to a minute to wake up.)");
+    }
+  } else try {
     response = await fetch(`${base}${url}`, { ...options, headers });
   } catch (_) {
     throw new Error("Could not reach the server. Check your connection and try again. (The server can take up to a minute to wake up.)");

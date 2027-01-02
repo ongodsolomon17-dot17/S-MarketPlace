@@ -1,3 +1,9 @@
+## v9.52
+
+- **Posting a product, TikTok style**: pressing "Add to my shop" closes the form at once and takes the trader to Listed products, where the new product shows at the top with a progress ring and bar ("Posting… 42%"), a Cancel button, and Retry / Remove if it fails (the typed details are kept). The product only goes live after every picture has uploaded and the product is saved. The list is held in memory, so closing the tab mid-upload loses it; the browser warns before that happens. Editing an existing product works as before. Uploads now report real progress (`apiRequest` accepts `onUploadProgress`).
+- **Payout account Verify**: new **Verify account** button shows the account name, bank and masked number before saving. Countries that can look names up show the bank's answer; others show the typed name with a note. A name that does not resemble the trader's own gets a warning (not a block). The Save button stays locked until the person ticks "Yes, this is my account", and any edit resets the check. Backend: `POST /api/trader/payout-account/verify` (traders only, rate limited, saves nothing). Saving still needs the PIN and the existing confirm steps.
+- Service worker cache `stech-mart-v84`. No database changes.
+
 ## v9.51
 
 - **New opening loader**: the supplied STECH Mart motion (cart, bag, S mark) replaces the old splash; plays once per visit, follows light/dark, skips on reload, never blocks longer than 5s.

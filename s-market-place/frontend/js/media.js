@@ -29,11 +29,11 @@ async function optimisePicture(blob, maxSide = 1000) {
 }
 
 /** Upload one picture and return its https address. */
-async function uploadPicture(blob, name = "photo.jpg") {
+async function uploadPicture(blob, name = "photo.jpg", progress = null) {
   const body = new FormData();
   const smaller = await optimisePicture(blob);
   body.append("image", smaller, smaller === blob ? (blob.name || name) : name.replace(/\.\w+$/, "") + ".webp");
-  return (await apiRequest("/api/upload-image", { method: "POST", body })).url;
+  return (await apiRequest("/api/upload-image", { method: "POST", body, ...(progress ? { onUploadProgress: progress.onProgress, signalHolder: progress.holder } : {}) })).url;
 }
 
 /* ----------------------------------------------------------------------------

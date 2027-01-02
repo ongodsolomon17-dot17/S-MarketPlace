@@ -179,14 +179,20 @@ function payoutFormHTML() {
       <label for="payout-number" id="payout-number-label">Account number</label>
       <input id="payout-number" inputmode="numeric" pattern="[0-9]{6,20}" maxlength="20" required>
       <div id="payout-name-wrap" hidden><label for="payout-name">Account name (exactly as your bank shows it)</label><input id="payout-name" maxlength="120" autocomplete="off"></div>
-      <button class="primary-button" type="submit">Verify and save</button>
+      <button class="ghost-button" type="button" id="payout-verify">Verify account</button>
+      <div class="payout-check" id="payout-check" hidden aria-live="polite"></div>
+      <button class="primary-button" type="submit" id="payout-save" disabled>Save account</button>
       <p class="form-feedback" id="payout-feedback" role="status"></p>
     </form>`;
 }
 
 /** Fill the bank list and show the account already saved (called after Settings is drawn for a trader). */
 async function initPayoutAccountForm() {
-  document.getElementById("payout-form").addEventListener("submit", savePayoutAccount);
+  const pform = document.getElementById("payout-form");
+  pform.addEventListener("submit", savePayoutAccount);
+  document.getElementById("payout-verify").addEventListener("click", verifyPayoutAccount);
+  pform.addEventListener("input", resetPayoutCheck);            // any edit means the shown details are no longer the ones typed
+  pform.addEventListener("change", resetPayoutCheck);
   const select = document.getElementById("payout-bank");
   const current = document.getElementById("payout-current");
   try {
@@ -207,8 +213,37 @@ async function initPayoutAccountForm() {
   }
 }
 
+function resetPayoutCheck(event) {
+  if (event && event.target && event.target.id === "payout-confirm") return;   // ticking the confirm box is not an edit
+  const box = document.getElementById("payout-check"); if (!box) return;
+  box.hidden = true; box.innerHTML = ""; delete box.dataset.ok;
+  const save = document.getElementById("payout-save"); if (save) save.disabled = true;
+}
+
+/** Show the account the bank finds, so the trader can confirm it is theirs (or edit) before Save unlocks. */
+async function verifyPayoutAccount() {
+  const feedback = document.getElementById("payout-feedback"), box = document.getElementById("payout-check");
+  const bank = document.getElementById("payout-bank"), number = document.getElementById("payout-number").value.trim();
+  if (!bank.value || !number) { feedback.textContent = "Choose your bank and type the account number first."; return; }
+  const button = document.getElementById("payout-verify"); button.disabled = true; feedback.textContent = "Checking with your bank…";
+  try {
+    const payload = { bank_code: bank.value, account_number: number };
+    if (!document.getElementById("payout-name-wrap").hidden) payload.account_name = document.getElementById("payout-name").value.trim();
+    const r = await apiRequest("/api/trader/payout-account/verify", { method: "POST", body: JSON.stringify(payload) });
+    feedback.textContent = "";
+    const warn = r.name_match === false ? '<p class="payout-warn">This name does not look like yours. Payouts should go to an account in your own name. Edit the details above if this is a mistake.</p>' : "";
+    const manual = r.name_verified ? "" : '<p class="muted">We cannot check names automatically in your country, so this is what you typed.</p>';
+    box.innerHTML = `<div class="payout-check-card"><small>Account found</small><strong>${escapeHTML(r.account_name)}</strong><span>${escapeHTML(r.bank_name)} · ${escapeHTML(maskAccount(r.account_number))}</span></div>${warn}${manual}<label class="payout-confirm"><input type="checkbox" id="payout-confirm"> Yes, this is my account</label>`;
+    box.hidden = false; box.dataset.ok = "1";
+    document.getElementById("payout-confirm").addEventListener("change", e => { document.getElementById("payout-save").disabled = !e.target.checked; e.stopPropagation(); });
+  } catch (error) {
+    resetPayoutCheck(); feedback.textContent = error.message;
+  } finally { button.disabled = false; }
+}
+
 async function savePayoutAccount(event) {
   event.preventDefault();
+  if (!document.getElementById("payout-check")?.dataset.ok || !document.getElementById("payout-confirm")?.checked) { document.getElementById("payout-feedback").textContent = "Tap Verify account and confirm it is yours first."; return; }
   const form = event.currentTarget;
   const feedback = document.getElementById("payout-feedback");
   const sure = await confirmDanger({ title: "Change your payout account?", message: "Your payouts will be sent to this bank account. Only continue if the details are yours and correct." });
@@ -223,7 +258,7 @@ async function savePayoutAccount(event) {
     const result = await apiRequest("/api/trader/payout-account", { method: "POST", body: JSON.stringify(payload) });
     feedback.textContent = result.message;
     document.getElementById("payout-current").textContent = `Saved: ${result.account.account_name} · ${result.account.bank_name} · ${maskAccount(result.account.account_number)}${result.account.name_verified === false ? " (name not checked automatically)" : ""}`;
-    form.reset();
+    form.reset(); resetPayoutCheck();
     document.getElementById("payout-bank").value = result.account.bank_code;
     showToast("Payout account saved.");
   } catch (error) {

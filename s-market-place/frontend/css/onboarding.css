@@ -80,3 +80,28 @@ body .photo-tools button.photo-replace { font-size: 11px; padding: 0 8px; height
 .theme-opt small { color: var(--tl-muted, #64748b); }
 .theme-opt-ico { font-size: 1.4rem; width: 28px; text-align: center; }
 .theme-opt-tick { color: var(--tl-blue-bright, #2f55d4); font-weight: 800; }
+
+/* Payout verify */
+.payout-check-card { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1.5px solid var(--tl-blue-bright, #2f55d4); border-radius: 14px; background: var(--tl-soft, #eff6ff); margin-top: 8px; }
+.payout-check-card small { color: var(--tl-muted, #64748b); }
+.payout-check-card strong { font-size: 1.05rem; }
+.payout-warn { color: #b45309; font-weight: 600; margin: 8px 0 0; }
+.payout-confirm { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-weight: 600; }
+#payout-save:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Posting a product (progress card) */
+.posting-card { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 10px; border: 1.5px solid var(--tl-blue-bright, #2f55d4); border-radius: 16px; background: var(--tl-soft, #eff6ff); }
+.posting-card.is-failed { border-color: #dc2626; background: rgba(220, 38, 38, .06); }
+.posting-thumb { width: 64px; height: 64px; flex: none; border-radius: 12px; overflow: hidden; background: var(--tl-line, #e2e8f0); display: grid; place-items: center; }
+.posting-thumb img { width: 100%; height: 100%; object-fit: cover; opacity: .75; }
+.posting-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.posting-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.posting-state { font-size: .85rem; color: var(--tl-muted, #64748b); }
+.posting-bar { height: 5px; border-radius: 99px; background: var(--tl-line, #e2e8f0); overflow: hidden; }
+.posting-bar i { display: block; height: 100%; background: var(--tl-blue-bright, #2f55d4); transition: width .25s; }
+.is-failed .posting-bar i { background: #dc2626; }
+.posting-actions { display: flex; gap: 8px; margin-top: 4px; }
+.posting-actions button { padding: 6px 14px; min-height: 0; font-size: .85rem; }
+.posting-ring { --p: 0; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--tl-blue-bright, #2f55d4) calc(var(--p) * 1%), var(--tl-line, #e2e8f0) 0); position: relative; }
+.posting-ring::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--tl-surface, #fff); }
+.posting-ring b { position: relative; font-size: .72rem; }
