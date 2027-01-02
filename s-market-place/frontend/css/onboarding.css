@@ -105,3 +105,6 @@ body .photo-tools button.photo-replace { font-size: 11px; padding: 0 8px; height
 .posting-ring { --p: 0; flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--tl-blue-bright, #2f55d4) calc(var(--p) * 1%), var(--tl-line, #e2e8f0) 0); position: relative; }
 .posting-ring::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--tl-surface, #fff); }
 .posting-ring b { position: relative; font-size: .72rem; }
+
+/* Admin: payout review reasons */
+.payout-review { margin: 8px 0; } .payout-review ul { margin: 6px 0 0 18px; padding: 0; font-size: .9rem; }

@@ -206,6 +206,16 @@
           <button type="button" class="primary-button" data-sub-save>Save ${esc(c.name)} plans</button></div>`).join("");
         const provOpts = sel => `<option value="">No provider</option>${pay.providers.map(p => `<option value="${esc(p.name)}" ${p.name === sel ? "selected" : ""} ${p.ready ? "" : "disabled"}>${esc(p.label)}${p.ready ? "" : p.adapter ? " (keys missing)" : " (adapter not installed)"}</option>`).join("")}`;
         const provRows = pay.providers.map(p => `<div class="st-trow"><span class="st-grow"><b>${esc(p.label)}</b><small>Slot ${p.slot} · ${p.currencies.length ? p.currencies.join(", ") : "no adapter yet"}</small></span>${tag(p.ready ? "Ready" : p.adapter ? "Keys missing" : "Adapter not installed", p.ready ? "ok" : "warn")}</div>`).join("") || '<p class="muted">No provider is configured on Render yet.</p>';
+        const limits = {};
+        await Promise.all(cs.countries.map(async c => { try { limits[c.country] = await apiRequest(`/api/staff/countries/${c.country}/payout-limits`); } catch (_) { /* no payout.limits permission */ } }));
+        const limitBox = c => { const L = limits[c.country]; if (!L) return ""; const v = k => L.saved[k] ?? "", ph = k => L.applies[k] == null ? "Not set" : "Default " + L.applies[k];
+          return `<h5 class="st-sub">Automatic payout limits (${esc(L.currency)}) ${tag(L.applies.per_unverified == null ? "Not set: every payout waits for an admin" : "Set", L.applies.per_unverified == null ? "warn" : "ok")}</h5>
+          <p class="muted">Payouts above a limit wait for an admin. Leave a box empty to use the default (naira countries only). Other countries must set all four.</p>
+          <div class="st-grid" data-limits><label>Per payout, not verified<input data-l="per_unverified" type="number" min="1" step="0.01" value="${v("per_unverified")}" placeholder="${ph("per_unverified")}"></label>
+          <label>Per day, not verified<input data-l="daily_unverified" type="number" min="1" step="0.01" value="${v("daily_unverified")}" placeholder="${ph("daily_unverified")}"></label>
+          <label>Per payout, verified<input data-l="per_verified" type="number" min="1" step="0.01" value="${v("per_verified")}" placeholder="${ph("per_verified")}"></label>
+          <label>Per day, verified<input data-l="daily_verified" type="number" min="1" step="0.01" value="${v("daily_verified")}" placeholder="${ph("daily_verified")}"></label></div>
+          <button type="button" class="outline-button" data-limits-save>Save payout limits</button>`; };
         const countryRows = cs.countries.map(c => `<div class="st-rate" data-country="${esc(c.country)}"><h4>${esc(c.name)} <small class="muted">${esc(c.country.toUpperCase())} · ${c.traders} traders</small> ${tag(c.payments_ready ? "Can take payments" : "Payments off", c.payments_ready ? "ok" : "warn")}</h4>
           <div class="st-grid"><label>Currency<input data-f="currency" maxlength="3" value="${esc(c.currency)}" ${c.traders ? "disabled" : ""}></label><label>Symbol<input data-f="symbol" maxlength="6" value="${esc(c.currency_symbol)}"></label>
           <label>Phone code (digits)<input data-f="dial" maxlength="4" value="${esc(c.dial_code)}"></label><label>Payment provider<select data-f="provider">${provOpts(c.payment_provider)}</select></label>
@@ -216,7 +226,7 @@
           <label>Smallest payout (${esc(c.currency)})<input data-f="min_payout" type="number" min="0" step="0.01" value="${c.min_payout ?? ""}"></label>
           <label>Account digits, fewest<input data-f="acc_min" type="number" min="4" max="30" value="${c.account_min}"></label><label>Account digits, most<input data-f="acc_max" type="number" min="4" max="30" value="${c.account_max}"></label>
           <label class="checkbox-line"><input type="checkbox" data-f="resolve" ${c.resolve_accounts ? "checked" : ""}> Provider can check the account name</label></div>
-          <button type="button" class="primary-button" data-cb-country>Save ${esc(c.name)}</button></div>`).join("");
+          <button type="button" class="primary-button" data-cb-country>Save ${esc(c.name)}</button>${limitBox(c)}</div>`).join("");
         const addOpts = cs.catalogue.filter(k => !cs.countries.some(c => c.country === k.code)).map(k => `<option value="${esc(k.code)}">${esc(k.name)} (${esc(k.currency)})</option>`).join("");
         const cur = fx.currencies;
         const fxRows = fx.rates.map(r => `<div class="st-trow"><span class="st-grow"><b>1 ${esc(r.base)} = ${r.rate} ${esc(r.quote)}</b><small>+${r.margin_pct}% margin · ${esc(ago(r.updated_at))}</small></span></div>`).join("") || '<p class="muted">No rates yet. Cross-border selling needs one for each pair of currencies.</p>';
@@ -232,6 +242,11 @@
           const box = btn.closest(".st-rate"), f = n => box.querySelector(`[data-f=${n}]`);
           try { showToast((await post(`/api/staff/countries/${box.dataset.country}`, { currency: f("currency").value, currency_symbol: f("symbol").value, dial_code: f("dial").value, payment_provider: f("provider").value, launched: f("launched").checked,
             payouts_open: f("payouts_open").checked, payout_bank_country: f("bank_country").value.trim().toLowerCase(), min_payout: f("min_payout").value, account_min: Number(f("acc_min").value), account_max: Number(f("acc_max").value), resolve_accounts: f("resolve").checked }, "PUT")).message); S.refreshTab("payments"); } catch (e) { fail(e); }
+        });
+        pane.querySelectorAll("[data-limits-save]").forEach(btn => btn.onclick = async () => {
+          const box = btn.closest(".st-rate"), body = {};
+          box.querySelectorAll("[data-l]").forEach(i => { body[i.dataset.l] = i.value; });
+          try { showToast((await post(`/api/staff/countries/${box.dataset.country}/payout-limits`, body, "PUT")).message); S.refreshTab("payments"); } catch (e) { fail(e); }
         });
         pane.querySelectorAll("[data-sub-save]").forEach(btn => btn.onclick = async () => {
           const box = btn.closest("[data-sub]"), f = n => box.querySelector(`[data-s=${n}]`);

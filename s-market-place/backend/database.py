@@ -201,6 +201,22 @@ SCHEMA = [
     "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS account_max SMALLINT NOT NULL DEFAULT 20",
     "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS resolve_accounts BOOLEAN NOT NULL DEFAULT FALSE",
     "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS min_payout NUMERIC(12,2)",
+    # ---- automatic payouts: per-country limits (NULL = the code default), the decision for every payout and an append-only event trail
+    "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS payout_limit_per_unverified NUMERIC(14,2)",
+    "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS payout_limit_per_verified NUMERIC(14,2)",
+    "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS payout_limit_daily_unverified NUMERIC(14,2)",
+    "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS payout_limit_daily_verified NUMERIC(14,2)",
+    "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS auto_payout BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE payouts ADD COLUMN IF NOT EXISTS auto_decision VARCHAR(10) NOT NULL DEFAULT ''",
+    "ALTER TABLE payouts ADD COLUMN IF NOT EXISTS review_reasons TEXT[] NOT NULL DEFAULT '{}'",
+    """CREATE TABLE IF NOT EXISTS payout_events (
+        id BIGSERIAL PRIMARY KEY, payout_id BIGINT NOT NULL REFERENCES payouts(id), event VARCHAR(30) NOT NULL,
+        detail TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+    "CREATE INDEX IF NOT EXISTS idx_payout_events_payout ON payout_events(payout_id, id)",
+    """CREATE OR REPLACE FUNCTION payout_events_frozen() RETURNS trigger AS $$
+       BEGIN RAISE EXCEPTION 'payout_events is append-only'; END $$ LANGUAGE plpgsql""",
+    "DROP TRIGGER IF EXISTS payout_events_no_change ON payout_events",
+    "CREATE TRIGGER payout_events_no_change BEFORE UPDATE OR DELETE ON payout_events FOR EACH ROW EXECUTE FUNCTION payout_events_frozen()",
     "ALTER TABLE payout_accounts ADD COLUMN IF NOT EXISTS name_verified BOOLEAN NOT NULL DEFAULT TRUE",
     "ALTER TABLE payouts ADD COLUMN IF NOT EXISTS name_verified BOOLEAN NOT NULL DEFAULT TRUE",
     "ALTER TABLE country_settings ADD COLUMN IF NOT EXISTS subscriptions_open BOOLEAN",

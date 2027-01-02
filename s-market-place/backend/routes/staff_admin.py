@@ -416,6 +416,71 @@ def list_countries():
     return jsonify(countries=out, catalogue=catalogue)
 
 
+LIMIT_FIELDS = (('per_unverified', 'payout_limit_per_unverified'), ('per_verified', 'payout_limit_per_verified'),
+                ('daily_unverified', 'payout_limit_daily_unverified'), ('daily_verified', 'payout_limit_daily_verified'))
+
+
+@bp.get('/api/staff/countries/<code>/payout-limits')
+@require_perm('payout.limits')
+def get_payout_limits(code):
+    """A country's automatic payout limits: what it has saved, and what applies now (saved value, else the code default)."""
+    import payout_rules
+    code = countries.valid_code(code) or ''
+    with db() as con:
+        row = con.execute('SELECT * FROM country_settings WHERE country=%s', (code,)).fetchone()
+    if not row:
+        return jsonify(error='That country is not set up.'), 404
+    if not ss.can_see_country(g.staff, code):
+        return jsonify(error='That country belongs to another team.'), 403
+    now = payout_rules.limits_for(row)
+    return jsonify(country=code, currency=row['currency'], symbol=row['currency_symbol'],
+                   saved={k: (float(row[col]) if row[col] is not None else None) for k, col in LIMIT_FIELDS},
+                   applies={k: (float(v) if v is not None else None) for k, v in now.items()})
+
+
+@bp.put('/api/staff/countries/<code>/payout-limits')
+@require_perm('payout.limits')
+def save_payout_limits(code):
+    """Save the four limits (per payout and per day, for verified and unverified traders). An empty value goes back to the default."""
+    code = countries.valid_code(code) or ''
+    data = json_body()
+    new = {}
+    for key, col in LIMIT_FIELDS:
+        raw = data.get(key)
+        if raw in (None, ''):
+            new[col] = None
+            continue
+        try:
+            value = Decimal(str(raw)).quantize(Decimal('0.01'))
+        except (InvalidOperation, ValueError):
+            return jsonify(error='Limits must be numbers.'), 400
+        if not Decimal('1') <= value <= Decimal('100000000000'):
+            return jsonify(error='Each limit must be above zero.'), 400
+        new[col] = value
+    with db() as con:
+        row = con.execute('SELECT * FROM country_settings WHERE country=%s', (code,)).fetchone()
+        if not row:
+            return jsonify(error='That country is not set up.'), 404
+        if not ss.can_see_country(g.staff, code):
+            return jsonify(error='That country belongs to another team.'), 403
+        import payout_rules
+        merged = payout_rules.limits_for({**dict(row), **new})
+        for tier in ('unverified', 'verified'):
+            per, day = merged['per_' + tier], merged['daily_' + tier]
+            if per is not None and day is not None and per > day:
+                return jsonify(error=f'The per-payout limit for {tier} traders cannot be above their daily limit.'), 400
+        needed = ss.confirm(con, data)
+        if needed:
+            return needed
+        con.execute('UPDATE country_settings SET payout_limit_per_unverified=%s, payout_limit_per_verified=%s, '
+                    'payout_limit_daily_unverified=%s, payout_limit_daily_verified=%s WHERE country=%s',
+                    (new['payout_limit_per_unverified'], new['payout_limit_per_verified'], new['payout_limit_daily_unverified'], new['payout_limit_daily_verified'], code))
+        ss.log(con, g.staff, 'payout.limits', 'settings', target_type='country', target_label=row['name'], country=code,
+               before={k: (str(row[c]) if row[c] is not None else None) for k, c in LIMIT_FIELDS},
+               after={k: (str(new[c]) if new[c] is not None else None) for k, c in LIMIT_FIELDS})
+    return jsonify(message='Payout limits saved.')
+
+
 @bp.put('/api/staff/countries/<code>')
 @require_perm('staff.manage')
 def save_country(code):

@@ -35,6 +35,7 @@ PERMISSIONS = {
     'dispute.manage': 'Handle order disputes',
     'payout.manage': 'Pay or reject payout requests',
     'payout.high': 'Approve payouts above the high-value limit',
+    'payout.limits': 'Set the automatic payout limits of the country',
     'plan.manage': 'Manage subscription plans and trader subscriptions',
     'chat.moderate': 'Moderate chats and support conversations',
     'delivery.manage': 'Manage deliveries and shipments',
@@ -57,7 +58,7 @@ ROLE_PERMS = {
     'finance': {'overview.view', 'trader.view', 'payout.manage', 'plan.manage', 'dispute.manage', 'corridor.view', 'rates.manage'},
     'lead': {'overview.view', 'report.view', 'report.act', 'product.remove', 'trader.view', 'trader.suspend', 'trader.verify', 'notice.send',
              'appeal.review', 'dispute.manage', 'chat.moderate', 'delivery.manage', 'audit.view_country', 'action.reverse_others',
-             'corridor.view', 'corridor.decide', 'rates.manage', 'community.manage'},
+             'corridor.view', 'corridor.decide', 'rates.manage', 'community.manage', 'payout.limits'},
 }
 ROLE_LABELS = {'moderator': 'Moderator', 'support': 'Support', 'finance': 'Finance', 'lead': 'Lead'}
 LEGACY_PERMS = set(PERMISSIONS) | {'audit.view_country'}          # older admins keep every working tool, but not staff management

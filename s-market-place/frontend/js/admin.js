@@ -170,6 +170,7 @@ function payoutRowHTML(payout) {
       <span class="badge ${waiting ? "badge-pending" : payout.status === "paid" ? "badge-paid" : "badge-bad"}">${PAYOUT_LABEL[payout.status]}</span></div>
     <p class="order-meta">Send to: <strong>${escapeHTML(payout.account_name)}</strong>${payout.name_verified === false ? ' <span class="badge badge-pending">Name typed by trader, not checked</span>' : ""}<br>${escapeHTML(payout.bank_name)} · ${escapeHTML(payout.account_number)}<br>
       Requested ${escapeHTML(formatDate(payout.created_at))}${payout.reference ? ` · ref ${escapeHTML(payout.reference)}` : ""}${payout.note ? ` · ${escapeHTML(payout.note)}` : ""}</p>
+    ${waiting && payout.auto_decision ? (payout.auto_decision === "auto" ? '<p class="payout-auto"><span class="badge badge-paid">All automatic checks passed</span></p>' : `<div class="payout-review"><span class="badge badge-pending">Needs your review</span><ul>${(payout.review_texts || []).map(t => `<li>${escapeHTML(t)}</li>`).join("")}</ul></div>`) : ""}
     ${waiting ? `<div class="order-actions">
       <button class="primary-button" type="button" data-admin-paid="${payout.id}">Mark as paid</button>
       <button class="outline-button" type="button" data-admin-reject="${payout.id}">Decline</button></div>` : ""}
@@ -312,8 +313,19 @@ document.addEventListener("change", async event => {
 async function loadAdminPayouts() {
   const pane = document.getElementById("admin-pane-payouts"), st = adminState.payouts;
   if (!pane.dataset.ready) {
-    pane.innerHTML = `<section class="panel-list"><h2>Payouts</h2>${adminFilterBarHTML("payouts", st, [["requested", "Waiting"], ["", "All"], ["paid", "Paid"], ["rejected", "Declined"]], "Shop, account name or number, reference")}<div id="admin-list-payouts"></div></section>`;
+    pane.innerHTML = `<section class="panel-list"><h2>Payouts</h2><div class="order-actions"><button class="outline-button" type="button" id="payout-money-check">Money check</button></div><p class="muted" id="payout-money-result" role="status"></p>${adminFilterBarHTML("payouts", st, [["requested", "Waiting"], ["", "All"], ["paid", "Paid"], ["rejected", "Declined"]], "Shop, account name or number, reference")}<div id="admin-list-payouts"></div></section>`;
     pane.dataset.ready = "1";
+  }
+  const check = document.getElementById("payout-money-check");
+  if (check && !check.dataset.bound) {
+    check.dataset.bound = "1";
+    check.onclick = async () => {
+      const out = document.getElementById("payout-money-result");
+      try {
+        const r = await apiRequest("/api/admin/payouts/reconcile");
+        out.textContent = r.ok ? "All good: every trader's paid and waiting payouts are covered by their released sales." : r.problems.map(p => p.kind === "overdrawn" ? `${p.username}: paid or waiting ${p.paid_or_requested} but only ${p.released} released.` : `Payout #${p.payout_id} is marked paid without a reference.`).join(" ");
+      } catch (error) { out.textContent = error.message; }
+    };
   }
   const list = document.getElementById("admin-list-payouts");
   try {

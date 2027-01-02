@@ -17,6 +17,7 @@ import subscription_service
 _last_run = 0.0
 _last_purge = 0.0
 _last_prune = 0.0
+_last_recon = 0.0
 _cleanup_lock = threading.Lock()      # makes sure only one Cloudinary clean-up runs at a time
 
 
@@ -29,7 +30,7 @@ def run_periodically(force=False, background=True):
 
     background=False runs the Cloudinary clean-up right here (used by the tests).
     """
-    global _last_run, _last_purge, _last_prune
+    global _last_run, _last_purge, _last_prune, _last_recon
     now = time.monotonic()
     if not force and now - _last_run < 60:
         return
@@ -46,6 +47,12 @@ def run_periodically(force=False, background=True):
             if now - _last_purge > 3600:
                 _last_purge = now
                 feed.purge_old_interactions(con)
+            if now - _last_recon > 86400 or _last_recon == 0.0:
+                _last_recon = now
+                import payout_rules
+                issues = payout_rules.reconcile(con)
+                if issues:
+                    escrow_service.notify_admins(con, 'Payout books do not match', f'{len(issues)} payout problem(s) found. Open Payouts → Money check.', 'admin')
             if now - _last_prune > 86400 or _last_prune == 0.0:
                 _last_prune = now
                 prune_old_records(con)

@@ -12,6 +12,7 @@ import countries
 import payment_providers
 import payment_service
 import escrow_service
+import payout_rules
 from auth import require_perm, require_admin
 from database import db
 from helpers import (TOO_MANY_MESSAGE, iso, json_body, too_many_requests)
@@ -461,13 +462,22 @@ def list_payouts():
     with db() as con:
         rows = con.execute(
             """SELECT p.id, p.amount, p.status, p.bank_name, p.account_number, p.account_name, p.name_verified, p.reference, p.note, p.created_at,
-                      p.resolved_at, u.store_name, u.username, u.country, COALESCE(cs.currency, 'NGN') AS currency, COALESCE(cs.currency_symbol, '₦') AS symbol
+                      p.resolved_at, p.auto_decision, p.review_reasons, u.store_name, u.username, u.country, COALESCE(cs.currency, 'NGN') AS currency, COALESCE(cs.currency_symbol, '₦') AS symbol
                FROM payouts p JOIN users u ON u.id = p.trader_id LEFT JOIN country_settings cs ON cs.country = u.country
                """ + ('WHERE ' + ' AND '.join(where) if where else '') + """
                ORDER BY (p.status = 'requested') DESC, p.id DESC LIMIT %s OFFSET %s""", (*args, per + 1, (page - 1) * per)).fetchall()
     return jsonify(has_more=len(rows) > per, page=page,
-                   payouts=[{**dict(r), 'amount': float(r['amount']), 'created_at': iso(r['created_at']), 'resolved_at': iso(r['resolved_at'])}
+                   payouts=[{**dict(r), 'review_texts': [payout_rules.REASONS.get(x, x) for x in r['review_reasons']], 'amount': float(r['amount']), 'created_at': iso(r['created_at']), 'resolved_at': iso(r['resolved_at'])}
                             for r in rows[:per]])
+
+
+@bp.get('/api/admin/payouts/reconcile')
+@require_perm('payout.manage')
+def payouts_reconcile():
+    """Money check for finance: anything listed here means the books and the balances disagree."""
+    with db() as con:
+        problems = payout_rules.reconcile(con)
+    return jsonify(ok=not problems, problems=problems)
 
 
 def _in_naira(con, amount, currency):
@@ -485,6 +495,7 @@ def _finish_payout(payout_id, status, reference, note, title, body):
                              "WHERE id=%s AND status='requested' RETURNING trader_id, amount", (status, reference, note, payout_id)).fetchone()
         if not payout:
             return jsonify(error='This payout is not waiting.'), 404
+        payout_rules.log_event(con, payout_id, status, f'reference={reference}' if reference else note)
         sym = con.execute("SELECT COALESCE(cs.currency_symbol, '₦') AS s FROM users u LEFT JOIN country_settings cs ON cs.country=u.country WHERE u.id=%s", (payout['trader_id'],)).fetchone()['s']
         escrow_service.notify(con, payout['trader_id'], title, body.format(amount=escrow_service.money(payout['amount'], sym)), 'trader-dashboard')
     return jsonify(message='Payout updated.')

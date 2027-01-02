@@ -64,6 +64,13 @@ if not Decimal('0') <= COMMISSION_PERCENT <= Decimal('50'):
 AUTO_RELEASE_DAYS = int(os.environ.get('AUTO_RELEASE_DAYS', '7'))   # days after Delivered before the money is released (0 = never)
 DISPUTE_WINDOW_DAYS = int(os.environ.get('DISPUTE_WINDOW_DAYS', '5'))   # buyer can report a problem this many days after Delivered (0 = no limit)
 AUTO_RELEASE_WARN_DAYS = int(os.environ.get('AUTO_RELEASE_WARN_DAYS', '5'))
+# Automatic-payout safety limits used until the super admin or a country admin saves their own for a country.
+# They are naira amounts, so they apply to Nigeria only: any other country must have its limits set (in its own money) or every payout there waits for an admin.
+PAYOUT_LIMIT_DEFAULTS = {'per_payout_unverified': Decimal('100000'), 'per_payout_verified': Decimal('100000'),
+                         'daily_unverified': Decimal('300000'), 'daily_verified': Decimal('1000000')}
+AUTO_PAYOUT_MIN_ACCOUNT_AGE_HOURS = 72     # a bank account changed more recently than this always waits for an admin
+AUTO_PAYOUT_NEW_TRADER_DAYS = 14           # unverified traders need an account this old ...
+AUTO_PAYOUT_NEW_TRADER_ORDERS = 5          # ... and this many completed sales before payouts can be automatic
 MIN_PAYOUT = Decimal(os.environ.get('MIN_PAYOUT', '1000'))       # the smallest payout a trader can request (naira)
 # The admin (you) is identified by account id, NOT by email, because anyone can type any email at sign-up.
 ADMIN_USER_IDS = {int(x) for x in os.environ.get('ADMIN_USER_IDS', '').split(',') if x.strip().isdigit()}

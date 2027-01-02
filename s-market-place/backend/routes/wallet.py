@@ -7,6 +7,7 @@ import config
 import escrow_service
 import payment_providers
 import payment_service
+import payout_rules
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 from auth import require_login, require_role
@@ -260,9 +261,14 @@ def request_payout():
             return jsonify(error='You cannot request more than your available balance.'), 400
         if amount < smallest:
             return jsonify(error=f'The smallest payout is {escrow_service.money(smallest, sym)} (40% of your available balance).'), 400
+        country_row = con.execute('SELECT currency, payout_limit_per_unverified, payout_limit_per_verified, payout_limit_daily_unverified, payout_limit_daily_verified '
+                                  'FROM country_settings WHERE country=%s', (g.user['country'],)).fetchone()
+        decision, reasons = payout_rules.evaluate(con, g.user, account, amount, country_row)
         payout = con.execute(
-            'INSERT INTO payouts(trader_id, amount, bank_name, account_number, account_name, name_verified) VALUES(%s,%s,%s,%s,%s,%s) RETURNING id',
-            (g.user['id'], amount, account['bank_name'], account['account_number'], account['account_name'], account['name_verified'])).fetchone()
+            'INSERT INTO payouts(trader_id, amount, bank_name, account_number, account_name, name_verified, auto_decision, review_reasons) '
+            'VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id',
+            (g.user['id'], amount, account['bank_name'], account['account_number'], account['account_name'], account['name_verified'], decision, reasons)).fetchone()
+        payout_rules.log_event(con, payout['id'], 'requested', f"{amount} · decision={decision}" + (f" · {','.join(reasons)}" if reasons else ''))
         escrow_service.notify_admins(con, 'Payout requested',
                                      f"{g.user['store_name'] or g.user['username']} asked for {escrow_service.money(amount, sym)}.", 'admin')
     return jsonify(message=f"Payout of {escrow_service.money(amount, sym)} requested. It will be sent to {account['account_name']}.",
